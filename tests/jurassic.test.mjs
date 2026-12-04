@@ -1,0 +1,305 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ParkGame } from '../jurassic/game.js';
+import { EVENTS, ORDER, TILES } from '../jurassic/park.js';
+import { RULES } from '../dist/rules-config.js';
+import { showDice, stepDelay } from '../jurassic/dice.js';
+
+const make = (characters = ['frog', 'whale', 'dog', 'penguin']) =>
+  ParkGame.start({ characters, humans: [], seed: 187, rounds: 30 });
+const clone = (g) => ParkGame.load(JSON.parse(JSON.stringify(g.s)));
+const own = (g, id, owner = 1) =>
+  (g.s.ownership[id] = { player: owner, level: 0, buildingType: 'residence' });
+test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店账单', () => {
+  const g = make();
+  assert.equal(TILES.length, 36);
+  assert.equal(TILES.filter((t) => t.kind === 'property').length, 24);
+  own(g, 5);
+  own(g, 21);
+  g.player.pos = 35;
+  g.player.laugh = 1;
+  g.player.forced = 6;
+  while (g.s.phase !== 'moving') g.roll();
+  while (g.s.phase === 'moving') g.step();
+  assert.equal(g.s.phase, 'rent');
+  assert.equal(g.s.invoice.raw, 1800);
+  assert.equal(g.player.laugh, 2);
+  const restored = clone(g);
+  restored.payRent(true);
+  assert.equal(restored.player.laugh, 1);
+  assert.equal(restored.player.money, 5200);
+  assert.equal(restored.s.players[1].rentReceived, 0);
+  assert.equal(restored.payRent(true), false);
+  g.s.dice = [3, 6];
+  assert.equal(g.rent(5), 900);
+  g.s.ownership[21].player = 2;
+  assert.equal(g.rent(5), 450);
+  g.payRent();
+  assert.equal(g.s.players[1].rentReceived, 1800);
+});
+test('索道与反向跨线；奖励骰独立且读档可复现', () => {
+  const g = make(['penguin', 'whale']);
+  g.player.pos = 9;
+  g.land();
+  g.cable(true);
+  assert.equal(g.player.pos, 27);
+  assert.equal(g.player.laps, 0);
+  assert.equal(g.s.phase, 'end');
+  g.player.pos = 0;
+  g.player.reverse = true;
+  g.s.phase = 'moving';
+  g.s.remaining = 1;
+  g.step();
+  g.player.reverse = false;
+  g.s.remaining = 1;
+  g.step();
+  assert.equal(g.player.laps, 0);
+  for (const face of [1, 6]) {
+    g.int = () => face - 1;
+    const before = g.player.money;
+    g.completeLap();
+    assert.equal(g.player.money - before, 400 + face * 200);
+    assert.equal(g.player.pos, 0);
+  }
+  const a = clone(g),
+    b = clone(g);
+  a.completeLap();
+  b.completeLap();
+  assert.deepEqual(a.s, b.s);
+});
+test('募米最低价锁定、欠债读档、实收与免租分开记账', () => {
+  let g = make(['whale', 'naishu', 'frog', 'dog']);
+  const s = g.s;
+  own(g, 5, 0);
+  own(g, 21, 0);
+  assert.equal(g.minimumRent(), 300);
+  s.players[0].skip = 1;
+  assert.equal(g.minimumRent(), 100);
+  s.players[0].skip = 0;
+  g.player.rentReceived = 1;
+  g.completeLap();
+  assert.equal(s.rice, null);
+  g.completeLap();
+  const before = g.player.money;
+  s.players[1].money = 3;
+  g.nextRice();
+  assert.equal(s.debt.amount, 300);
+  assert.equal(s.current, 1);
+  g = clone(g);
+  g.player.money = 300;
+  g.settle();
+  assert.equal(g.s.current, 0);
+  delete g.s.ownership[21];
+  while (g.s.phase === 'rice') g.nextRice();
+  assert.equal(g.player.money - before, 900);
+  assert.equal(g.player.rentReceived, 0);
+  assert.equal(g.s.phase, 'moving');
+  assert.equal(g.s.players[2].money, 4500);
+});
+test('未知卡只转手一次；举盾、罚款与破产都归最终持有人', () => {
+  let g = make(['frog', 'dog', 'dog', 'whale']);
+  for (const p of g.s.players.slice(1, 3)) {
+    p.blade = 1;
+    p.guard = 1;
+  }
+  g.drawCard('fate', 0);
+  assert.equal(g.actor.id, 1);
+  g.intercept(true);
+  assert.equal(g.actor.id, 1);
+  assert.equal(g.s.players[2].blade, 1);
+  g = clone(g);
+  g.reveal();
+  g.effect('guard');
+  assert.equal(g.s.players[1].guard, 0);
+  assert.equal(g.s.players[1].money, 4800);
+  assert.equal(g.s.current, 0);
+  g.drawCard('fate', 0);
+  g.intercept(true);
+  g.reveal();
+  g.s.players[2].money = 10;
+  g.effect();
+  assert.equal(g.s.current, 2);
+  g.bankrupt();
+  assert.equal(g.s.current, 0);
+  assert.equal(g.s.phase, 'end');
+  assert.equal(g.s.players[2].alive, false);
+});
+test('奶蛋和工程队不能升级餐饮设施，卖掉一店即恢复单价', () => {
+  const g = make(['naidan', 'frog']);
+  own(g, 5, 0);
+  own(g, 21, 0);
+  g.player.pos = 5;
+  g.player.departures = 3;
+  g.roll();
+  assert.equal(g.s.ownership[5].level, 0);
+  assert.equal(g.cardTargets('build').length, 0);
+  g.s.phase = 'end';
+  g.player.buildSite = 5;
+  assert.equal(g.upgrade(5), false);
+  g.sell(21);
+  assert.equal(g.rent(5, 0, g.player, 6), 900);
+});
+for (const count of [2, 4, 6])
+  test(count + ' 席纯电脑局走到最终排名', () => {
+    for (let n = 0; n < 3; n++) {
+      const g = make(Array.from({ length: count }, (_, i) => ORDER[(n * 2 + i) % ORDER.length]));
+      let steps = 0;
+      while (g.s.phase !== 'finished' && steps++ < 15000) {
+        assert.ok(g.aiMove(), g.s.phase);
+        assert.ok(g.s.players.every((p) => Number.isFinite(p.money) && p.money >= 0));
+      }
+      assert.equal(g.s.phase, 'finished');
+      assert.equal(g.ranking().length, count);
+    }
+  });
+
+test('旧存档在展览卡面恢复；入包、结束、下次使用仅影响一次股价', () => {
+  const g = make(['frog', 'whale']);
+  g.drawCard('chance', 3);
+  g.reveal();
+  const old = JSON.parse(JSON.stringify(g.s));
+  old.players.forEach((p) => delete p.heldEvents);
+  const restored = ParkGame.load(old),
+    startPrice = restored.s.market[0].price;
+  assert.ok(restored.keepEvent());
+  assert.equal(restored.keepEvent(), false);
+  assert.equal(restored.s.market[0].price, startPrice);
+  assert.ok(restored.end());
+  assert.equal(restored.playHeldEvent(0), false);
+  restored.s.phase = 'end';
+  restored.end();
+  const next = clone(restored);
+  assert.equal(next.s.phase, 'roll');
+  assert.deepEqual(next.player.heldEvents, ['dinosaur-expo']);
+  const beforeUse = next.s.market[0].price;
+  assert.ok(next.playHeldEvent(0));
+  assert.equal(next.s.phase, 'roll');
+  assert.equal(next.s.market[0].price, beforeUse + 15);
+  assert.equal(next.playHeldEvent(0), false);
+  assert.deepEqual(clone(next).player.heldEvents, []);
+});
+test('刀盾狗把抢来的观光券收入自己背包，储存即时罚款被拒绝', () => {
+  const g = make(['frog', 'dog']);
+  g.s.players[1].blade = 1;
+  g.drawCard('chance', 2);
+  g.intercept(true);
+  g.reveal();
+  assert.ok(g.keepEvent());
+  assert.equal(g.s.current, 0);
+  assert.deepEqual(g.player.heldEvents, []);
+  assert.deepEqual(g.s.players[1].heldEvents, ['cable-ticket']);
+  g.end();
+  g.s.phase = 'buy';
+  assert.equal(g.playHeldEvent(0), false);
+  g.s.phase = 'roll';
+  assert.ok(g.playHeldEvent(0));
+  assert.equal(g.player.pos, 27);
+  assert.equal(g.s.phase, 'roll');
+  g.drawCard('fate', 0);
+  assert.equal(g.keepEvent(), false);
+  g.reveal();
+  assert.equal(g.keepEvent(), false);
+  assert.equal(g.s.phase, 'cardEffect');
+  assert.ok(g.effect());
+  assert.equal(g.player.money, 4500);
+});
+test('经过银行后可在落地结算完毕时存取借还，额度、休息日和回合有效期生效', () => {
+  const g = make(['frog', 'dog']);
+  g.player.pos = 6;
+  g.player.forced = 2;
+  while (g.s.phase !== 'moving') g.roll();
+  g.step();
+  assert.equal(g.player.pos, 7);
+  assert.equal(g.canBank(), false);
+  g.step();
+  g.step();
+  assert.equal(g.s.phase, 'buy');
+  g.buy(true);
+  assert.ok(g.canBank());
+  const before = g.player.money;
+  for (const [op, n] of [
+    ['deposit', 300],
+    ['withdraw', 100],
+    ['borrow', 600],
+    ['repay', 200],
+  ])
+    assert.ok(g.bank(op, n));
+  assert.equal(g.player.money, before + 200);
+  assert.equal(g.player.deposit, 200);
+  assert.equal(g.player.loan, 400);
+  assert.equal(g.bank('borrow', RULES.loanLimit - 399), false);
+  g.s.phase = 'debt';
+  assert.equal(g.bank('deposit', 1), false);
+  assert.equal(g.bank('repay', 1), false);
+  assert.ok(g.bank('withdraw', 100));
+  assert.ok(g.bank('borrow', 10));
+  g.s.phase = 'end';
+  g.end();
+  g.s.phase = 'end';
+  g.end();
+  assert.equal(g.canBank(), false);
+  g.player.pos = 7;
+  for (const round of [3, 10, 17]) {
+    g.s.round = round;
+    assert.equal(g.bank('borrow', 1), false);
+    g.s.round++;
+    assert.ok(g.canBank());
+  }
+});
+test('电脑逐格记录，截牌前保密，旧存档可恢复，真人自动移动不计入', () => {
+  const g = make(['frog', 'dog']);
+  g.s.players[1].blade = 1;
+  g.player.pos = 1;
+  g.player.forced = 2;
+  while (g.s.phase !== 'intercept') assert.ok(g.aiMove());
+  const lines = g.s.aiHistory.flatMap((e) => e.lines);
+  assert.ok(lines.some((l) => l.includes('第 1 步 · 蕨谷营地，还剩 1 步')));
+  assert.ok(lines.some((l) => l.includes('第 2 步 · 巡护驿站，抵达落点')));
+  assert.ok(lines.some((l) => l.includes('未揭晓')));
+  const name = EVENTS.chance[g.s.draw.index].name;
+  assert.ok(!lines.some((l) => l.includes(name)));
+  g.aiMove();
+  assert.equal(g.s.phase, 'reveal');
+  assert.ok(!g.s.aiHistory.flatMap((e) => e.lines).some((l) => l.includes(name)));
+  g.aiMove();
+  assert.ok(g.s.aiHistory.at(-1).lines.some((l) => l.includes(name)));
+  assert.equal(g.s.aiHistory.at(-1).seat, 1);
+  const restored = clone(g);
+  assert.deepEqual(restored.s.aiHistory, g.s.aiHistory);
+  delete g.s.aiHistory;
+  const old = clone(g);
+  assert.deepEqual(old.s.aiHistory, []);
+  old.s.players[0].human = true;
+  old.s.phase = 'moving';
+  old.s.remaining = 1;
+  old.aiMove();
+  assert.deepEqual(old.s.aiHistory, []);
+});
+test('多骰、反向与快慢速展示使用同一组已存点数', () => {
+  const g = make(['frog', 'dog']);
+  g.player.vehicle = 2;
+  g.player.diceCount = 3;
+  g.player.reverse = true;
+  while (g.s.phase !== 'moving') g.roll();
+  const snapshot = JSON.stringify(g.s);
+  for (const fast of [false, true]) {
+    const host = { style: { setProperty() {} }, hidden: true };
+    const restored = ParkGame.load(JSON.parse(snapshot));
+    showDice(host, restored.s.dice, '奶蛙', true, fast);
+    assert.equal(restored.s.dice.length, 3);
+    assert.equal(host.hidden, false);
+    assert.ok(
+      host.innerHTML.includes(
+        restored.s.dice.join(' + ') + ' 点 · 倒退 ' + restored.s.remaining + ' 格',
+      ),
+    );
+    assert.equal((host.innerHTML.match(/class="die-view"/g) || []).length, 3);
+    assert.equal(JSON.stringify(restored.s), snapshot);
+  }
+  assert.ok(stepDelay(false, false) > stepDelay(false, true));
+  assert.ok(stepDelay(false, false) > stepDelay(true, false));
+});
+test('36 个独立的地名与效果牌堆分别标注', () => {
+  assert.equal(new Set(TILES.map((t) => t.name)).size, 36);
+  assert.equal(TILES.filter((t) => t.kind === 'event').length, 4);
+});

@@ -1,0 +1,975 @@
+import * as T from '../dist/vendor/three.module.js';
+import { addTrailLife } from './trail-life.js';
+import { addSite } from './sites.js';
+import { TILES, SEATS, LANDMARKS } from './park.js';
+import { group, box, cyl, egg, rod, tree, rock, dinosaur, pawn } from './sculpt.js';
+
+const tagMarks = {
+  start: '➜',
+  bank: '¥',
+  diner: '♨',
+  cafe: '☕',
+  hospital: '+',
+  jail: '▦',
+  stock: '↗',
+  cable: '⇄',
+  chance: '?',
+  fate: '!',
+  shop: '✧',
+};
+function tileStamp(parent, t, w, d) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 180;
+  const ctx = canvas.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#344c3e';
+  ctx.font = '700 39px system-ui';
+  const num = String(t.id + 1).padStart(2, '0');
+  ctx.fillText(num + (tagMarks[t.tag] ? '  ' + tagMarks[t.tag] : ''), 160, 46);
+  ctx.fillRect(48, 48, 39, 2);
+  ctx.fillRect(233, 48, 39, 2);
+  ctx.font = 'bold 54px "PingFang SC",system-ui';
+  ctx.fillText(t.name, 160, 116, 300);
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  const stamp = new T.Mesh(
+    new T.PlaneGeometry(w * 0.91, d * 0.78),
+    new T.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
+  );
+  stamp.name = 'tile-name';
+  stamp.rotation.order = 'YXZ';
+  stamp.rotation.x = -Math.PI / 2;
+  stamp.position.set(t.x, 0.878, t.z);
+  parent.add(stamp);
+}
+function eventMarker(parent, t) {
+  const chance = t.tag === 'chance',
+    color = chance ? '#ad6e23' : '#78465e';
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.beginPath();
+  ctx.roundRect(10, 8, 108, 108, chance ? 50 : 22);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#fff2c6';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.font = 'bold 92px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff3ce';
+  ctx.fillText(chance ? '?' : '!', 64, 62);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const side = Math.floor(t.id / 9),
+    inside = [
+      [0, -1],
+      [-1, 0],
+      [0, 1],
+      [1, 0],
+    ][side];
+  // The canyon shares its inner shoulder with a cable tower.
+  const shoulder = t.id === 11 ? -0.64 : 0.86;
+  const x = t.x + inside[0] * shoulder,
+    z = t.z + inside[1] * shoulder;
+  rod(parent, '#866c50', [x, 0.69, z], [x, 1.83, z], 0.055);
+  const sign = new T.Sprite(
+    new T.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }),
+  );
+  sign.renderOrder = 2;
+  sign.scale.set(1.32, 1.32, 1);
+  sign.position.set(x, 1.95, z);
+  parent.add(sign);
+}
+function label(
+  parent,
+  text,
+  x,
+  y,
+  z,
+  w,
+  h,
+  { color = '#34493b', bg = '#fff2d6', flat = false } = {},
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = flat ? 128 : 384;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(4, 15, 376, 98, 30);
+    ctx.fill();
+  }
+  ctx.font = 'bold ' + (flat ? 73 : text.length > 4 ? 49 : 72) + 'px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.fillText(text, canvas.width / 2, 66, canvas.width - 16);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  let m;
+  if (flat) {
+    m = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({
+        map,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    );
+    m.rotation.x = -Math.PI / 2;
+  } else {
+    m = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+    m.scale.set(w, h, 1);
+  }
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+// Batch the unmoving scenery so trees, buildings and rocks share draw calls.
+function batch(groupRoot) {
+  groupRoot.updateWorldMatrix(true, true);
+  const sets = new Map(),
+    inverse = groupRoot.matrixWorld.clone().invert();
+  groupRoot.traverse((m) => {
+    if (!m.isMesh || Array.isArray(m.material) || m.material.map) return;
+    const key = [
+      m.geometry.uuid,
+      m.material.type,
+      m.material.side,
+      m.material.roughness,
+      m.material.metalness,
+    ].join('|');
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(m);
+  });
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const first = list[0],
+      material = first.material.clone();
+    material.color.setHex(0xffffff);
+    const inst = new T.InstancedMesh(first.geometry, material, list.length);
+    list.forEach((m, i) => {
+      inst.setColorAt(i, m.material.color);
+      inst.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
+      m.removeFromParent();
+    });
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    groupRoot.add(inst);
+  }
+}
+function hill(p, x, z, r, h, c) {
+  const mountain = cyl(p, c, x, 0.54 + h * 0.5, z, 0.23 * r, r, h, 8);
+  mountain.rotation.y = 0.22;
+  return mountain;
+}
+function stream(p) {
+  const centers = [
+    [-8.8, 2.7],
+    [-7.3, 3.0],
+    [-5.6, 2.7],
+    [-3.8, 1.45],
+    [-2.6, -0.52],
+    [-0.72, -1.37],
+    [1.65, -1.55],
+    [3.14, -0.7],
+    [4.15, 1.08],
+    [6.22, 2.1],
+    [8.9, 1.78],
+  ];
+  for (const [width, col, height] of [
+    [1.02, '#dfce96', 0.602],
+    [0.82, '#66b6b6', 0.626],
+    [0.53, '#80c6be', 0.634],
+  ]) {
+    const vertices = [];
+    const path = new T.CatmullRomCurve3(centers.map(([x, z]) => new T.Vector3(x, 0, z))).getPoints(
+      60,
+    );
+    path.forEach(({ x, z }, i) => {
+      const a = path[Math.max(0, i - 1)],
+        b = path[Math.min(path.length - 1, i + 1)],
+        angle = Math.atan2(b.z - a.z, b.x - a.x);
+      const dx = -Math.sin(angle) * width,
+        dz = Math.cos(angle) * width;
+      vertices.push(x + dx, height, z + dz, x - dx, height, z - dz);
+    });
+    const indices = [];
+    for (let i = 0; i < path.length - 1; i++) {
+      const j = 2 * i;
+      indices.push(j, j + 2, j + 1, j + 1, j + 2, j + 3);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color: col, side: T.DoubleSide }));
+    mesh.receiveShadow = true;
+    p.add(mesh);
+  }
+  for (let i = 0; i < centers.length; i++) {
+    let [x, z] = centers[i];
+    egg(p, '#c6e5d2', x, 0.65, z - 0.14, 0.28, 0.012, 0.035);
+  }
+}
+function lodge(p, x, z, c, cafe = false) {
+  const g = group(p, x, 0.62, z);
+  box(g, '#d4b58b', 0, 0.1, 0, 1.7, 0.2, 1.36, true);
+  box(g, '#f6deb0', 0, 0.62, 0, 1.38, 1.04, 1.05, true);
+  for (const k of [-1, 1]) {
+    box(g, '#487778', k * 0.4, 0.66, 0.55, 0.32, 0.4, 0.052, true);
+    box(g, c, k * 0.7, 0.61, 0, 0.085, 1.02, 1.04);
+  }
+  box(g, '#704d3e', 0, 0.43, 0.557, 0.31, 0.66, 0.055, true);
+  for (let i = -2; i <= 2; i++) {
+    const aw = box(g, i % 2 === 0 ? c : '#fff0ca', i * 0.32, 0.99, 0.63, 0.32, 0.12, 0.43);
+    aw.rotation.x = 0.15;
+  }
+  if (cafe) {
+    cyl(g, '#fff2d2', 0, 1.39, 0, 0.41, 0.29, 0.52);
+    cyl(g, '#6e4f3a', 0, 1.66, 0, 0.35, 0.35, 0.025);
+    const tor = new T.Mesh(
+      new T.TorusGeometry(0.15, 0.055, 8, 14),
+      new T.MeshStandardMaterial({ color: '#ffebc0' }),
+    );
+    tor.position.set(0.39, 1.42, 0);
+    g.add(tor);
+  } else {
+    for (const k of [-1, 1]) {
+      const roof = box(g, c, 0, 1.28, k * 0.29, 1.62, 0.13, 0.74, true);
+      roof.rotation.x = k * 0.42;
+    }
+    cyl(g, '#d2ac7a', 0.52, 1.54, -0.22, 0.13, 0.14, 0.4, 8);
+  }
+}
+function cableRig(p, anims) {
+  const a = [8.05, 3.16, 6.3],
+    b = [-8.0, 3.28, -6.3];
+  for (const [x, y, z] of [a, b]) {
+    for (const k of [-1, 1])
+      rod(p, '#986e4b', [x + k * 0.57, 0.59, z], [x + k * 0.34, y, z], 0.13, 0.095);
+    box(p, '#e4b76f', x, y, z, 1.15, 0.18, 0.48, true);
+    box(p, '#cc7651', x, y + 0.21, z, 1.38, 0.23, 0.91, true);
+  }
+  const curve = new T.QuadraticBezierCurve3(
+    new T.Vector3(...a),
+    new T.Vector3(0.1, 2.37, 0.1),
+    new T.Vector3(...b),
+  );
+  const points = curve.getPoints(14);
+  for (let i = 1; i < points.length; i++)
+    rod(p, '#5a6554', points[i - 1].toArray(), points[i].toArray(), 0.029);
+  const cars = [0, 0.5].map((o, i) => {
+    const g = group(p.parent);
+    rod(g, '#645e49', [0, 0, 0], [0, -0.58, 0], 0.035);
+    box(g, i ? '#c4714d' : '#c09d41', 0, -0.89, 0, 0.66, 0.55, 0.54, true);
+    box(g, '#a1d2cc', 0, -0.77, 0.01, 0.69, 0.22, 0.56, true);
+    box(g, '#faf0d4', 0, -0.65, 0, 0.72, 0.1, 0.59, true);
+    return g;
+  });
+  anims.push((t) =>
+    cars.forEach((g, i) => {
+      g.position.copy(curve.getPoint(0.5 + 0.46 * Math.sin(t * 0.26 + i * Math.PI)));
+    }),
+  );
+}
+function publicFacility(p, kind, x, z, angle) {
+  const g = group(p, x, 0.64, z);
+  g.rotation.y = angle;
+  const palette = {
+    bank: ['#e8d6ac', '#708878'],
+    hospital: ['#f1e4c8', '#a85d43'],
+    shop: ['#f1d8a7', '#518b7c'],
+    jail: ['#c9b598', '#847363'],
+    stock: ['#d2bd99', '#778b86'],
+  };
+  const [wall, roof] = palette[kind];
+  box(g, '#c8b28e', 0, 0.09, 0, 1.56, 0.18, 1.14, true);
+  box(g, wall, 0, 0.52, 0, 1.29, 0.82, 0.92, true);
+  box(g, roof, 0, 1.01, 0, 1.56, 0.2, 1.14, true);
+  if (kind === 'bank' || kind === 'stock') {
+    const front = cyl(g, roof, 0, 1.17, 0, 0, 0.89, 0.4, 4);
+    front.rotation.y = Math.PI / 4;
+    for (const k of [-1, 0, 1]) cyl(g, '#fbefd1', k * 0.45, 0.5, 0.54, 0.065, 0.075, 0.71, 12);
+    box(g, '#956e50', 0, 0.43, 0.47, 0.32, 0.56, 0.08);
+  } else {
+    box(g, '#5b726d', 0, 0.4, 0.48, 0.29, 0.57, 0.07);
+    for (const k of [-1, 1]) box(g, '#94bdaf', k * 0.41, 0.61, 0.48, 0.24, 0.31, 0.06);
+    if (kind === 'hospital') {
+      box(g, '#fff0d3', 0, 0.85, 0.6, 0.55, 0.5, 0.085, true);
+      box(g, '#ba5741', 0, 0.85, 0.66, 0.34, 0.1, 0.04);
+      box(g, '#ba5741', 0, 0.85, 0.66, 0.1, 0.34, 0.04);
+    }
+    if (kind === 'shop')
+      for (let i = -2; i <= 2; i++) {
+        const aw = box(g, i % 2 ? '#f4dfa9' : roof, i * 0.3, 0.86, 0.61, 0.3, 0.1, 0.45);
+        aw.rotation.x = 0.17;
+      }
+    if (kind === 'jail')
+      for (const k of [-1, 1])
+        for (let i = -1; i <= 1; i++)
+          box(g, '#686d62', k * 0.41 + i * 0.085, 0.61, 0.53, 0.03, 0.34, 0.04);
+  }
+}
+function fence(p, x, z, count, angle) {
+  const g = group(p, x, 0.6, z);
+  g.rotation.y = angle;
+  for (let i = 0; i < count; i++) cyl(g, '#a58253', i * 0.54, 0.23, 0, 0.052, 0.065, 0.48, 9);
+  for (const h of [0.17, 0.34])
+    box(g, '#ccae76', (count - 1) * 0.27, h, 0, (count - 1) * 0.54, 0.059, 0.068);
+}
+function undergrowth(p) {
+  const meadows = [
+    [-5.4, 0.4, 2.0, 1.32, '#93af71'],
+    [-1.18, 3.72, 2.43, 1.27, '#bcab74'],
+    [2.15, -4.42, 2.53, 1.36, '#c49e78'],
+    [6.4, -1.34, 1.36, 1.28, '#b6b29a'],
+    [-6.2, -4.0, 2.0, 1.5, '#8da878'],
+  ];
+  for (const [x, z, rx, rz, c] of meadows) egg(p, c, x, 0.58, z, rx, 0.07, rz);
+  const clumps = [
+    [-6.5, 1.8],
+    [-6.1, 2.0],
+    [-4.9, 3.4],
+    [-2.95, 2.2],
+    [-1.65, 2.1],
+    [2.7, 0.43],
+    [5.0, 2.0],
+    [6.3, 1.27],
+    [7.45, 1.03],
+    [-6.33, -4.2],
+    [3.85, -3.85],
+    [1.0, 4.35],
+    [0.18, 3.95],
+    [-6.85, 4.2],
+  ];
+  clumps.forEach(([x, z], i) => {
+    for (let j = 0; j < 5; j++) {
+      const a = j * 1.25 + i * 0.72;
+      const stem = egg(
+        p,
+        ['#7d9a5c', '#759766', '#a5b969'][j % 3],
+        x + Math.cos(a) * 0.12,
+        0.75,
+        z + Math.sin(a) * 0.12,
+        0.063,
+        0.25,
+        0.092,
+      );
+      stem.rotation.z = -0.52 * Math.cos(a);
+      stem.rotation.x = 0.52 * Math.sin(a);
+    }
+    if (i % 2 === 0)
+      for (let j = 0; j < 3; j++)
+        egg(p, '#f0c574', x + 0.14 * j, 0.83, z + 0.07 * Math.cos(j), 0.058, 0.075, 0.056);
+  });
+  fence(p, -7.0, 0.05, 5, 0.32);
+  fence(p, -2.17, 4.82, 5, -0.1);
+  fence(p, 1.51, -5.09, 4, 0.23);
+  // Stepping stones link the exhibits to the footbridge.
+  for (const [x, z, dx, dz, n] of [
+    [-6.9, 5.15, 0.61, -0.18, 6],
+    [-3.92, 2.51, 0.46, 0.18, 4],
+    [1.49, 5.49, 0.46, -0.37, 7],
+    [4.32, -1.84, 0.47, -0.18, 5],
+  ]) {
+    for (let i = 0; i < n; i++)
+      egg(
+        p,
+        i % 2 ? '#cfbd90' : '#d9c59a',
+        x + dx * i,
+        0.652,
+        z + dz * i,
+        0.22,
+        0.045,
+        0.14,
+      ).rotation.y = i * 0.72;
+  }
+}
+function scenery(world, anims) {
+  const p = group(world);
+  box(p, '#946d49', 0, -0.55, 0, 22.67, 0.9, 18.74, true);
+  box(p, '#bb9261', 0, -0.17, 0, 22.66, 0.44, 18.72, true);
+  box(p, '#d4b78a', 0, 0.02, 0, 22.7, 0.23, 18.77, true);
+  box(p, '#abbf84', 0, 0.29, 0, 22.5, 0.48, 18.55, true);
+  box(p, '#9cb677', 0, 0.46, 0, 17.8, 0.28, 13.55, true);
+  undergrowth(p);
+  stream(p);
+  const flora = [
+    [-7, -3.4, 1.35],
+    [-6, -4.5, 1.18],
+    [-7.6, -5, 1.6],
+    [-5.6, 3.75, 1.12],
+    [-6.75, 3.67, 1.2],
+    [-3.9, 5.3, 0.97],
+    [1.5, 4.55, 1.05],
+    [0.4, 5.5, 0.83],
+    [6.9, -3.2, 1.3],
+    [7.65, -4.0, 1.4],
+    [6.0, -5.5, 0.89],
+    [-1.3, -5.2, 1.15],
+    [-2.9, -4.7, 1.29],
+    [6, 3.75, 0.92],
+    [-7, 0.95, 0.77],
+    [7.8, -0.93, 0.84],
+    [4.7, 4.9, 0.73],
+  ];
+  flora.forEach(([x, z, s], i) => tree(p, x, z, s, i % 3));
+  hill(p, 4.45, -4.39, 2.0, 2.18, '#a38a70');
+  hill(p, 4.45, -4.39, 0.97, 2.68, '#846e5c');
+  const summit = cyl(p, '#b85f3e', 4.45, 3.01, -4.39, 0.42, 0.69, 0.42, 8);
+  summit.rotation.y = 0.22;
+  cyl(p, '#713f31', 4.45, 3.226, -4.39, 0.32, 0.33, 0.022, 8);
+  hill(p, 6.9, -1.95, 1.5, 1.43, '#afab8d');
+  hill(p, 6.12, -1.08, 0.99, 1.24, '#a4997e');
+  for (let i = 0; i < 36; i++) {
+    const x = Math.sin(i * 17.13) * 7.8,
+      z = Math.sin(i * 43.81) * 5.7;
+    if (Math.abs(z) < 2) continue;
+    const size = 0.12 + (i % 4) * 0.07;
+    rock(
+      p,
+      ['#aca385', '#d1b387', '#9b9e83'][i % 3],
+      x,
+      0.6 + size * 0.27,
+      z,
+      size * 1.3,
+      size,
+      size,
+    );
+    if (i % 3 === 0) egg(p, '#eac765', x + 0.16, 0.72, z, 0.09, 0.125, 0.09);
+  }
+  // A plank footbridge over the river.
+  for (let i = 0; i < 7; i++)
+    box(p, '#c59d6d', -3.88, 0.82, 0.52 + i * 0.24, 1.22, 0.13, 0.2, true);
+  for (const k of [-1, 1]) {
+    rod(p, '#99794e', [-3.88 + k * 0.62, 0.96, 0.43], [-3.88 + k * 0.62, 1.02, 2.09], 0.041);
+    for (const z of [0.46, 1.98]) cyl(p, '#94734c', -3.88 + k * 0.6, 0.83, z, 0.06, 0.07, 0.57);
+  }
+  lodge(p, 1.25, 6.07, '#be6948');
+  lodge(p, 3.07, -6.21, '#589391', true);
+  publicFacility(p, 'bank', 5.5, 6.5, -0.1);
+  publicFacility(p, 'hospital', 8.32, -3.64, -1.28);
+  publicFacility(p, 'shop', -5.4, -6.29, 0);
+  publicFacility(p, 'jail', -8.24, -2.56, 0.72);
+  publicFacility(p, 'stock', -8.0, 3.94, 0.75);
+  const gate = group(p, -8.3, 0.57, 5.9);
+  for (const k of [-1, 1]) {
+    box(gate, '#b39264', k * 0.77, 0.78, 0, 0.24, 1.56, 0.36, true);
+    cyl(gate, '#dec494', k * 0.77, 0.14, 0, 0.24, 0.28, 0.22);
+  }
+  box(gate, '#597754', 0, 1.48, 0, 2.08, 0.48, 0.46, true);
+  label(gate, '入 口', 0, 1.56, 0.26, 1.48, 0.48);
+  const animDinos = [
+    ['long', -5.35, 1.05, -0.4, 1.13],
+    ['horn', -0.9, 3.48, -0.35, 0.97],
+    ['wing', 6.5, -1.92, -0.65, 0.95],
+    ['rex', 2.38, -3.6, -0.42, 1.01],
+  ];
+  for (const args of animDinos) anims.push(dinosaur(world, ...args));
+  cableRig(p, anims);
+  // Region numbers and pictograms are stamped into actual, raised tiles.
+  const hit = [],
+    closeDetails = group(world);
+  closeDetails.name = 'near-trail-life';
+  // Picking volumes link the miniature exhibits to the same deed as their space.
+  const pickMaterial = new T.MeshBasicMaterial({ visible: false });
+  function pick(id, x, z, w, h, d, y = 0.62) {
+    const volume = new T.Mesh(new T.BoxGeometry(w, h, d), pickMaterial);
+    volume.position.set(x, y + h / 2, z);
+    volume.userData.tile = id;
+    world.add(volume);
+    hit.push(volume);
+  }
+  for (const [id, x, z, w, h, d] of [
+    [0, -8.3, 5.9, 1.85, 1.7, 0.5],
+    [1, -5.35, 1.05, 2.9, 3.25, 1.2],
+    [4, -0.9, 3.48, 2.3, 1.85, 1.2],
+    [5, 1.25, 6.07, 1.75, 1.7, 1.4],
+    [7, 5.5, 6.5, 1.6, 1.29, 1.2],
+    [9, 8.05, 6.3, 1.4, 2.7, 1.1],
+    [15, 8.32, -3.64, 1.5, 1.2, 1.3],
+    [18, 2.38, -3.6, 3, 2.15, 1.3],
+    [21, 3.07, -6.21, 1.66, 1.78, 1.4],
+    [25, -5.4, -6.29, 1.5, 1.24, 1.2],
+    [27, -8, -6.3, 1.5, 2.76, 1.1],
+    [30, -8.24, -2.56, 1.5, 1.24, 1.2],
+    [33, -8, 3.94, 1.5, 1.5, 1.2],
+  ])
+    pick(id, x, z, w, h, d);
+  pick(12, 6.5, -1.92, 2.6, 1, 3.7, 3.8);
+  for (const t of TILES) {
+    const side = Math.floor(t.id / 9),
+      vertical = side % 2 === 1,
+      corner = t.id % 9 === 0;
+    const w = corner ? 1.94 : vertical ? 1.86 : 2.08,
+      d = corner ? 1.65 : vertical ? 1.62 : 1.66;
+    const top =
+      t.tag === 'start'
+        ? '#6ca88b'
+        : t.meal
+          ? '#e5b28a'
+          : t.tag === 'chance'
+            ? '#f2c057'
+            : t.tag === 'fate'
+              ? '#c593a8'
+              : t.kind !== 'property'
+                ? '#a5c8bb'
+                : t.color;
+    box(p, '#d8c6a1', t.x, 0.6, t.z, w, 0.24, d, true);
+    const tile = box(world, top, t.x, 0.77, t.z, w - 0.075, 0.18, d - 0.07, true);
+    tile.userData.tile = t.id;
+    hit.push(tile);
+    tileStamp(p, t, w, d);
+    if (t.kind === 'event') {
+      eventMarker(p, t);
+    }
+    addTrailLife(closeDetails, t);
+    const exhibit = addSite(p, t);
+    if (exhibit) pick(t.id, exhibit.x, exhibit.z, 1.4, 0.92, 0.94);
+  }
+  batch(p);
+  batch(closeDetails);
+  return hit;
+}
+export function createBoard(host, onSelect) {
+  let renderer;
+  try {
+    renderer = new T.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+  } catch {
+    return flatBoard(host, onSelect);
+  }
+  const world = new T.Scene();
+  renderer.setClearColor(0xe5e9d6, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.domElement.setAttribute('aria-label', '可旋转的三维侏罗纪园区棋盘');
+  host.append(renderer.domElement);
+  const cam = new T.OrthographicCamera(-18, 18, 13, -13, 0.1, 150);
+  world.add(new T.HemisphereLight(0xfff5d7, 0xc2c4ab, 2));
+  const light = new T.DirectionalLight(0xffebc6, 2.3);
+  light.position.set(-12, 24, 13);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  Object.assign(light.shadow.camera, { left: -19, right: 19, top: 18, bottom: -18, far: 75 });
+  light.shadow.normalBias = 0.034;
+  world.add(light);
+  const ground = new T.Mesh(new T.PlaneGeometry(180, 180), new T.ShadowMaterial({ opacity: 0.16 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.03;
+  ground.receiveShadow = true;
+  world.add(ground);
+  const anims = [],
+    hit = scenery(world, anims),
+    pawns = [],
+    flags = new Map();
+  const ring = new T.Mesh(
+    new T.TorusGeometry(0.73, 0.05, 8, 38),
+    new T.MeshBasicMaterial({ color: 0xffffda }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  world.add(ring);
+  ring.visible = false;
+  const landmarkLabels = [
+    label(world, '餐厅', 1.25, 2.61, 6.07, 1.72, 0.57, { bg: '#ffedc7' }),
+    label(world, '咖啡馆', 3.07, 2.68, -6.21, 2.06, 0.57, { bg: '#ffedc7' }),
+    label(world, '银行', 5.5, 2.42, 6.5, 1.72, 0.57),
+  ];
+  for (const [id, x, y, z] of [
+    [1, -5.4, 3.9, 0.9],
+    [4, -0.8, 2.8, 3.6],
+    [12, 6.5, 5.2, -1.9],
+    [18, 2.0, 3.25, -3.8],
+  ])
+    landmarkLabels.push(label(world, LANDMARKS[id][0], x, y, z, 1.85, 0.6));
+  const nearDetails = world.getObjectByName('near-trail-life');
+  let focused = null;
+  const tileNames = world.getObjectsByProperty('name', 'tile-name');
+  let portraitLayout,
+    yaw = -0.53,
+    zoom = 1.035,
+    initial = true,
+    state = null,
+    lastCue = null,
+    until = 0,
+    labels = true,
+    active = true;
+
+  const closeup = new T.Scene(),
+    portraitCamera = new T.OrthographicCamera(-1.13, 1.13, 1.46, -1.46, 0.05, 30),
+    portraits = new Map();
+  closeup.add(new T.HemisphereLight(0xfff4d9, 0xc4c7ad, 2.3));
+  const keyLight = new T.DirectionalLight(0xffe6bb, 2.0);
+  keyLight.position.set(-3, 6, 4);
+  closeup.add(keyLight);
+  portraitCamera.position.set(1.4, 1.65, 5.2);
+  portraitCamera.lookAt(0, 0.89, 0);
+  const spotlight = document.createElement('button');
+  spotlight.className = 'spotlight';
+  spotlight.hidden = true;
+  spotlight.title = '收起技能特写';
+  host.parentElement.append(spotlight);
+  spotlight.onclick = () => {
+    until = 0;
+    spotlight.hidden = true;
+  };
+  let featured = null;
+  const moves = {
+    laugh: '捧腹大笑',
+    guard: '举盾免罚',
+    blade: '举刀夺牌',
+    bowl: '敲盆收米',
+    chirp: '奖励骰',
+  };
+  function startCloseup(p, kind) {
+    if (!moves[kind]) {
+      featured = null;
+      spotlight.hidden = true;
+      return;
+    }
+    if (!portraits.has(p.character))
+      portraits.set(p.character, pawn(closeup, p.character, SEATS[p.id]));
+    featured = portraits.get(p.character);
+    for (const entry of portraits.values()) entry.g.visible = entry === featured;
+    spotlight.textContent = moves[kind] + '  ×';
+    spotlight.hidden = false;
+  }
+  function resize() {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (w < 1 || h < 1) return;
+    const aspect = w / h,
+      portrait = aspect < 0.88;
+    if (portrait !== portraitLayout) {
+      portraitLayout = portrait;
+      yaw = portrait ? -1.62 : -0.53;
+    }
+    const ratio = renderer.getPixelRatio();
+    if (
+      renderer.domElement.width !== Math.floor(w * ratio) ||
+      renderer.domElement.height !== Math.floor(h * ratio)
+    )
+      renderer.setSize(w, h, false);
+    const across = Math.abs(Math.cos(yaw)) * 11.4 + Math.abs(Math.sin(yaw)) * 9.4;
+    const half = Math.max(portrait ? 13.2 : 10.8, (across + 1.25) / aspect) / zoom;
+    tileNames.forEach((m) => {
+      m.rotation.y = yaw;
+    });
+    cam.left = (-half * w) / h;
+    cam.right = -cam.left;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.updateProjectionMatrix();
+    const weight = Math.max(0, Math.min(0.82, (zoom - 1.05) * 0.83));
+    const at = TILES[focused];
+    const x = (at?.x || 0) * weight,
+      z = (at?.z || 0) * weight;
+    cam.position.set(x + Math.sin(yaw) * 33, portrait ? 56 : 26, z + Math.cos(yaw) * 33);
+    cam.lookAt(x, 0.6, z);
+    nearDetails.visible = zoom >= 1.19;
+    host.dataset.detail = nearDetails.visible ? 'near' : 'overview';
+  }
+  new ResizeObserver(resize).observe(host);
+  resize();
+  function select(id) {
+    focused = id;
+    if (zoom > 1.05) resize();
+    ring.visible = Number.isInteger(id);
+    if (ring.visible) ring.position.set(TILES[id].x, 0.91, TILES[id].z);
+  }
+  function sync(s, stepMs = 430) {
+    if (state !== s) {
+      initial = true;
+      lastCue = s.cue?.id ?? null;
+      until = 0;
+      featured = null;
+      spotlight.hidden = true;
+    }
+    state = s;
+    if (pawns.map((q) => q.id).join(',') !== s.players.map((p) => p.character).join(',')) {
+      for (const q of pawns) q.g.removeFromParent();
+      pawns.length = 0;
+      for (const p of s.players) {
+        const q = pawn(world, p.character, SEATS[p.id]);
+        q.id = p.character;
+        q.g.scale.setScalar(0.78);
+        pawns.push(q);
+      }
+      initial = true;
+    }
+    for (const p of s.players) {
+      const q = pawns[p.id],
+        t = TILES[p.pos],
+        same = s.players.filter((o) => o.alive && o.pos === p.pos),
+        idx = same.findIndex((o) => o.id === p.id),
+        a = (idx * Math.PI * 2) / Math.max(1, same.length);
+      const r = same.length <= 1 ? 0 : same.length <= 3 ? 0.42 : 0.63;
+      const adjacent = Math.abs(p.pos - q.tile) === 1 || Math.abs(p.pos - q.tile) === 35;
+      if (!initial && adjacent && ['moving', 'rice'].includes(s.phase) && p.id === s.current) {
+        q.hop = {
+          from: q.g.position.clone(),
+          at: performance.now(),
+          ms: Math.max(120, stepMs * 0.77),
+        };
+      } else if (initial || p.pos !== q.tile) q.hop = null;
+      q.tile = p.pos;
+      q.target = new T.Vector3(t.x + Math.cos(a) * r, 0.88, t.z + Math.sin(a) * r);
+      q.g.visible = p.alive;
+      if (initial || q.g.position.distanceTo(q.target) > 5) q.g.position.copy(q.target);
+    }
+    initial = false;
+    for (const [key, val] of flags) {
+      const o = s.ownership[key];
+      if (!o || val.owner !== o.player || val.level !== o.level) {
+        val.group.removeFromParent();
+        flags.delete(key);
+      }
+    }
+    for (const [key, o] of Object.entries(s.ownership)) {
+      if (flags.has(key)) continue;
+      const t = TILES[key],
+        g = group(world, t.x + 0.56, 0.87, t.z - 0.45),
+        c = SEATS[o.player];
+      rod(g, '#876b4c', [0, 0, 0], [0, 0.72, 0], 0.037);
+      box(g, c, 0.14, 0.6, 0, 0.31, 0.22, 0.06);
+      if (o.level) {
+        box(g, '#fff0c8', -0.55, 0.14, 0, 0.46, 0.28, 0.39, true);
+        cyl(g, c, -0.55, 0.32, 0, 0.08, 0.37, 0.17, 4);
+        if (o.level > 1) box(g, c, -0.55, 0.51, 0, 0.22, Math.min(o.level, 5) * 0.085, 0.19, true);
+      }
+      flags.set(key, { group: g, owner: o.player, level: o.level });
+    }
+    if (s.cue && s.cue.id !== lastCue) {
+      lastCue = s.cue.id;
+      until = performance.now() + 2500;
+      startCloseup(s.players[s.cue.player], s.cue.kind);
+    }
+  }
+  let pointer = null;
+  const ray = new T.Raycaster();
+  const canvas = renderer.domElement;
+  const tooltip = document.createElement('div');
+  tooltip.className = 'hover-name';
+  tooltip.hidden = true;
+  host.append(tooltip);
+  function pickAt(e) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(
+      new T.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        1 - ((e.clientY - r.top) / r.height) * 2,
+      ),
+      cam,
+    );
+    return ray.intersectObjects(hit, false)[0]?.object.userData.tile;
+  }
+  function hover(e) {
+    const id = pickAt(e);
+    tooltip.hidden = id === undefined;
+    if (tooltip.hidden) return;
+    const r = host.getBoundingClientRect();
+    tooltip.textContent = TILES[id].name;
+    tooltip.style.left =
+      Math.min(r.width - tooltip.offsetWidth - 5, e.clientX - r.left + 12) + 'px';
+    tooltip.style.top = Math.max(4, e.clientY - r.top - 30) + 'px';
+  }
+  canvas.onpointerleave = () => {
+    tooltip.hidden = true;
+  };
+  canvas.onpointerdown = (e) => {
+    tooltip.hidden = true;
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, start: yaw, drag: false };
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = (e) => {
+    if (!pointer) {
+      if (e.pointerType === 'mouse') hover(e);
+      return;
+    }
+    if (e.pointerId !== pointer.id) return;
+    const dx = e.clientX - pointer.x;
+    if (Math.abs(dx) > 5) pointer.drag = true;
+    if (pointer.drag) {
+      yaw = pointer.start - dx * 0.009;
+      resize();
+    }
+  };
+  canvas.onpointerup = (e) => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    if (!pointer.drag) {
+      const id = pickAt(e);
+      if (id !== undefined) onSelect(id);
+    }
+    pointer = null;
+  };
+  canvas.onpointercancel = () => (pointer = null);
+  function adjust(k) {
+    zoom = Math.min(2.35, Math.max(0.76, zoom * k));
+    resize();
+  }
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      adjust(Math.exp(-e.deltaY * 0.001));
+    },
+    { passive: false },
+  );
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let prev = 0,
+    lastShadow = 0,
+    slowFrames = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!active || document.hidden || now - prev < (reduced ? 90 : 32)) return;
+    if (prev && now - prev > 115) slowFrames++;
+    else slowFrames = 0;
+    if (slowFrames >= 4 && renderer.getPixelRatio() > 0.86) {
+      renderer.setPixelRatio(Math.max(0.85, renderer.getPixelRatio() * 0.8));
+      slowFrames = 0;
+    }
+    if (now - lastShadow > 550) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadow = now;
+    }
+    prev = now;
+    const time = reduced ? 0 : now * 0.001;
+    anims.forEach((f) => f(time));
+    pawns.forEach((q, i) => {
+      if (!q.target) return;
+      const moving = q.g.position.distanceTo(q.target) > 0.035;
+      if (q.hop && !reduced) {
+        const u = Math.min(1, Math.max(0, (now - q.hop.at) / q.hop.ms));
+        q.g.position.lerpVectors(q.hop.from, q.target, u * u * (3 - 2 * u));
+        q.g.position.y += Math.sin(Math.PI * u) * 0.58;
+        if (u >= 1) q.hop = null;
+      } else q.g.position.lerp(q.target, reduced ? 1 : 0.35);
+      q.g.rotation.y = yaw + 0.12;
+      q.pose(
+        time + i * 0.05,
+        moving,
+        state?.cue?.player === i && now < until ? state.cue.kind : null,
+      );
+    });
+    renderer.render(world, cam);
+    if (featured && now < until) {
+      featured.pose(time, false, state.cue.kind);
+      const width = spotlight.offsetWidth,
+        height = spotlight.offsetHeight,
+        left = spotlight.offsetLeft,
+        bottom = host.clientHeight - spotlight.offsetTop - height;
+      renderer.setScissorTest(true);
+      renderer.setScissor(left, bottom, width, height);
+      renderer.setViewport(left, bottom, width, height);
+      renderer.setClearColor(0xf1e6c7, 1);
+      renderer.render(closeup, portraitCamera);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, host.clientWidth, host.clientHeight);
+      renderer.setClearColor(0xe5e9d6, 0);
+    } else if (!spotlight.hidden) {
+      spotlight.hidden = true;
+      featured = null;
+    }
+  }
+  requestAnimationFrame(frame);
+  return {
+    sync,
+    select,
+    zoom: adjust,
+    home() {
+      yaw = portraitLayout ? -1.62 : -0.53;
+      zoom = 1.035;
+      resize();
+    },
+    labels() {
+      labels = !labels;
+      landmarkLabels.forEach((l) => (l.visible = labels));
+      return labels;
+    },
+    pause(v) {
+      active = !v;
+      prev = 0;
+      slowFrames = 0;
+    },
+  };
+}
+function flatBoard(host, onSelect) {
+  const el = document.createElement('div');
+  el.className = 'flatboard';
+  host.append(el);
+  let state,
+    selected,
+    close = false;
+  host.dataset.detail = 'overview';
+  function render() {
+    el.replaceChildren(
+      ...TILES.map((t) => {
+        const b = document.createElement('button');
+        b.style.background = t.color;
+        b.title = t.name;
+        const mark = t.tag === 'chance' ? '?' : t.tag === 'fate' ? '!' : '';
+        const symbol = ['🌼', '🌿', '🪺', '🦎', '🌾', '🐚'][t.group];
+        const occupants = (state?.players || [])
+          .filter((p) => p.alive && p.pos === t.id)
+          .map((p) => '●' + (p.id + 1))
+          .join(' ');
+        b.className = mark ? 'event-square ' + t.tag : '';
+        b.innerHTML =
+          (mark ? '<strong>' + mark + '</strong>' : '') +
+          (t.id + 1) +
+          ' ' +
+          t.name +
+          (close ? ' ' + symbol : '') +
+          (occupants ? ' <em>' + occupants + '</em>' : '');
+        b.style.outline = t.id === selected ? '2px solid #53482e' : '';
+        b.onclick = () => onSelect(t.id);
+        return b;
+      }),
+    );
+  }
+  render();
+  return {
+    sync(s) {
+      state = s;
+      render();
+    },
+    select(id) {
+      selected = id;
+      render();
+    },
+    zoom(k) {
+      close = k > 1;
+      host.dataset.detail = close ? 'near' : 'overview';
+      render();
+    },
+    home() {
+      close = false;
+      host.dataset.detail = 'overview';
+      render();
+    },
+    labels() {
+      return true;
+    },
+    pause() {},
+  };
+}
