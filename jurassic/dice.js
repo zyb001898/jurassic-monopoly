@@ -8,9 +8,9 @@ const angles = [
   [90, 0],
   [0, 180],
 ];
-export function showDice(host, faces, name, reverse, fast) {
-  const total = faces.reduce((sum, n) => sum + n, 0);
-  const cubes = faces
+// One cube per face. `live` adds the tumble; the first die is the one that prices a meal.
+export function diceCubes(faces, live = true) {
+  return faces
     .map((n, i) => {
       const [x, y] = angles[n - 1];
       const sides = dots
@@ -33,33 +33,50 @@ export function showDice(host, faces, name, reverse, fast) {
         )
         .join('');
       return (
-        '<span class="die-view"><span class="die-cube" style="--rx:' +
+        '<span class="die-view' +
+        (live ? '' : ' mini') +
+        '"' +
+        (live && i === 0 && faces.length > 1 ? ' data-meal="计餐"' : '') +
+        '><span class="' +
+        (live ? 'die-cube' : 'die-mini') +
+        '" style="--rx:' +
         x +
         'deg;--ry:' +
         y +
         'deg;--offset:' +
-        i * 40 +
+        i * 70 +
         'ms">' +
         sides +
-        '</span></span>'
+        '<span class="die-core"></span></span></span>'
       );
     })
     .join('');
-  host.style.setProperty('--tumble', fast ? '420ms' : '760ms');
+}
+// `speed` accepts the legacy boolean (false = slow narration, true = fast) and the 0–2 levels.
+const level = (speed) => (speed === true ? 1 : speed === false ? 0 : speed);
+export function showDice(host, faces, name, reverse, speed, opts = {}) {
+  const total = faces.reduce((sum, n) => sum + n, 0),
+    lv = level(speed);
+  host.style.setProperty('--tumble', lv === 0 ? '820ms' : lv === 1 ? '460ms' : '320ms');
+  host.classList?.toggle('compact', !!opts.compact);
   host.innerHTML =
-    '<div class="roll-card"><span>' +
+    '<div class="roll-card" title="点击跳过"><span>' +
     name +
     ' 掷骰</span><div class="roll-cubes" aria-hidden="true">' +
-    cubes +
+    diceCubes(faces, true) +
     '</div><strong>' +
     faces.join(' + ') +
     ' 点 · ' +
     (reverse ? '倒退' : '前进') +
     ' ' +
     total +
-    ' 格</strong></div>';
+    ' 格</strong>' +
+    (faces.length > 1 ? '<small>第 1 枚计餐费</small>' : '') +
+    '</div>';
   host.hidden = false;
 }
-export function stepDelay(human, fast) {
-  return human ? (fast ? 260 : 430) : fast ? 350 : 760;
+export function stepDelay(human, speed) {
+  const lv = level(speed);
+  if (human) return lv === 0 ? 430 : lv === 1 ? 260 : 200;
+  return lv === 0 ? 760 : lv === 1 ? 350 : 210;
 }

@@ -475,7 +475,7 @@ img {
   top: calc(clamp(10px, 2vh, 24px) + 44px);
   right: clamp(10px, 2vw, 34px);
   width: max-content;
-  max-width: min(238px, 43%);
+  max-width: min(214px, 40%);
   border: 1px solid #aabb9e;
   border-radius: 10px;
   background: #fffbefef;
@@ -495,8 +495,8 @@ img {
   width: 14px;
 }
 .feed-body {
-  width: min(228px, 40vw);
-  max-height: min(35vh, 245px);
+  width: min(204px, 38vw);
+  max-height: min(22vh, 170px);
   overflow: auto;
   border-top: 1px solid var(--line);
   padding: 8px 10px;
@@ -1103,10 +1103,21 @@ input.field {
 .guideart span {
   font-size: 11px;
 }
-@media (max-width: 1000px) {
+@media (max-width: 1180px) {
   .seat small {
     display: none;
   }
+  .seat {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .seat b {
+    width: 100%;
+    margin-left: 0;
+    font-size: 12px;
+  }
+}
+@media (max-width: 1000px) {
   .turnbar {
     grid-template-columns: minmax(100px, 0.65fr) minmax(220px, 3fr) auto;
     gap: 10px;
@@ -1394,5 +1405,705 @@ input.field {
   }
   .flatboard {
     inset: 39px 12px 43px;
+  }
+}
+
+/* ---------- interaction polish ---------- */
+button {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    transform 0.12s,
+    filter 0.15s;
+}
+button:active:enabled {
+  transform: translateY(1px) scale(0.985);
+}
+.primary:hover:enabled,
+.launch:hover:enabled {
+  filter: brightness(1.08);
+}
+#feedback {
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.22s,
+    transform 0.22s;
+}
+#feedback.show {
+  transform: translate(-50%, 0);
+}
+dialog[open] {
+  animation: dialogIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+dialog[open]::backdrop {
+  animation: fadeIn 0.22s both;
+}
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.scene-notice {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #244638f2;
+  color: #fff4d4;
+  font-weight: 700;
+}
+.speed-btn span {
+  min-width: 17px;
+  text-align: center;
+  font: 700 12px Georgia, serif;
+}
+
+/* ---------- seats ---------- */
+.seat {
+  position: relative;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--seat);
+  border-radius: 0;
+}
+.seat:hover:enabled {
+  background: #ffffff5c;
+}
+.seat-delta {
+  position: absolute;
+  right: 6px;
+  top: -12px;
+  font: 700 12px Georgia, serif;
+  pointer-events: none;
+  animation: deltaUp 1.15s ease-out forwards;
+}
+.seat-delta.gain {
+  color: #2f7a4a;
+}
+.seat-delta.loss {
+  color: #b04a32;
+}
+@keyframes deltaUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+/* ---------- event cards on the map ---------- */
+#cardStage {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  perspective: 1300px;
+  pointer-events: none;
+  z-index: 2;
+}
+.card {
+  width: 236px;
+  height: 332px;
+}
+.card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+#cardStage:not(.flip) .card-inner {
+  transform: rotateY(180deg);
+}
+#cardStage.flip .card-inner {
+  animation: cardFlip 0.78s cubic-bezier(0.3, 0.7, 0.25, 1) both;
+}
+@keyframes cardFlip {
+  from {
+    transform: rotateY(0) scale(0.92);
+  }
+  60% {
+    transform: rotateY(170deg) scale(1.04);
+  }
+  to {
+    transform: rotateY(180deg) scale(1);
+  }
+}
+.card-side {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 14px 30px #10251b55;
+}
+.card-back {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  color: #f6e9bc;
+  background: radial-gradient(circle at 50% 38%, #3f7a5a, #1d4332 78%);
+  border: 6px solid #f1e3b6;
+  box-shadow:
+    0 14px 30px #10251b55,
+    inset 0 0 0 2px #c9b06a,
+    inset 0 0 34px #0f2a1f88;
+}
+.card.fate .card-back {
+  background: radial-gradient(circle at 50% 38%, #8d5272, #4a2639 78%);
+}
+.card-back::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px dashed #d8c38399;
+  border-radius: 11px;
+  background: radial-gradient(#ffffff1c 1.6px, transparent 1.7px) 0 0 / 15px 15px;
+}
+.card-back > * {
+  position: relative;
+}
+.card-back svg {
+  width: 58px;
+  height: 58px;
+  opacity: 0.9;
+}
+.card-deck {
+  margin-right: -0.28em;
+  font: 800 27px var(--serif);
+  letter-spacing: 0.28em;
+}
+.card-back small {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.card-front {
+  transform: rotateY(180deg);
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 6px;
+  padding: 13px 15px 11px;
+  color: var(--ink);
+  background: linear-gradient(#fffbee, #f5edd4);
+  border: 5px solid #e6d5a2;
+}
+.card-front header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.card-front .card-deck {
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  color: #8a5a1c;
+}
+.card.fate .card-front .card-deck {
+  color: #7d3f5d;
+}
+.card-badge {
+  font-size: 11px;
+  font-weight: 750;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #e2ecd8;
+  color: #2f5a3f;
+}
+.card-badge.bad {
+  background: #f6dfd5;
+  color: #9a4326;
+}
+.card-art {
+  place-self: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f3e7c4;
+  color: #b06f22;
+  box-shadow: inset 0 0 0 3px #e2cf9c;
+}
+.card.fate .card-art {
+  background: #f4e3ea;
+  color: #84466a;
+  box-shadow: inset 0 0 0 3px #e3c3d1;
+}
+.card-art svg {
+  width: 46px;
+  height: 46px;
+}
+.card-front h4 {
+  font: 800 22px var(--serif);
+  text-align: center;
+}
+.card-front p {
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: #4d5f4a;
+}
+.card-front footer {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  border-top: 1px dashed #d8cfb0;
+  padding-top: 6px;
+}
+
+/* ---------- backpack cards ---------- */
+.mini-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #cfd8bf;
+  border-left: 5px solid #b9772a;
+  border-radius: 9px;
+  background: #fbf8ea;
+}
+.mini-card.fate {
+  border-left-color: #84466a;
+}
+.mini-card.item {
+  border-left-color: #4f7f68;
+}
+.mini-art {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #f1e6c7;
+  color: #9a5f1c;
+  font-size: 20px;
+}
+.mini-card.fate .mini-art {
+  background: #f4e3ea;
+  color: #84466a;
+}
+.mini-card.item .mini-art {
+  background: #e3eee0;
+  color: #2f5a3f;
+}
+.mini-art svg {
+  width: 22px;
+  height: 22px;
+}
+.mini-text b {
+  font-size: 14px;
+}
+.mini-text p {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #5a6d56;
+}
+.mini-card .row {
+  gap: 6px;
+}
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 7px;
+}
+.shop-card {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 9px 6px 8px;
+  border: 1px solid #cfd8bf;
+  border-radius: 9px;
+  background: #fbf8ea;
+  font-size: 12px;
+}
+.shop-card b {
+  font-size: 12px;
+}
+.shop-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.shop-card .mini-art {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  background: #e3eee0;
+  color: #2f5a3f;
+}
+
+/* ---------- park codex ---------- */
+.codex-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.codex-tabs button {
+  flex: 1;
+  min-width: 72px;
+}
+.codex-stage {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #c9d2b8;
+  background: radial-gradient(ellipse at 50% 30%, #f7f0d8, #dfe7cf 70%, #c9d8c2);
+}
+.codex-stage canvas {
+  display: block;
+  width: 100%;
+  height: 250px;
+  cursor: grab;
+  touch-action: none;
+}
+.codex-stage canvas:active {
+  cursor: grabbing;
+}
+.codex-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: #fffbece8;
+  border: 1px solid #b9c6a8;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2b5741;
+}
+.codex-play svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- dice ---------- */
+#rollStage.compact {
+  place-items: start center;
+  padding-top: clamp(54px, 9vh, 84px);
+}
+.roll-card {
+  pointer-events: auto;
+  cursor: pointer;
+  gap: 10px;
+  padding: 15px 24px 13px;
+  border: 6px solid #8a6a45;
+  background: radial-gradient(ellipse at 50% 35%, #3b7355, #1f4634 85%);
+  box-shadow:
+    0 0 0 2px #e3c98d,
+    0 10px 34px #163c3166,
+    inset 0 0 26px #0e2a1e99;
+}
+.roll-card:hover:enabled {
+  filter: none;
+}
+.roll-card > span {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #e9dfbd;
+}
+.roll-card strong {
+  font: 800 19px var(--serif);
+  color: #fff6d8;
+  animation: resultPop 0.5s 0.75s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.roll-card small {
+  margin-top: -4px;
+  font-size: 11px;
+  color: #d9cfa9;
+}
+@keyframes resultPop {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.roll-cubes {
+  gap: 24px;
+  padding: 16px 6px 12px;
+}
+.die-view {
+  --side: 54px;
+  --depth: 27px;
+  position: relative;
+}
+.die-view[data-meal]::after {
+  content: attr(data-meal);
+  position: absolute;
+  left: 50%;
+  bottom: -15px;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #f0d48a;
+  color: #2b4a39;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.die-cube {
+  animation: tumble var(--tumble) cubic-bezier(0.2, 0.7, 0.3, 1) var(--offset) both;
+}
+.die-core {
+  position: absolute;
+  inset: 14%;
+  border-radius: 20%;
+  background: #d9c48f;
+}
+.die-face {
+  padding: 7px;
+  border: 0;
+  border-radius: 22%;
+  background: radial-gradient(circle at 32% 28%, #fffaf0, #f3e2b6 78%);
+  box-shadow:
+    inset 0 0 0 1.5px #c9b27a,
+    inset 0 -3px 6px #b79f6333;
+}
+.die-face i {
+  width: 9px;
+  height: 9px;
+  background: radial-gradient(circle at 35% 30%, #4a5f52, #1d2f26);
+  box-shadow: inset 0 1px 1px #0006;
+}
+@keyframes tumble {
+  0% {
+    transform: translateY(-70px) rotateX(calc(var(--rx) - 720deg)) rotateY(calc(var(--ry) - 540deg))
+      scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  62% {
+    transform: translateY(0) rotateX(calc(var(--rx) - 40deg)) rotateY(calc(var(--ry) - 25deg))
+      scale(1.06);
+  }
+  78% {
+    transform: translateY(-13px) rotateX(calc(var(--rx) + 9deg)) rotateY(calc(var(--ry) - 6deg))
+      scale(0.98);
+  }
+  100% {
+    transform: translateY(0) rotateX(var(--rx)) rotateY(var(--ry)) scale(1);
+  }
+}
+#rollStage.compact .roll-card {
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 14px;
+  border-width: 4px;
+}
+#rollStage.compact .roll-card > span {
+  grid-column: 1 / -1;
+  font-size: 11px;
+}
+#rollStage.compact .roll-cubes {
+  gap: 10px;
+  padding: 4px 2px;
+}
+#rollStage.compact .die-view {
+  --side: 30px;
+  --depth: 15px;
+}
+#rollStage.compact .die-face {
+  padding: 4px;
+}
+#rollStage.compact .die-face i {
+  width: 5px;
+  height: 5px;
+}
+#rollStage.compact .roll-card strong {
+  font-size: 14px;
+  animation: none;
+}
+#rollStage.compact .roll-card small,
+#rollStage.compact .die-view[data-meal]::after {
+  display: none;
+}
+.dice {
+  display: flex;
+  gap: 7px;
+  margin-top: 4px;
+  font: inherit;
+  color: inherit;
+}
+.dice .die-view {
+  --side: 24px;
+  --depth: 12px;
+  perspective: 300px;
+}
+.dice .die-mini {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+}
+.dice .die-face {
+  padding: 3.5px;
+}
+.dice .die-face i {
+  width: 4px;
+  height: 4px;
+}
+.dice .die-core,
+.dice .die-view[data-meal]::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .die-cube,
+  .roll-card strong,
+  dialog[open],
+  #cardStage.flip .card-inner {
+    animation: none;
+  }
+}
+
+/* ---------- skill close-up, roll button ---------- */
+.spotlight {
+  left: clamp(10px, 2vw, 34px);
+  top: calc(clamp(10px, 2vh, 24px) + 46px);
+  width: 188px;
+  height: 226px;
+  align-items: flex-start;
+  padding: 7px;
+  font-size: 13px;
+  background: linear-gradient(180deg, #ddcba3, transparent 20%);
+}
+@media (min-width: 731px) and (min-height: 551px) {
+  #rollPrompt {
+    left: auto;
+    right: clamp(168px, 13vw, 214px);
+    bottom: 12px;
+    transform: none;
+  }
+  .roll-cta {
+    min-width: 0;
+    padding: 7px 16px 8px 11px;
+  }
+  .roll-cta strong {
+    font-size: 18px;
+  }
+}
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 730px) {
+  .card {
+    width: 172px;
+    height: 242px;
+  }
+  .card-deck {
+    font-size: 20px;
+  }
+  .card-back svg {
+    width: 40px;
+    height: 40px;
+  }
+  .card-art {
+    width: 60px;
+    height: 60px;
+  }
+  .card-art svg {
+    width: 32px;
+    height: 32px;
+  }
+  .card-front {
+    padding: 9px 10px 8px;
+  }
+  .card-front h4 {
+    font-size: 17px;
+  }
+  .card-front p {
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .codex-stage canvas {
+    height: 200px;
+  }
+  .spotlight {
+    width: 120px;
+    height: 144px;
+  }
+  .mini-card {
+    grid-template-columns: auto 1fr;
+  }
+  .mini-card > button,
+  .mini-card > .row {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .mapnav button span {
+    display: none;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .players {
+    gap: 3px;
+  }
+  .seat {
+    padding: 1px 4px;
+    gap: 3px;
+  }
+  .seat small {
+    display: none;
+  }
+  .seat img {
+    width: 16px;
+    height: 16px;
+  }
+  .seat span,
+  .seat b {
+    font-size: 11px;
+  }
+  .spotlight {
+    width: 132px;
+    height: 158px;
+  }
+  .card {
+    width: 150px;
+    height: 208px;
+  }
+  .card-art {
+    width: 52px;
+    height: 52px;
+  }
+  .card-front h4 {
+    font-size: 15px;
+  }
+  .card-front p {
+    font-size: 10.5px;
+    line-height: 1.4;
   }
 }

@@ -3,16 +3,17 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1b3d31"><title>侏罗纪之旅 · 河谷大富翁</title><link rel="icon" href="data:,"><style>/*__STYLE__*/</style></head>
 <body>
 <section id="entry" aria-label="游戏入口">
- <header class="lobby-nav"><span class="brand"><i data-icon="foot"></i>河谷游园社</span><nav><button data-act="guide"><i data-icon="book"></i>游园手册</button><button class="sound-btn" data-act="audio" aria-label="关闭音效"></button></nav></header>
+ <header class="lobby-nav"><span class="brand"><i data-icon="foot"></i>河谷游园社</span><nav><button data-act="codex"><i data-icon="foot"></i>园区图鉴</button><button data-act="guide"><i data-icon="book"></i>游园手册</button><button class="sound-btn" data-act="audio" aria-label="关闭音效"></button></nav></header>
  <main class="entry-cover"><div class="cover-copy"><div class="cover-title"><span class="overline">JURASSIC JOURNEY</span><h1>侏罗纪之旅</h1><p>河谷大富翁</p></div><div id="lobbyActions"></div></div><div class="cover-art" role="img" aria-label="奶蛙与刀盾狗站在梁龙栖息地前的立体棋格上"></div></main>
 </section>
 <main id="table" aria-label="游戏对局" hidden>
  <section class="mapframe" aria-label="河谷园区地图"><div id="scene"></div>
  <div class="tabletop"><div class="park-name"><i data-icon="foot"></i><b>河谷园区</b><span id="roundInfo"></span></div>
- <div class="mapnav"><button data-act="tiles"><i data-icon="list"></i><span>地格索引</span></button><button data-act="pause"><i data-icon="menu"></i><span>菜单</span></button></div></div>
+ <div class="mapnav"><button data-act="tiles"><i data-icon="list"></i><span>地格索引</span></button><button data-act="codex"><i data-icon="foot"></i><span>图鉴</span></button><button data-act="speed" class="speed-btn" aria-label="行动速度"><i data-icon="gauge"></i><span id="speedLabel">1×</span></button><button data-act="pause"><i data-icon="menu"></i><span>菜单</span></button></div></div>
  <aside id="aiFeed" aria-label="电脑行动详情"></aside>
  <div id="rollPrompt" hidden><button data-act="roll" class="roll-cta"><i data-icon="dice"></i><span><small id="rollActor"></small><strong id="rollLabel">掷骰出发</strong></span></button></div>
  <div id="rollStage" role="status" aria-live="polite" hidden></div>
+ <div id="cardStage" aria-hidden="true" hidden></div>
  <div id="fieldnote"></div><div class="maptools"><button data-cam="plus" aria-label="放大地图">+</button><button data-cam="minus" aria-label="缩小地图">−</button><button data-cam="home" aria-label="复位视角"><i data-icon="focus"></i></button><button data-cam="labels" aria-label="切换地标标牌"><i data-icon="tag"></i></button></div><div id="feedback" role="status"></div></section>
  <section id="panel" aria-label="玩家操作栏"></section>
 </main>

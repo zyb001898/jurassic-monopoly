@@ -1,9 +1,21 @@
 import { ParkGame, auctionMinimum } from './game.js';
-import { CAST, ORDER, SEATS, TILES, EVENTS, BAG_EVENTS, LANDMARKS, ZONES, money } from './park.js';
+import {
+  CAST,
+  ORDER,
+  SEATS,
+  TILES,
+  EVENTS,
+  BAG_EVENTS,
+  LANDMARKS,
+  ZONES,
+  CARD_NAMES,
+  money,
+} from './park.js';
 import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
-import { showDice, stepDelay } from './dice.js';
+import { createCodex, CODEX } from './codex.js';
+import { showDice, stepDelay, diceCubes } from './dice.js';
 import { soundBank } from './audio.js';
 const art = __ART__;
 const $ = (id) => document.getElementById(id);
@@ -32,6 +44,17 @@ const paths = {
   arrow: '<path d="M3 12h17m-6-6 6 6-6 6"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 7h1m4 5h1m4 5h1"/>',
   ticket: '<path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 7v2m0 2v2m0 2v2"/>',
+  gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4.5-6"/>',
+  cash: '<circle cx="12" cy="12" r="9"/><path d="M9 8l3 3 3-3M9 12h6M9 15h6M12 11v6"/>',
+  fare: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  pass: '<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="2 2"/>',
+  gondola: '<path d="M3 6l18-3M12 5v4M7 9h10v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM7 14h10"/>',
+  market: '<path d="M3 20h18M5 16l5-5 4 3 6-7M16 7h4v4"/>',
+  ward: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
+  bars: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M12 4v16M16 4v16"/>',
+  egg: '<path d="M12 3c3.5 0 6.5 6 6.5 11a6.5 6.5 0 0 1-13 0C5.500 9 8.500 3 12 3z"/><path d="M8 14l2.500-2 2 2.500 2-2.500 1.500 1.500"/>',
+  leaf: '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19l8-8"/>',
+  bone: '<path d="M7 5a2 2 0 0 1 2 2l6 6a2 2 0 1 1 2 2 2 2 0 1 1-2 2l-6-6a2 2 0 1 1-2-2 2 2 0 1 1 2-2z"/>',
 };
 function icon(k) {
   return (
@@ -62,7 +85,7 @@ function write(k, v) {
 }
 const config = read(prefs) || {};
 let sound = config.sound !== false,
-  fast = !!config.fast,
+  speed = Number.isInteger(config.speed) ? config.speed : config.fast ? 1 : 0,
   mode = 'lobby',
   g,
   board,
@@ -76,12 +99,19 @@ let chars = ORDER.slice(0, 6),
   humans = [true, false, false, false, false, false],
   count = 4,
   rounds = 30;
-let showingDice = false,
-  feedOpen = config.feedOpen ?? !matchMedia('(max-width: 730px)').matches;
+// On a phone the feed would cover the map, so it starts folded unless the player chose otherwise.
+let feedPref = config.feedOpen;
+let feedAuto = false,
+  showingDice = false,
+  feedOpen = feedPref ?? !matchMedia('(max-width: 730px)').matches;
 let bankAmount = '300',
-  bankMessage = '';
+  bankMessage = '',
+  codexKind = 'long',
+  codex = null,
+  lastMoney = [];
 const audio = soundBank();
 audio.enable(sound);
+audio.prepare();
 function displayName(p) {
   return CAST[p.character].name;
 }
@@ -119,7 +149,7 @@ function save() {
   if (mode === 'play' && !g.s.demo) saveOK = write(BANK, g.s);
 }
 function settings() {
-  write(prefs, { sound, fast, feedOpen });
+  write(prefs, { sound, speed, feedOpen: feedPref });
   audio.enable(sound);
   document.querySelectorAll('[data-act="audio"]').forEach((b) => {
     b.innerHTML = icon(sound ? 'sound' : 'mute');
@@ -221,7 +251,11 @@ function stat(p) {
       return CAST[p.character].skill;
   }
 }
-const diceFaces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const SPEEDS = ['慢速解说', '快进', '极速'];
+const deckOf = (card) => Object.keys(EVENTS).find((d) => EVENTS[d].includes(card)) || 'chance';
+const effectIcon = (card) =>
+  ({ cash: 'cash', fine: 'fare', tickets: 'pass', teleport: 'gondola', market: 'market' })[card.effect] ||
+  (card.n === 30 ? 'bars' : 'ward');
 function actionBox() {
   const s = g.s,
     p = g.player,
@@ -270,7 +304,7 @@ function actionBox() {
   } else if (ph === 'moving') {
     title = '沿园区前进';
     desc = t.name + ' · 还剩 ' + s.remaining + ' 步';
-    card = '<div class="dice">' + s.dice.map((n) => diceFaces[n]).join(' ') + '</div>';
+    card = '<div class="dice" aria-label="骰面 ' + s.dice.join('、') + '">' + diceCubes(s.dice, false) + '</div>';
   } else if (ph === 'buy') {
     title = t.name;
     desc =
@@ -281,9 +315,19 @@ function actionBox() {
     action('buy', '购买 ' + money(t.price), 'primary', p.money < t.price);
     action('skipBuy', '放弃购买', 'secondary');
   } else if (ph === 'auction') {
+    const min = auctionMinimum(g),
+      lead = s.auction.leader;
     title = '经营权拍卖';
-    desc = t.name + ' · ' + displayName(a) + '可出价 ' + money(auctionMinimum(g));
-    action('bid', '出价', 'primary', a.money < auctionMinimum(g));
+    desc =
+      t.name +
+      ' · ' +
+      (lead === null ? '起拍 ' : '当前 ' + displayName(s.players[lead]) + ' 领先 ') +
+      money(lead === null ? min : s.auction.bid) +
+      ' · 下一口 ' +
+      money(min);
+    action('bid', '出价 ' + money(min), 'primary', a.money < min);
+    action('bid:100', '+' + money(100), 'secondary', a.money < min + 100);
+    action('bid:500', '+' + money(500), 'secondary', a.money < min + 500);
     action('passBid', '退出竞拍', 'secondary');
   } else if (ph === 'estate') {
     title = '收购窗口';
@@ -375,12 +419,16 @@ function gamePanel() {
   const seats = s.players
     .map(
       (q) =>
-        '<div class="seat ' +
+        '<button class="seat ' +
         (p.id === q.id ? 'active ' : '') +
         (q.alive ? '' : 'out') +
+        '" data-act="seat:' +
+        q.id +
         '" style="--seat:' +
         SEATS[q.id] +
-        '">' +
+        '" title="查看 ' +
+        shortName(q.character) +
+        ' 的资产">' +
         img(q.character) +
         '<span>' +
         shortName(q.character) +
@@ -391,7 +439,7 @@ function gamePanel() {
         (q.alive ? '' : ' · 退场') +
         '</small><b>' +
         money(q.money) +
-        '</b></div>',
+        '</b></button>',
     )
     .join('');
   const withheld = s.handoff;
@@ -425,8 +473,29 @@ function gamePanel() {
     btn('log', icon('list') + '流水', 'logbtn') +
     '</div>' +
     '<div class="tinylog" role="status">' +
-    esc(s.logs[0]?.text) +
-    '</div>';
+      esc(s.logs[0]?.text) +
+      '</div>';
+  for (const q of s.players) {
+    const before = lastMoney[q.id];
+    lastMoney[q.id] = q.money;
+    if (before === undefined || before === q.money) continue;
+    const b = $('panel').querySelector('[data-act="seat:' + q.id + '"] b');
+    if (!b) continue;
+    const up = q.money > before;
+    b.animate?.(
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.3)', color: up ? '#2f7a4a' : '#b04a32' },
+        { transform: 'scale(1)' },
+      ],
+      { duration: 720, easing: 'ease-out' },
+    );
+    const tag = document.createElement('em');
+    tag.className = 'seat-delta ' + (up ? 'gain' : 'loss');
+    tag.textContent = (up ? '+' : '−') + money(Math.abs(q.money - before));
+    b.parentElement.append(tag);
+    tag.addEventListener('animationend', () => tag.remove());
+  }
 }
 function feedRows(entries) {
   return entries
@@ -443,6 +512,62 @@ function feedRows(entries) {
         '</li>',
     )
     .join('');
+}
+function cardBack(deck, hint) {
+  return (
+    '<div class="card-side card-back"><span class="card-deck">' +
+    (deck === 'chance' ? '机 会' : '命 运') +
+    '</span>' +
+    icon('foot') +
+    '<small>' +
+    hint +
+    '</small></div>'
+  );
+}
+function cardStage() {
+  const el = $('cardStage'),
+    s = g.s,
+    d = s.draw;
+  let key = '',
+    html = '';
+  if (d && (s.phase === 'intercept' || s.phase === 'reveal')) {
+    key = 'back:' + d.deck + ':' + s.phase;
+    html =
+      '<div class="card back ' +
+      d.deck +
+      '"><div class="card-inner">' +
+      cardBack(d.deck, s.phase === 'intercept' ? '持刀人可抢牌' : '即将翻开') +
+      '</div></div>';
+  } else if (d && s.phase === 'cardEffect') {
+    const e = EVENTS[d.deck][d.index];
+    key = 'face:' + d.deck + ':' + d.index;
+    html =
+      '<div class="card face ' +
+      d.deck +
+      '"><div class="card-inner">' +
+      cardBack(d.deck, '') +
+      '<div class="card-side card-front"><header><span class="card-deck">' +
+      (d.deck === 'chance' ? '机会' : '命运') +
+      '</span><span class="card-badge ' +
+      (e.bagId ? 'keep' : e.bad ? 'bad' : 'now') +
+      '">' +
+      (e.bagId ? '可留用' : '即时事件') +
+      '</span></header><div class="card-art">' +
+      icon(effectIcon(e)) +
+      '</div><h4>' +
+      e.name +
+      '</h4><p>' +
+      e.text +
+      '</p><footer>' +
+      displayName(s.players[d.holder]) +
+      ' 持有</footer></div></div></div>';
+  }
+  if (el.dataset.key === key) return;
+  const flip = key.startsWith('face:') && el.dataset.key === 'back:' + d?.deck + ':reveal';
+  el.dataset.key = key;
+  el.hidden = !html;
+  el.innerHTML = html;
+  el.classList.toggle('flip', flip);
 }
 function overlays() {
   const s = g.s,
@@ -472,6 +597,8 @@ function overlays() {
         '</div>'
       : '');
   $('aiFeed').firstElementChild.setAttribute('aria-expanded', String(feedOpen));
+  $('speedLabel').textContent = speed + 1 + '×';
+  cardStage();
 }
 function render() {
   const playing = mode === 'play';
@@ -481,10 +608,23 @@ function render() {
     lobby();
     return;
   }
-  board.sync(g.s, stepDelay(g.player.human, fast));
+  board.sync(g.s, stepDelay(g.player.human, speed));
   gamePanel();
   field();
   overlays();
+}
+function onSelect(id) {
+  selected = id;
+  board.select(id);
+  field();
+}
+// Build the 3D board while the lobby is idle so that starting a game is instant.
+function prewarm() {
+  if (mode !== 'lobby' || board) return;
+  board = createBoard($('scene'), onSelect);
+  board.pause(true);
+  board.select(null);
+  board.warm();
 }
 function setGame(game) {
   mode = 'play';
@@ -492,17 +632,16 @@ function setGame(game) {
   showingDice = g.s.phase === 'moving' && g.s.moveSteps === 0 && g.s.remaining > 0;
   $('rollStage').hidden = !showingDice;
   if (showingDice)
-    showDice($('rollStage'), g.s.dice, displayName(g.player), g.player.reverse, fast);
+    showDice($('rollStage'), g.s.dice, displayName(g.player), g.player.reverse, speed, {
+      compact: !g.player.human,
+    });
   modal = '';
+  lastMoney = [];
   lastCue = g.s.cue?.id || 0;
   selected = g.player.pos;
   $('entry').hidden = true;
   $('table').hidden = false;
-  board ??= createBoard($('scene'), (id) => {
-    selected = id;
-    board.select(id);
-    field();
-  });
+  board ??= createBoard($('scene'), onSelect);
   board.pause(false);
   board.select(selected);
   save();
@@ -520,7 +659,7 @@ function schedule() {
         $('rollStage').hidden = true;
         schedule();
       },
-      fast ? 1000 : 1650,
+      speed === 0 ? 1650 : speed === 1 ? 1000 : 620,
     );
     return;
   }
@@ -529,12 +668,14 @@ function schedule() {
   if (!auto) return;
   const delay =
     ph === 'moving'
-      ? stepDelay(g.player.human, fast)
+      ? stepDelay(g.player.human, speed)
       : ph === 'departure'
         ? 180
-        : fast
-          ? 580
-          : 1250;
+        : speed === 0
+          ? 1250
+          : speed === 1
+            ? 580
+            : 320;
   timer = setTimeout(() => change(() => g.aiMove()), delay);
 }
 document.addEventListener('visibilitychange', schedule);
@@ -552,7 +693,9 @@ function change(fn) {
   const rolled = ['roll', 'departure'].includes(before) && s.phase === 'moving';
   if (rolled) {
     showingDice = true;
-    showDice($('rollStage'), s.dice, displayName(g.player), g.player.reverse, fast);
+    showDice($('rollStage'), s.dice, displayName(g.player), g.player.reverse, speed, {
+      compact: !g.player.human,
+    });
     audio.play('roll');
   }
   if (s.cue && s.cue.id !== lastCue) {
@@ -584,14 +727,31 @@ function change(fn) {
   schedule();
   return true;
 }
+function disposeCodex() {
+  codex?.dispose();
+  codex = null;
+}
+function mountCodex() {
+  disposeCodex();
+  const canvas = $('codexCanvas');
+  if (canvas) codex = createCodex(canvas, codexKind);
+}
+function skipDice() {
+  if (!showingDice) return;
+  showingDice = false;
+  $('rollStage').hidden = true;
+  schedule();
+}
 function show(name) {
   clearTimeout(timer);
+  disposeCodex();
   if (mode === 'play') board.pause(true);
   modal = name;
   fillModal();
   if (!$('dialog').open) $('dialog').showModal();
 }
 function close() {
+  disposeCodex();
   if ($('dialog').open) $('dialog').close();
   modal = '';
   if (mode === 'play') board.pause(false);
@@ -605,8 +765,8 @@ function lobbyMode() {
   $('rollStage').hidden = true;
   g = null;
   selected = 1;
-  board.select(null);
-  board.pause(true);
+  board?.select(null);
+  board?.pause(true);
   render();
 }
 function canOperate() {
@@ -615,25 +775,8 @@ function canOperate() {
 function editButtons(actions) {
   return '<div class="controls">' + actions.join('') + '</div>';
 }
-function cardPick(key, index) {
-  let opts = [];
-  if (key === 'dice' || key === 'block') {
-    opts = Array.from({ length: 6 }, (_, i) => [i + 1, i + 1 + ' 步']);
-  } else if (key === 'swap') {
-    opts = g.swapTargets().map((p) => [p.id, displayName(p)]);
-  } else if (['build', 'demolish', 'steal'].includes(key)) {
-    opts = g.cardTargets(key).map((p) => [p.id, TILES[p.id].name]);
-  }
-  return opts.length
-    ? '<select class="field" id="target' +
-        index +
-        '" aria-label="道具目标">' +
-        opts.map(([n, l]) => option(n, l, null)).join('') +
-        '</select>'
-    : '';
-}
 function bankDesk() {
-  const p = g.player,
+  const p = viewer(),
     closed = bankClosed(g.s.round),
     allowed = canOperate() && g.canBank();
   const reason = closed
@@ -677,7 +820,7 @@ function bankDesk() {
 function updateBankButtons() {
   const input = $('bankAmount');
   if (!input) return;
-  const p = g.player,
+  const p = viewer(),
     amount = input.valueAsNumber,
     debt = g.s.phase === 'debt';
   const limits = {
@@ -698,8 +841,18 @@ function updateBankButtons() {
     b.title = '当前最多可办理 ' + money(limit);
   }
 }
+function viewer() {
+  const a = g.actor;
+  if (a.human) return a;
+  const n = g.s.players.length;
+  for (let i = 1; i < n; i++) {
+    const q = g.s.players[(a.id + i) % n];
+    if (q.human) return q;
+  }
+  return a;
+}
 function management() {
-  const p = g.player,
+  const p = viewer(),
     active = canOperate() && g.manageable(),
     stock = active && !stockClosed(g.s.round),
     shop = active && g.canShop(),
@@ -788,22 +941,81 @@ function management() {
     '</div>'
   );
 }
+function cardPick(key, index) {
+  let opts = [];
+  if (key === 'dice' || key === 'block') {
+    opts = Array.from({ length: 6 }, (_, i) => [i + 1, i + 1 + ' 步']);
+  } else if (key === 'swap') {
+    opts = g.swapTargets().map((p) => [p.id, displayName(p)]);
+  } else if (['build', 'demolish', 'steal'].includes(key)) {
+    opts = g.cardTargets(key).map((p) => [p.id, TILES[p.id].name]);
+  }
+  return opts.length
+    ? '<select class="field" id="target' +
+        index +
+        '" aria-label="道具目标">' +
+        opts.map(([n, l]) => option(n, l, null)).join('') +
+        '</select>'
+    : '';
+}
+function cardName(k) {
+  return CARD_NAMES[k] || CARDS[k].name;
+}
 function inventory() {
-  const p = g.actor,
+  const p = viewer(),
     active = canOperate();
   const held = p.heldEvents
     .map((id, i) => {
       const card = BAG_EVENTS.get(id);
       return (
-        '<div class="item held"><div class="row"><b>' +
+        '<div class="mini-card ' +
+        deckOf(card) +
+        '"><div class="mini-art">' +
+        icon(effectIcon(card)) +
+        '</div><div class="mini-text"><b>' +
         card.name +
-        '</b>' +
-        btn('playHeld:' + i, '使用效果卡', 'minor', !active || !g.canPlayEvent()) +
-        '</div><p>' +
+        '</b><p>' +
         card.text +
-        '</p></div>'
+        '</p></div>' +
+        btn('playHeld:' + i, '使用效果卡', 'minor', !active || !g.canPlayEvent()) +
+        '</div>'
       );
     })
+    .join('');
+  const items = p.cards
+    .map(
+      (k, i) =>
+        '<div class="mini-card item"><div class="mini-art">' +
+        CARDS[k].icon +
+        '</div><div class="mini-text"><b>' +
+        cardName(k) +
+        '</b><p>' +
+        esc(CARDS[k].description.replaceAll('奶币', '元')) +
+        '</p></div><div class="row">' +
+        (active ? cardPick(k, i) : '') +
+        btn('use:' + i, '使用', 'minor', !active || !!g.cardHint(k)) +
+        '</div></div>',
+    )
+    .join('');
+  const shop = Object.keys(CARDS)
+    .map((k) =>
+      btn(
+        'shop:' + k,
+        '<span class="mini-art">' +
+          CARDS[k].icon +
+          '</span><b>' +
+          cardName(k) +
+          '</b><small>' +
+          g.cardPrice(k) +
+          ' 点券</small>',
+        'shop-card',
+        !active ||
+          !g.canShop() ||
+          p.tickets < g.cardPrice(k) ||
+          p.shopUsed >= 2 ||
+          p.cards.length >= RULES.handLimit,
+      ),
+    )
     .join('');
   return (
     '<div class="bag-owner">' +
@@ -820,39 +1032,14 @@ function inventory() {
     '</h3><p class="hint">' +
     (held ? '本人回合掷骰前或行动结束前可使用。' : '抽到可留用的事件后，可以将它收入这里。') +
     '</p>' +
-    held +
+    (held || '') +
     '<h3>道具卡 · ' +
     p.cards.length +
     '</h3>' +
-    p.cards
-      .map(
-        (k, i) =>
-          '<div class="item"><b>' +
-          CARDS[k].name +
-          '</b><p>' +
-          esc(CARDS[k].description.replaceAll('奶币', '元')) +
-          '</p><div class="row">' +
-          (active ? cardPick(k, i) : '') +
-          btn('use:' + i, '使用', 'minor', !active || !!g.cardHint(k)) +
-          '</div></div>',
-      )
-      .join('') +
-    '<div class="item"><b>探险补给店</b><p>停在补给店可购买道具，每次行动限购两张。</p><div class="tools">' +
-    Object.keys(CARDS)
-      .map((k) =>
-        btn(
-          'shop:' + k,
-          CARDS[k].name + ' · ' + g.cardPrice(k),
-          'minor',
-          !active ||
-            !g.canShop() ||
-            p.tickets < g.cardPrice(k) ||
-            p.shopUsed >= 2 ||
-            p.cards.length >= RULES.handLimit,
-        ),
-      )
-      .join('') +
-    '</div></div>'
+    (items || '<p class="hint">背包里还没有道具卡，可以在补给店购买。</p>') +
+    '<h3>探险补给店</h3><p class="hint">停在补给店可购买道具，每次行动限购两张。</p><div class="shop-grid">' +
+    shop +
+    '</div>'
   );
 }
 function fillModal() {
@@ -899,7 +1086,7 @@ function fillModal() {
       (g.s.demo ? '独立技能试玩' : saveOK ? '当前进度已自动保存' : '浏览器未允许自动保存') +
       '</p>' +
       btn('close', '继续游园', 'primary') +
-      btn('speed', '行动速度 · ' + (fast ? '快进' : '慢速解说')) +
+      btn('speed', '行动速度 · ' + SPEEDS[speed]) +
       btn('toggleSound', sound ? '关闭音效' : '开启音效') +
       btn('guide', '游园手册') +
       btn('lobby', '返回开始界面');
@@ -1019,10 +1206,94 @@ function fillModal() {
       '」按资产价值的 65% 卖回银行。</p>' +
       btn('sell:' + id, '确认变卖', 'primary') +
       btn('manage', '返回经营面板');
+  } else if (modal === 'codex') {
+    const info = CODEX.find((c) => c.id === codexKind);
+    title = '园区图鉴';
+    body =
+      '<div class="codex-tabs">' +
+      CODEX.map((c) => btn('codexKind:' + c.id, c.name, c.id === codexKind ? 'primary' : 'secondary')).join('') +
+      '</div><div class="codex-stage"><canvas id="codexCanvas" aria-label="' +
+      info.name +
+      ' 的三维模型"></canvas><button class="codex-play" data-act="codexPlay">' +
+      icon('play') +
+      '落地表演</button></div><div class="item"><b>' +
+      info.name +
+      ' · ' +
+      info.tag +
+      '</b><p>' +
+      info.era +
+      '。' +
+      info.text +
+      '</p><p>' +
+      info.show +
+      '</p></div>';
+  } else if (modal.startsWith('seat:')) {
+    const p = g.s.players[+modal.split(':')[1]],
+      a = g.assets(p),
+      self = p.id === viewer().id,
+      owned = g.owned(p);
+    title = displayName(p) + ' 的资产';
+    body =
+      '<div class="bag-owner">' +
+      img(p.character) +
+      '<div><b>' +
+      displayName(p) +
+      '</b><small>第 ' +
+      (p.id + 1) +
+      ' 席 · ' +
+      (p.human ? '玩家' : '电脑') +
+      ' · ' +
+      (p.alive ? (p.skip ? '休养中' : '在园') : '已退场') +
+      '</small></div></div><div class="bank-balances"><span>现金<b>' +
+      money(a.cash) +
+      '</b></span><span>存款<b>' +
+      money(a.deposit) +
+      '</b></span><span>贷款<b>' +
+      money(a.loan) +
+      '</b></span><span>净资产<b>' +
+      money(a.total) +
+      '</b></span></div><div class="item"><b>园区股市</b>' +
+      g.s.market
+        .map((m, i) => '<div class="row"><span>' + m.name + ' ' + money(m.price) + '</span><span>' + p.stocks[i] + ' 股</span></div>')
+        .join('') +
+      '</div><div class="item"><b>名下地产 · ' +
+      owned.length +
+      ' 处</b>' +
+      (owned
+        .map(
+          (o) =>
+            '<div class="row"><span>' +
+            o.tile.name +
+            ' · ' +
+            (o.tile.meal ? '餐饮' : o.level + ' 级') +
+            '</span><span>租金 ' +
+            money(g.rent(o.tile.id)) +
+            '</span></div>',
+        )
+        .join('') || '<p>尚未购得地产。</p>') +
+      '</div><div class="item"><b>背包</b><p>' +
+      p.tickets +
+      ' 点券 · 道具卡 ' +
+      p.cards.length +
+      ' 张' +
+      (self && p.cards.length ? '（' + p.cards.map(cardName).join('、') + '）' : '') +
+      ' · 留用效果卡 ' +
+      p.heldEvents.length +
+      ' 张' +
+      (self && p.heldEvents.length
+        ? '（' + p.heldEvents.map((id) => BAG_EVENTS.get(id).name).join('、') + '）'
+        : '') +
+      '</p></div><div class="item"><b>' +
+      CAST[p.character].skill +
+      '</b><p>' +
+      CAST[p.character].rules +
+      '</p></div>';
   }
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = body;
   updateBankButtons();
+  if (modal === 'codex') mountCodex();
+  else disposeCodex();
 }
 function start(demo) {
   close();
@@ -1038,12 +1309,15 @@ function start(demo) {
         ? ParkGame.start({ characters: ['frog', 'dog'], humans: [false, true], demo })
         : ParkGame.start({ characters: chars.slice(0, count), humans, rounds });
   setGame(game);
+  board.intro();
 }
 function act(action) {
   audio.unlock();
   const [key, v, w] = action.split(':');
   if (key === 'feed') {
     feedOpen = !feedOpen;
+    feedPref = feedOpen;
+    feedAuto = false;
     settings();
     overlays();
     return;
@@ -1067,10 +1341,21 @@ function act(action) {
       'log',
       'results',
       'bankruptcy',
+      'codex',
     ].includes(key) ||
-    key === 'sellAsk'
+    key === 'sellAsk' ||
+    key === 'seat'
   ) {
     show(action);
+    return;
+  }
+  if (key === 'codexKind') {
+    codexKind = v;
+    fillModal();
+    return;
+  }
+  if (key === 'codexPlay') {
+    codex?.react();
     return;
   }
   if (key === 'tile') {
@@ -1102,6 +1387,7 @@ function act(action) {
   if (key === 'audio' || key === 'toggleSound') {
     sound = !sound;
     settings();
+    if (sound) audio.prepare();
     audio.unlock();
     audio.play('coin');
     if (modal) fillModal();
@@ -1129,11 +1415,12 @@ function act(action) {
     return;
   }
   if (key === 'speed') {
-    fast = !fast;
+    speed = (speed + 1) % 3;
     settings();
     render();
     if (modal) fillModal();
     schedule();
+    toast('行动速度 · ' + SPEEDS[speed]);
     return;
   }
   if (!g || !g.actor.human) return;
@@ -1150,7 +1437,7 @@ function act(action) {
     roll: () => g.roll(),
     buy: () => g.buy(true),
     skipBuy: () => g.buy(false),
-    bid: () => g.auctionBid(auctionMinimum(g)),
+    bid: (v) => g.auctionBid(auctionMinimum(g) + (Number(v) || 0)),
     passBid: () => g.auctionPass(),
     takeEstate: () => g.resolveEstate(true),
     leaveEstate: () => g.resolveEstate(false),
@@ -1192,7 +1479,7 @@ function act(action) {
   if (ops[key]) {
     if (key === 'bankrupt') close();
     if (key === 'sell') modal = 'manage';
-    const ok = change(ops[key]);
+    const ok = change(() => ops[key](v, w));
     if (['use', 'playHeld'].includes(key) && ok) {
       close();
       toast(key === 'playHeld' ? '效果卡已生效' : '已使用道具');
@@ -1236,5 +1523,30 @@ document.querySelectorAll('[data-cam]').forEach(
       else board.zoom(k === 'plus' ? 1.16 : 1 / 1.16);
     }),
 );
+// The feed would cover the tiles while the map is zoomed in, so fold it away there.
+new MutationObserver(() => {
+  if (mode !== 'play' || modal) return;
+  const near = $('scene').dataset.detail === 'near';
+  if (near && feedOpen) {
+    feedAuto = true;
+    feedOpen = false;
+    overlays();
+  } else if (!near && feedAuto) {
+    feedAuto = false;
+    feedOpen = true;
+    overlays();
+  }
+}).observe($('scene'), { attributes: true, attributeFilter: ['data-detail'] });
+$('rollStage').addEventListener('click', (e) => {
+  if (e.target.closest('.roll-card')) skipDice();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || $('dialog').open || e.target.closest('input, select, textarea, button'))
+    return;
+  e.preventDefault();
+  if (showingDice) skipDice();
+  else if (mode === 'play' && !$('rollPrompt').hidden) act('roll');
+});
 settings();
 render();
+setTimeout(prewarm, 250);

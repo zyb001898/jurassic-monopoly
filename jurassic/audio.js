@@ -49,6 +49,13 @@ export function soundBank() {
     enable(v) {
       enabled = v;
     },
+    // Creating the context is allowed before a gesture; it stays suspended until unlock().
+    prepare() {
+      if (!enabled) return;
+      try {
+        ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+      } catch {}
+    },
     unlock() {
       if (!enabled) return;
       try {

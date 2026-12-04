@@ -233,7 +233,36 @@ export function tree(p, x, z, size, style = 0) {
       );
   }
 }
-export function dinosaur(p, kind, x, z, angle, scale) {
+function limb(p, color, pts, radii) {
+  const joints = [];
+  let parent = p;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const o = i ? pts[i - 1] : [0, 0, 0];
+    const g = group(parent, pts[i][0] - o[0], pts[i][1] - o[1], pts[i][2] - o[2]);
+    joints.push(g);
+    rod(
+      g,
+      color,
+      [0, 0, 0],
+      [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1], pts[i + 1][2] - pts[i][2]],
+      radii[i],
+      radii[i + 1],
+    );
+    if (radii[i] > 0.06) egg(g, color, 0, 0, 0, radii[i], radii[i], radii[i]);
+    parent = g;
+  }
+  return joints;
+}
+function eye(p, x, y, z, s = 1) {
+  egg(p, '#273a30', x, y, z, 0.06 * s, 0.072 * s, 0.04 * s);
+  egg(p, '#ffefbe', x + 0.014 * s, y + 0.028 * s, z + Math.sign(z) * 0.03 * s, 0.022 * s);
+}
+function foot(p, color, x, y, z, s = 1) {
+  egg(p, color, x, y, z, 0.24 * s, 0.12 * s, 0.19 * s);
+  for (const k of [-1, 0, 1])
+    egg(p, '#efe2b8', x + 0.2 * s, y - 0.03 * s, z + k * 0.11 * s, 0.06 * s, 0.05 * s, 0.05 * s);
+}
+export function dinosaur(p, kind, x, z, angle, scale, opts = {}) {
   const root = group(p, x, 0.6, z);
   root.rotation.y = angle;
   root.scale.setScalar(scale);
@@ -241,7 +270,6 @@ export function dinosaur(p, kind, x, z, angle, scale) {
     legs = [],
     wings = [];
   const head = group(body);
-  const tail = group(body, -0.66, 1.22, 0);
   const colors = {
     long: ['#6fab88', '#d7dc9b'],
     horn: ['#d29761', '#fae4a7'],
@@ -249,42 +277,30 @@ export function dinosaur(p, kind, x, z, angle, scale) {
     wing: ['#ca7751', '#e6b57c'],
   };
   const [c, light] = colors[kind];
+  let reactAt = -1,
+    leaf = null,
+    skull = null,
+    neck = [],
+    tail = [],
+    jaw = null,
+    torso = body;
+  const now = () => performance.now() / 1000;
   if (kind === 'wing') {
-    egg(body, c, 0, 0.3, 0, 0.66, 0.25, 0.29);
-    rod(head, c, [0.25, 0.35, 0], [0.69, 0.55, 0], 0.19, 0.13);
-    egg(head, c, 0.71, 0.56, 0, 0.26, 0.19, 0.18);
-    rod(head, light, [0.79, 0.54, 0], [1.44, 0.49, 0], 0.15, 0.01);
-    rod(head, c, [0.61, 0.64, 0], [0.2, 0.99, 0], 0.135, 0.008);
+    egg(body, c, 0, 0.3, 0, 0.62, 0.24, 0.27);
+    egg(body, light, 0.04, 0.24, 0, 0.5, 0.17, 0.22);
+    rod(head, c, [0.3, 0.36, 0], [0.66, 0.56, 0], 0.17, 0.12);
+    egg(head, c, 0.7, 0.58, 0, 0.24, 0.17, 0.16);
+    rod(head, '#f0c98a', [0.84, 0.6, 0], [1.52, 0.53, 0], 0.11, 0.012);
+    rod(head, light, [0.84, 0.52, 0], [1.42, 0.47, 0], 0.07, 0.01);
+    rod(head, c, [0.62, 0.66, 0], [0.16, 1.02, 0], 0.12, 0.012);
     for (const k of [-1, 1]) {
+      eye(head, 0.76, 0.63, k * 0.15, 0.75);
+      rod(body, c, [-0.45, 0.26, k * 0.1], [-0.88, 0.2, k * 0.15], 0.05, 0.03);
       const w = group(body, 0, 0.38, k * 0.1);
       wings.push(w);
       const verts = [
-        0.34,
-        0,
-        0,
-        0.44,
-        0.22,
-        k * 0.91,
-        -0.42,
-        0,
-        k * 0.62,
-        0.44,
-        0.22,
-        k * 0.91,
-        -0.32,
-        -0.1,
-        k * 2.35,
-        -0.42,
-        0,
-        k * 0.62,
-        -0.42,
-        0,
-        k * 0.62,
-        -0.32,
-        -0.1,
-        k * 2.35,
-        -0.78,
-        -0.11,
+        0.34, 0, 0, 0.44, 0.22, k * 0.91, -0.42, 0, k * 0.62, 0.44, 0.22, k * 0.91, -0.32, -0.1,
+        k * 2.35, -0.42, 0, k * 0.62, -0.42, 0, k * 0.62, -0.32, -0.1, k * 2.35, -0.78, -0.11,
         k * 1.09,
       ];
       const geo = new T.BufferGeometry();
@@ -298,64 +314,178 @@ export function dinosaur(p, kind, x, z, angle, scale) {
       w.add(mesh);
       rod(w, light, [0.22, 0.035, 0], [0.44, 0.23, k * 0.91], 0.055, 0.035);
       rod(w, light, [0.44, 0.22, k * 0.91], [-0.32, -0.1, k * 2.35], 0.04, 0.009);
-      egg(head, '#2c382c', 0.77, 0.62, k * 0.162, 0.043);
+      rod(w, light, [0.1, 0.03, 0], [-0.78, -0.11, k * 1.09], 0.035, 0.008);
     }
-  } else {
-    const biped = kind === 'rex',
-      long = kind === 'long';
-    egg(body, c, 0, 1.21, 0, 0.99, 0.58, 0.52);
-    egg(body, light, 0.1, 1.04, 0.01, 0.73, 0.39, 0.48);
-    rod(tail, c, [0, 0, 0], [-0.83, -0.09, 0], 0.34, 0.18);
-    rod(tail, c, [-0.83, -0.09, 0], [-1.61, 0.14, -0.1], 0.18, 0.015);
+  } else if (kind === 'long') {
+    egg(body, c, 0, 1.22, 0, 1.0, 0.6, 0.55);
+    egg(body, light, 0.1, 1.03, 0, 0.76, 0.42, 0.5);
+    neck = limb(
+      body,
+      c,
+      [
+        [0.6, 1.42, 0],
+        [1.04, 2.12, 0],
+        [1.4, 2.8, 0],
+        [1.68, 3.36, 0],
+      ],
+      [0.37, 0.27, 0.2, 0.145],
+    );
+    skull = group(neck[neck.length - 1]);
+    egg(skull, c, 0.2, 0.03, 0, 0.28, 0.16, 0.17);
+    egg(skull, c, 0.42, -0.01, 0, 0.17, 0.105, 0.14);
+    egg(skull, light, 0.34, -0.08, 0, 0.24, 0.055, 0.125);
+    for (const k of [-1, 1]) {
+      eye(skull, 0.24, 0.09, k * 0.15, 0.8);
+      egg(skull, '#3d4a3a', 0.53, 0.04, k * 0.055, 0.024, 0.018, 0.018);
+    }
+    tail = limb(
+      body,
+      c,
+      [
+        [-0.72, 1.2, 0],
+        [-1.4, 1.05, 0],
+        [-2.1, 0.95, 0],
+        [-2.8, 1.0, 0],
+      ],
+      [0.37, 0.24, 0.14, 0.02],
+    );
     for (const k of [-1, 1])
       for (const j of [-1, 1]) {
-        const leg = group(body, j * 0.53, 1.03, k * 0.3);
+        const leg = group(body, j * 0.52, 1.05, k * 0.3);
         legs.push(leg);
-        if (biped && j > 0) {
-          rod(leg, c, [0.08, 0.16, 0], [0.31, -0.2, k * 0.09], 0.1, 0.055);
-          continue;
-        }
-        egg(leg, c, 0, -0.17, 0, biped ? 0.27 : 0.2, 0.39, 0.18);
-        rod(leg, c, [-0.03, -0.29, 0], [0.04, -0.86, 0], 0.17, 0.12);
-        egg(leg, c, 0.13, -0.89, 0, 0.25, 0.13, 0.16);
+        egg(leg, c, 0, -0.16, 0, 0.23, 0.4, 0.2);
+        rod(leg, c, [-0.02, -0.3, 0], [0.03, -0.9, 0], 0.175, 0.14);
+        foot(leg, c, 0.07, -0.96, 0, 1);
       }
-    const hy = long ? 2.8 : biped ? 1.95 : 1.28,
-      hx = long ? 1.41 : biped ? 1.13 : 1.09;
-    rod(head, c, [0.51, 1.32, 0], [hx - 0.12, hy - 0.06, 0], 0.36, long ? 0.14 : 0.26);
-    egg(head, c, hx, hy, 0, long ? 0.39 : 0.53, long ? 0.21 : 0.34, long ? 0.23 : 0.36);
-    egg(head, light, hx + 0.16, hy - 0.16, 0, 0.3, 0.11, long ? 0.19 : 0.3);
-    for (const k of [-1, 1]) {
-      egg(head, '#273a30', hx + 0.08, hy + 0.066, k * (long ? 0.215 : 0.33), 0.061, 0.072, 0.038);
-      egg(head, '#ffefbe', hx + 0.1, hy + 0.088, k * (long ? 0.24 : 0.353), 0.024);
+    for (let i = 0; i < 6; i++)
+      egg(body, '#80b996', -0.55 + i * 0.22, 1.74 + 0.07 * Math.sin(i * 0.64), 0, 0.11, 0.13, 0.08);
+    leaf = egg(root, '#7fae5a', 0, 0, 0, 0.13, 0.02, 0.075);
+    leaf.visible = false;
+  } else if (kind === 'horn') {
+    egg(body, c, 0, 1.12, 0, 1.02, 0.62, 0.6);
+    egg(body, light, 0.06, 0.93, 0, 0.8, 0.42, 0.54);
+    tail = limb(
+      body,
+      c,
+      [
+        [-0.78, 1.1, 0],
+        [-1.3, 0.9, 0],
+        [-1.78, 0.74, 0],
+      ],
+      [0.3, 0.17, 0.02],
+    );
+    head.position.set(0.74, 1.2, 0);
+    egg(head, c, 0.3, -0.02, 0, 0.47, 0.36, 0.39);
+    rod(head, '#c9a36b', [0.62, -0.08, 0], [0.9, -0.22, 0], 0.17, 0.03);
+    egg(head, light, 0.42, -0.2, 0, 0.3, 0.1, 0.28);
+    const frill = group(head, 0.02, 0.3, 0);
+    frill.rotation.z = 0.42;
+    egg(frill, '#b77d54', 0, 0.1, 0, 0.15, 0.56, 0.68);
+    egg(frill, '#c98d62', 0.04, 0.1, 0, 0.12, 0.44, 0.54);
+    for (let i = 0; i < 7; i++) {
+      const a = -1.2 + i * 0.4;
+      egg(frill, '#f3dca8', -0.02, 0.1 + Math.cos(a) * 0.56, Math.sin(a) * 0.68, 0.075);
     }
-    if (kind === 'horn') {
-      egg(head, '#b77d54', 0.78, 1.52, 0, 0.15, 0.51, 0.56);
-      for (const k of [-1, 1])
-        rod(head, '#fff0cf', [1.17, 1.49, k * 0.22], [1.75, 1.8, k * 0.29], 0.1, 0.015);
-      rod(head, '#fff0cf', [1.52, 1.35, 0], [1.72, 1.58, 0], 0.088, 0.015);
-    } else
-      for (let i = 0; i < 5; i++)
-        egg(
-          body,
-          long ? '#80b996' : '#708c58',
-          -0.55 + i * 0.21,
-          1.71 + 0.08 * Math.sin(i * 0.64),
-          0,
-          0.105,
-          0.13,
-          0.075,
-        );
+    for (const k of [-1, 1]) {
+      rod(head, '#fff0cf', [0.4, 0.2, k * 0.2], [1.0, 0.52, k * 0.27], 0.095, 0.015);
+      eye(head, 0.42, 0.08, k * 0.36, 0.9);
+      egg(head, c, 0.3, -0.16, k * 0.3, 0.2, 0.16, 0.12);
+    }
+    rod(head, '#fff0cf', [0.66, 0.1, 0], [0.84, 0.33, 0], 0.08, 0.015);
+    for (const k of [-1, 1])
+      for (const j of [-1, 1]) {
+        const leg = group(body, j * 0.54, 0.96, k * 0.33);
+        legs.push(leg);
+        egg(leg, c, 0, -0.12, 0, 0.25, 0.36, 0.21);
+        rod(leg, c, [0, -0.24, 0], [0.03, -0.8, 0], 0.185, 0.155);
+        foot(leg, c, 0.06, -0.86, 0, 0.95);
+      }
+    for (let i = 0; i < 5; i++) egg(body, '#c08454', -0.5 + i * 0.24, 1.7, 0, 0.12, 0.1, 0.1);
+  } else {
+    torso = group(body);
+    torso.rotation.z = 0.1;
+    egg(torso, c, 0, 1.34, 0, 0.96, 0.56, 0.5);
+    egg(torso, light, 0.12, 1.15, 0, 0.72, 0.4, 0.45);
+    tail = limb(
+      torso,
+      c,
+      [
+        [-0.72, 1.3, 0],
+        [-1.38, 1.2, 0],
+        [-2.02, 1.17, 0],
+        [-2.62, 1.22, 0],
+      ],
+      [0.38, 0.26, 0.15, 0.02],
+    );
+    rod(torso, c, [0.58, 1.5, 0], [0.96, 1.92, 0], 0.35, 0.28);
+    head.position.set(0.96, 1.95, 0);
+    torso.add(head);
+    egg(head, c, 0.26, 0.06, 0, 0.5, 0.31, 0.34);
+    egg(head, c, 0.68, 0.02, 0, 0.38, 0.2, 0.27);
+    jaw = group(head, 0.04, -0.13, 0);
+    egg(jaw, light, 0.44, -0.05, 0, 0.52, 0.1, 0.25);
+    for (let i = 0; i < 5; i++)
+      for (const k of [-1, 1]) {
+        cyl(head, '#fff8e6', 0.4 + i * 0.11, -0.19, k * (0.21 - i * 0.012), 0.032, 0.004, 0.1, 6);
+        cyl(jaw, '#fff8e6', 0.36 + i * 0.11, 0.05, k * (0.19 - i * 0.012), 0.004, 0.03, 0.09, 6);
+      }
+    for (const k of [-1, 1]) {
+      egg(head, '#708c58', 0.3, 0.27, k * 0.2, 0.16, 0.07, 0.11);
+      eye(head, 0.36, 0.14, k * 0.3, 1);
+      egg(head, '#3d4a3a', 0.98, 0.1, k * 0.1, 0.03, 0.022, 0.022);
+      rod(torso, c, [0.5, 1.2, k * 0.32], [0.84, 1.0, k * 0.36], 0.075, 0.05);
+      egg(torso, c, 0.86, 0.98, k * 0.36, 0.07, 0.06, 0.05);
+      const leg = group(body, -0.06, 1.18, k * 0.33);
+      legs.push(leg);
+      egg(leg, c, 0.06, -0.1, 0, 0.31, 0.46, 0.21);
+      rod(leg, c, [0.12, -0.36, 0], [0, -0.88, 0], 0.16, 0.1);
+      foot(leg, c, 0.17, -0.94, 0, 1.15);
+    }
+    for (let i = 0; i < 6; i++)
+      egg(torso, '#708c58', -0.6 + i * 0.22, 1.83 + 0.06 * Math.sin(i * 0.64), 0, 0.1, 0.12, 0.07);
   }
-  return (t) => {
+  const update = (t) => {
+    const u = reactAt < 0 ? 1 : (t - reactAt) / 2.6;
+    const k = u <= 0 || u >= 1 ? 0 : u < 0.15 ? u / 0.15 : u > 0.78 ? (1 - u) / 0.22 : 1;
+    if (u >= 1) reactAt = -1;
     if (kind === 'wing') {
-      root.position.y = 3.8 + Math.sin(t * 1.1) * 0.25;
-      root.position.x = x + Math.sin(t * 0.53) * 0.64;
+      const hover = opts.hover ? 1.7 : 3.8;
+      root.position.y = hover + Math.sin(t * 1.1) * (opts.hover ? 0.1 : 0.25) - 1.5 * k;
+      root.position.x = x + (opts.hover ? 0 : Math.sin(t * 0.53) * 0.64);
+      root.rotation.x = 0.32 * k;
       wings.forEach((w, i) => (w.rotation.x = Math.sin(t * 3.2) * 0.21 * (i ? 1 : -1)));
     } else {
-      head.rotation.z =
-        Math.sin(t * (kind === 'long' ? 0.67 : 1.21)) * (kind === 'long' ? 0.1 : 0.055);
-      tail.rotation.y = Math.sin(t * 1.45) * 0.19;
-      legs.forEach((l, i) => (l.rotation.z = Math.sin(t * 2.0 + i * 2.2) * 0.05));
+      tail.forEach((j, i) => (j.rotation.y = Math.sin(t * 1.45 - i * 0.7) * 0.13));
+      legs.forEach((l, i) => (l.rotation.z = Math.sin(t * 2.0 + i * 2.2) * 0.04));
+      torso.scale.y = 1 + Math.sin(t * 1.9) * 0.012;
+      if (kind === 'long') {
+        neck[0].rotation.z = Math.sin(t * 0.67) * 0.06 + 0.2 * k;
+        neck[1].rotation.z = Math.sin(t * 0.67 + 0.6) * 0.05 + 0.12 * k;
+        neck[2].rotation.z = Math.sin(t * 0.67 + 1.2) * 0.05 + 0.1 * k;
+        skull.rotation.z = Math.sin(t * 0.9) * 0.06 - 0.3 * k + (k > 0 ? Math.sin(t * 15) * 0.05 : 0);
+        if (leaf) {
+          const v = reactAt < 0 ? 1 : (t - reactAt) / 1.7;
+          leaf.visible = v >= 0 && v < 1;
+          if (leaf.visible) {
+            leaf.position.set(1.85 + Math.sin(v * 9) * 0.16, 3.85 - v * v * 3.6, Math.sin(v * 7) * 0.13);
+            leaf.rotation.z = v * 6;
+          }
+        }
+      } else if (kind === 'horn') {
+        head.rotation.z = Math.sin(t * 1.21) * 0.05 - 0.13 * k;
+        head.rotation.y = k > 0 ? Math.sin(t * 17) * 0.09 : Math.sin(t * 0.5) * 0.06;
+        legs[1].rotation.z = k > 0 ? -Math.max(0, Math.sin(t * 9)) * 0.32 : 0;
+      } else {
+        head.rotation.y = Math.sin(t * 0.7) * 0.12;
+        head.rotation.z = Math.sin(t * 1.1) * 0.03 + 0.26 * k;
+        jaw.rotation.z = -(0.05 + 0.04 * Math.sin(t * 1.3)) - 0.5 * k;
+        root.position.x = x + (k > 0 ? Math.sin(t * 38) * 0.018 : 0);
+      }
     }
   };
+  update.react = () => {
+    reactAt = now();
+  };
+  update.kind = kind;
+  return update;
 }

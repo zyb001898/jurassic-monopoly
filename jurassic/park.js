@@ -183,4 +183,15 @@ export const BAG_EVENTS = new Map(
     .filter((e) => e.bagId)
     .map((e) => [e.bagId, e]),
 );
+// Park-themed names for the upstream item cards; the rules and prices are unchanged.
+export const CARD_NAMES = {
+  block: '施工围栏',
+  turn: '掉头卡',
+  steal: '收购函',
+  recover: '野果能量包',
+  demolish: '迁建通知',
+  build: '园区工程队',
+  ward: '巡护护盾',
+  swap: '换位卡',
+};
 export const money = (n) => '¥' + Math.round(n).toLocaleString('en-US');

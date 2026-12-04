@@ -17,25 +17,177 @@ const tagMarks = {
   fate: '!',
   shop: '✧',
 };
-function tileStamp(parent, t, w, d) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 180;
-  const ctx = canvas.getContext('2d');
-  ctx.textAlign = 'center';
+const INWARD = [
+  [0, -1],
+  [-1, 0],
+  [0, 1],
+  [1, 0],
+];
+// Screen-right on the default landscape camera; "along" follows the path in that direction.
+const SCREEN_RIGHT = [Math.cos(-0.53), -Math.sin(-0.53)];
+export function tileFrame(t) {
+  const side = Math.floor(t.id / 9),
+    vertical = side % 2 === 1,
+    corner = t.id % 9 === 0,
+    inward = INWARD[side],
+    tangent = [-inward[1], inward[0]],
+    sign = tangent[0] * SCREEN_RIGHT[0] + tangent[1] * SCREEN_RIGHT[1] >= 0 ? 1 : -1;
+  return {
+    side,
+    vertical,
+    corner,
+    inward,
+    tangent,
+    along: [tangent[0] * sign, tangent[1] * sign],
+    sx: corner ? 1.94 : vertical ? 1.62 : 2.08,
+    sz: corner ? 1.65 : vertical ? 1.86 : 1.66,
+  };
+}
+const STAMP_W = 2.0,
+  STAMP_H = 1.5,
+  STAMP_PX = 192;
+function drawMark(ctx, tag, x, y, s, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineWidth = s * 0.15;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const h = s / 2;
+  ctx.beginPath();
+  if (tag === 'start') {
+    ctx.moveTo(-h, 0);
+    ctx.lineTo(h, 0);
+    ctx.moveTo(h * 0.3, -h * 0.6);
+    ctx.lineTo(h, 0);
+    ctx.lineTo(h * 0.3, h * 0.6);
+    ctx.stroke();
+  } else if (tag === 'bank') {
+    ctx.font = '900 ' + s * 1.15 + 'px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('¥', 0, 0);
+  } else if (tag === 'diner') {
+    ctx.arc(0, h * 0.1, h * 0.75, 0, Math.PI);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.moveTo(-h * 0.3, -h * 0.25);
+    ctx.quadraticCurveTo(-h * 0.1, -h * 0.55, -h * 0.3, -h * 0.85);
+    ctx.moveTo(h * 0.3, -h * 0.25);
+    ctx.quadraticCurveTo(h * 0.5, -h * 0.55, h * 0.3, -h * 0.85);
+    ctx.stroke();
+  } else if (tag === 'cafe') {
+    ctx.moveTo(-h * 0.6, -h * 0.35);
+    ctx.lineTo(-h * 0.45, h * 0.6);
+    ctx.lineTo(h * 0.35, h * 0.6);
+    ctx.lineTo(h * 0.5, -h * 0.35);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.moveTo(h * 0.5, -h * 0.1);
+    ctx.quadraticCurveTo(h * 0.95, 0, h * 0.42, h * 0.35);
+    ctx.stroke();
+  } else if (tag === 'hospital') {
+    ctx.moveTo(0, -h * 0.8);
+    ctx.lineTo(0, h * 0.8);
+    ctx.moveTo(-h * 0.8, 0);
+    ctx.lineTo(h * 0.8, 0);
+    ctx.stroke();
+  } else if (tag === 'jail') {
+    for (const k of [-0.6, 0, 0.6]) {
+      ctx.moveTo(k * h, -h * 0.8);
+      ctx.lineTo(k * h, h * 0.8);
+    }
+    ctx.moveTo(-h * 0.9, -h * 0.8);
+    ctx.lineTo(h * 0.9, -h * 0.8);
+    ctx.moveTo(-h * 0.9, h * 0.8);
+    ctx.lineTo(h * 0.9, h * 0.8);
+    ctx.stroke();
+  } else if (tag === 'stock') {
+    ctx.moveTo(-h * 0.8, h * 0.6);
+    ctx.lineTo(-h * 0.2, -h * 0.1);
+    ctx.lineTo(h * 0.2, h * 0.3);
+    ctx.lineTo(h * 0.8, -h * 0.6);
+    ctx.moveTo(h * 0.35, -h * 0.6);
+    ctx.lineTo(h * 0.8, -h * 0.6);
+    ctx.lineTo(h * 0.8, -h * 0.15);
+    ctx.stroke();
+  } else if (tag === 'cable') {
+    ctx.moveTo(-h, -h * 0.7);
+    ctx.lineTo(h, -h * 0.7);
+    ctx.moveTo(0, -h * 0.7);
+    ctx.lineTo(0, -h * 0.2);
+    ctx.stroke();
+    ctx.strokeRect(-h * 0.55, -h * 0.2, h * 1.1, h * 0.95);
+  } else if (tag === 'chance' || tag === 'fate') {
+    ctx.font = '900 ' + s * 1.2 + 'px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag === 'chance' ? '?' : '!', 0, 0);
+  } else if (tag === 'shop') {
+    ctx.moveTo(0, -h);
+    ctx.quadraticCurveTo(0, 0, h, 0);
+    ctx.quadraticCurveTo(0, 0, 0, h);
+    ctx.quadraticCurveTo(0, 0, -h, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -h);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+// The stamp faces the camera, so its text is stretched to counter the camera pitch.
+function bakeStamp(entry, yaw) {
+  const { canvas, t, texture } = entry,
+    f = tileFrame(t),
+    ctx = canvas.getContext('2d'),
+    W = canvas.width,
+    H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#344c3e';
-  ctx.font = '700 39px system-ui';
-  const num = String(t.id + 1).padStart(2, '0');
-  ctx.fillText(num + (tagMarks[t.tag] ? '  ' + tagMarks[t.tag] : ''), 160, 46);
-  ctx.fillRect(48, 48, 39, 2);
-  ctx.fillRect(233, 48, 39, 2);
-  ctx.font = 'bold 54px "PingFang SC",system-ui';
-  ctx.fillText(t.name, 160, 116, 300);
+  ctx.lineJoin = 'round';
+  const c = Math.abs(Math.cos(yaw)),
+    sn = Math.abs(Math.sin(yaw));
+  const fit = (b) =>
+    Math.min((f.sx / 2 - b * sn) / Math.max(c, 0.05), (f.sz / 2 - b * c) / Math.max(sn, 0.05));
+  const lines = t.name.length > 5 ? [t.name.slice(0, 3), t.name.slice(3)] : [t.name];
+  const b = lines.length > 1 ? 0.66 : 0.42,
+    a = Math.max(0.3, fit(b)),
+    left = W / 2 - a * STAMP_PX,
+    top = H / 2 - b * STAMP_PX,
+    band = 0.2 * STAMP_PX;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#2c4436';
+  ctx.font = '800 36px system-ui';
+  ctx.fillText(String(t.id + 1).padStart(2, '0'), left + 4, top + 22);
+  if (tagMarks[t.tag]) drawMark(ctx, t.tag, left + 62, top + 22, 30, '#2c4436');
+  const lineH = (2 * b * STAMP_PX - band) / lines.length,
+    glyphH = lineH * 0.9,
+    glyphW = Math.min(
+      (2 * a * STAMP_PX) / Math.max(...lines.map((l) => l.length)),
+      glyphH * 0.85,
+      124,
+    );
+  ctx.textAlign = 'center';
+  lines.forEach((line, i) => {
+    ctx.save();
+    ctx.translate(W / 2, top + band + lineH * (i + 0.5));
+    ctx.scale(1, glyphH / glyphW);
+    ctx.font = '900 ' + glyphW + 'px "PingFang SC","Microsoft YaHei",system-ui';
+    ctx.lineWidth = glyphW * 0.16;
+    ctx.strokeStyle = 'rgba(255,250,230,0.9)';
+    ctx.strokeText(line, 0, 0);
+    ctx.fillStyle = '#22382c';
+    ctx.fillText(line, 0, 0);
+    ctx.restore();
+  });
+  texture.needsUpdate = true;
+}
+function tileStamp(parent, t, stamps) {
+  const canvas = document.createElement('canvas');
+  canvas.width = STAMP_W * STAMP_PX;
+  canvas.height = STAMP_H * STAMP_PX;
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
   const stamp = new T.Mesh(
-    new T.PlaneGeometry(w * 0.91, d * 0.78),
+    new T.PlaneGeometry(STAMP_W, STAMP_H),
     new T.MeshBasicMaterial({
       map: texture,
       transparent: true,
@@ -49,6 +201,9 @@ function tileStamp(parent, t, w, d) {
   stamp.rotation.x = -Math.PI / 2;
   stamp.position.set(t.x, 0.878, t.z);
   parent.add(stamp);
+  const entry = { canvas, t, texture, mesh: stamp };
+  bakeStamp(entry, -0.53);
+  stamps.push(entry);
 }
 function eventMarker(parent, t) {
   const chance = t.tag === 'chance',
@@ -78,16 +233,18 @@ function eventMarker(parent, t) {
       [1, 0],
     ][side];
   // The canyon shares its inner shoulder with a cable tower.
-  const shoulder = t.id === 11 ? -0.64 : 0.86;
-  const x = t.x + inside[0] * shoulder,
-    z = t.z + inside[1] * shoulder;
-  rod(parent, '#866c50', [x, 0.69, z], [x, 1.83, z], 0.055);
+  const shoulder = t.id === 11 ? -0.64 : 1.22,
+    shift = t.id === 11 ? 0 : -0.4,
+    tan = [-inside[1], inside[0]];
+  const x = t.x + inside[0] * shoulder + tan[0] * shift,
+    z = t.z + inside[1] * shoulder + tan[1] * shift;
+  rod(parent, '#866c50', [x, 0.69, z], [x, 1.5, z], 0.055);
   const sign = new T.Sprite(
     new T.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }),
   );
   sign.renderOrder = 2;
-  sign.scale.set(1.32, 1.32, 1);
-  sign.position.set(x, 1.95, z);
+  sign.scale.set(1.18, 1.18, 1);
+  sign.position.set(x, 1.62, z);
   parent.add(sign);
 }
 function label(
@@ -472,7 +629,7 @@ function scenery(world, anims) {
     cyl(gate, '#dec494', k * 0.77, 0.14, 0, 0.24, 0.28, 0.22);
   }
   box(gate, '#597754', 0, 1.48, 0, 2.08, 0.48, 0.46, true);
-  label(gate, '入 口', 0, 1.56, 0.26, 1.48, 0.48);
+  label(gate, '入 口', 0, 2.0, 0, 1.48, 0.48);
   const animDinos = [
     ['long', -5.35, 1.05, -0.4, 1.13],
     ['horn', -0.9, 3.48, -0.35, 0.97],
@@ -483,6 +640,7 @@ function scenery(world, anims) {
   cableRig(p, anims);
   // Region numbers and pictograms are stamped into actual, raised tiles.
   const hit = [],
+    stamps = [],
     closeDetails = group(world);
   closeDetails.name = 'near-trail-life';
   // Picking volumes link the miniature exhibits to the same deed as their space.
@@ -533,7 +691,7 @@ function scenery(world, anims) {
     const tile = box(world, top, t.x, 0.77, t.z, w - 0.075, 0.18, d - 0.07, true);
     tile.userData.tile = t.id;
     hit.push(tile);
-    tileStamp(p, t, w, d);
+    tileStamp(p, t, stamps);
     if (t.kind === 'event') {
       eventMarker(p, t);
     }
@@ -543,9 +701,48 @@ function scenery(world, anims) {
   }
   batch(p);
   batch(closeDetails);
-  return hit;
+  return { hit, stamps };
 }
+// Keeps the same surface when WebGL drops out: a notice first, the flat board as a last resort.
 export function createBoard(host, onSelect) {
+  const notice = document.createElement('div');
+  notice.className = 'scene-notice';
+  notice.hidden = true;
+  notice.textContent = '立体画面暂时丢失，正在尝试恢复…';
+  host.append(notice);
+  let lostTimer = 0;
+  const impl = webglBoard(host, onSelect, {
+    lost() {
+      notice.hidden = false;
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(() => {
+        if (impl && impl.lost()) {
+          host.querySelectorAll('canvas, .flatboard, .hover-name').forEach((n) => n.remove());
+          host.parentElement.querySelector('.spotlight')?.remove();
+          notice.textContent = '已切换到平面棋盘。';
+          setTimeout(() => (notice.hidden = true), 2600);
+          Object.assign(impl, flatBoard(host, onSelect), { lost: () => false, intro() {} });
+        }
+      }, 3500);
+    },
+    restored() {
+      clearTimeout(lostTimer);
+      notice.hidden = true;
+    },
+  });
+  return {
+    sync: (...a) => impl.sync(...a),
+    select: (id) => impl.select(id),
+    zoom: (k) => impl.zoom(k),
+    home: () => impl.home(),
+    labels: () => impl.labels(),
+    pause: (v) => impl.pause(v),
+    intro: () => impl.intro?.(),
+    warm: () => impl.warm?.(),
+    lost: () => !!impl.lost && impl.lost(),
+  };
+}
+function webglBoard(host, onSelect, hooks = {}) {
   let renderer;
   try {
     renderer = new T.WebGLRenderer({
@@ -580,7 +777,9 @@ export function createBoard(host, onSelect) {
   ground.receiveShadow = true;
   world.add(ground);
   const anims = [],
-    hit = scenery(world, anims),
+    sceneryParts = scenery(world, anims),
+    hit = sceneryParts.hit,
+    stamps = sceneryParts.stamps,
     pawns = [],
     flags = new Map();
   const ring = new T.Mesh(
@@ -605,15 +804,28 @@ export function createBoard(host, onSelect) {
   const nearDetails = world.getObjectByName('near-trail-life');
   let focused = null;
   const tileNames = world.getObjectsByProperty('name', 'tile-name');
+  const dinos = {};
+  for (const fn of anims) if (fn.kind) dinos[fn.kind] = fn;
+  const beacon = new T.Mesh(
+    new T.ConeGeometry(0.3, 0.62, 4),
+    new T.MeshBasicMaterial({ color: 0xffffff }),
+  );
+  beacon.rotation.x = Math.PI;
+  beacon.visible = false;
+  world.add(beacon);
+  const DEFAULT_ZOOM = 1.07;
   let portraitLayout,
     yaw = -0.53,
-    zoom = 1.035,
+    zoom = DEFAULT_ZOOM,
+    introScale = 1,
+    introAt = 0,
     initial = true,
     state = null,
     lastCue = null,
     until = 0,
     labels = true,
-    active = true;
+    active = true,
+    lastPos = [];
 
   const closeup = new T.Scene(),
     portraitCamera = new T.OrthographicCamera(-1.13, 1.13, 1.46, -1.46, 0.05, 30),
@@ -653,6 +865,10 @@ export function createBoard(host, onSelect) {
     for (const entry of portraits.values()) entry.g.visible = entry === featured;
     spotlight.textContent = moves[kind] + '  ×';
     spotlight.hidden = false;
+    const aspect = spotlight.offsetWidth / Math.max(1, spotlight.offsetHeight);
+    portraitCamera.left = -1.5 * aspect;
+    portraitCamera.right = 1.5 * aspect;
+    portraitCamera.updateProjectionMatrix();
   }
   function resize() {
     const w = host.clientWidth,
@@ -663,6 +879,7 @@ export function createBoard(host, onSelect) {
     if (portrait !== portraitLayout) {
       portraitLayout = portrait;
       yaw = portrait ? -1.62 : -0.53;
+      stamps.forEach((entry) => bakeStamp(entry, yaw));
     }
     const ratio = renderer.getPixelRatio();
     if (
@@ -671,7 +888,7 @@ export function createBoard(host, onSelect) {
     )
       renderer.setSize(w, h, false);
     const across = Math.abs(Math.cos(yaw)) * 11.4 + Math.abs(Math.sin(yaw)) * 9.4;
-    const half = Math.max(portrait ? 13.2 : 10.8, (across + 1.25) / aspect) / zoom;
+    const half = Math.max(portrait ? 13.2 : 10.8, (across + 1.25) / aspect) / (zoom * introScale);
     tileNames.forEach((m) => {
       m.rotation.y = yaw;
     });
@@ -680,7 +897,7 @@ export function createBoard(host, onSelect) {
     cam.top = half;
     cam.bottom = -half;
     cam.updateProjectionMatrix();
-    const weight = Math.max(0, Math.min(0.82, (zoom - 1.05) * 0.83));
+    const weight = Math.max(0, Math.min(0.9, (zoom - 1.05) * 0.9));
     const at = TILES[focused];
     const x = (at?.x || 0) * weight,
       z = (at?.z || 0) * weight;
@@ -693,7 +910,7 @@ export function createBoard(host, onSelect) {
   resize();
   function select(id) {
     focused = id;
-    if (zoom > 1.05) resize();
+    if (zoom > 1.05 || introScale !== 1) resize();
     ring.visible = Number.isInteger(id);
     if (ring.visible) ring.position.set(TILES[id].x, 0.91, TILES[id].z);
   }
@@ -723,7 +940,8 @@ export function createBoard(host, onSelect) {
         same = s.players.filter((o) => o.alive && o.pos === p.pos),
         idx = same.findIndex((o) => o.id === p.id),
         a = (idx * Math.PI * 2) / Math.max(1, same.length);
-      const r = same.length <= 1 ? 0 : same.length <= 3 ? 0.42 : 0.63;
+      const r = same.length <= 1 ? 0 : same.length <= 3 ? 0.36 : 0.5;
+      const frame = tileFrame(t);
       const adjacent = Math.abs(p.pos - q.tile) === 1 || Math.abs(p.pos - q.tile) === 35;
       if (!initial && adjacent && ['moving', 'rice'].includes(s.phase) && p.id === s.current) {
         q.hop = {
@@ -733,11 +951,24 @@ export function createBoard(host, onSelect) {
         };
       } else if (initial || p.pos !== q.tile) q.hop = null;
       q.tile = p.pos;
-      q.target = new T.Vector3(t.x + Math.cos(a) * r, 0.88, t.z + Math.sin(a) * r);
+      q.target = new T.Vector3(
+        t.x - frame.inward[0] * 0.12 + Math.cos(a) * r,
+        0.88,
+        t.z - frame.inward[1] * 0.12 + Math.sin(a) * r,
+      );
       q.g.visible = p.alive;
       if (initial || q.g.position.distanceTo(q.target) > 5) q.g.position.copy(q.target);
     }
     initial = false;
+    // A pawn that has just landed on a habitat wakes its dinosaur.
+    if (!['moving', 'rice', 'departure'].includes(s.phase))
+      s.players.forEach((p, i) => {
+        if (p.alive && lastPos[i] !== undefined && lastPos[i] !== p.pos) {
+          const kind = { 1: 'long', 4: 'horn', 12: 'wing', 18: 'rex' }[p.pos];
+          if (kind && dinos[kind]) dinos[kind].react();
+        }
+        lastPos[i] = p.pos;
+      });
     for (const [key, val] of flags) {
       const o = s.ownership[key];
       if (!o || val.owner !== o.player || val.level !== o.level) {
@@ -748,14 +979,28 @@ export function createBoard(host, onSelect) {
     for (const [key, o] of Object.entries(s.ownership)) {
       if (flags.has(key)) continue;
       const t = TILES[key],
-        g = group(world, t.x + 0.56, 0.87, t.z - 0.45),
-        c = SEATS[o.player];
-      rod(g, '#876b4c', [0, 0, 0], [0, 0.72, 0], 0.037);
-      box(g, c, 0.14, 0.6, 0, 0.31, 0.22, 0.06);
+        f = tileFrame(t),
+        g = group(world, t.x, 0, t.z),
+        c = SEATS[o.player],
+        half = (f.vertical ? f.sz : f.sx) / 2,
+        ix = f.inward[0] * 0.69,
+        iz = f.inward[1] * 0.69;
+      // Owner ribbon on the inner edge, level pips on top of it.
+      box(g, c, ix, 0.885, iz, f.vertical ? 0.26 : f.sx - 0.14, 0.05, f.vertical ? f.sz - 0.14 : 0.26, true);
+      for (let i = 0; i < Math.min(o.level, 5); i++) {
+        const d = -half + 0.26 + i * 0.2;
+        box(g, '#fff6d8', ix + f.along[0] * d, 0.92, iz + f.along[1] * d, 0.12, 0.03, 0.12, true);
+      }
+      const fx = ix - f.along[0] * (half - 0.12),
+        fz = iz - f.along[1] * (half - 0.12);
+      rod(g, '#876b4c', [fx, 0.9, fz], [fx, 1.6, fz], 0.04);
+      box(g, c, fx + f.along[0] * 0.17, 1.46, fz + f.along[1] * 0.17, f.vertical ? 0.05 : 0.32, 0.21, f.vertical ? 0.32 : 0.05);
       if (o.level) {
-        box(g, '#fff0c8', -0.55, 0.14, 0, 0.46, 0.28, 0.39, true);
-        cyl(g, c, -0.55, 0.32, 0, 0.08, 0.37, 0.17, 4);
-        if (o.level > 1) box(g, c, -0.55, 0.51, 0, 0.22, Math.min(o.level, 5) * 0.085, 0.19, true);
+        const hx = f.along[0] * (half - 0.46) + f.inward[0] * 0.3,
+          hz = f.along[1] * (half - 0.46) + f.inward[1] * 0.3;
+        box(g, '#fff0c8', hx, 1.01, hz, 0.46, 0.28, 0.39, true);
+        cyl(g, c, hx, 1.19, hz, 0.08, 0.37, 0.17, 4);
+        if (o.level > 1) box(g, c, hx, 1.38, hz, 0.22, Math.min(o.level, 5) * 0.085, 0.19, true);
       }
       flags.set(key, { group: g, owner: o.player, level: o.level });
     }
@@ -796,12 +1041,29 @@ export function createBoard(host, onSelect) {
   canvas.onpointerleave = () => {
     tooltip.hidden = true;
   };
+  const touches = new Map();
+  let pinch = null;
+  const spread = () => {
+    const [a, b] = [...touches.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
   canvas.onpointerdown = (e) => {
     tooltip.hidden = true;
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, start: yaw, drag: false };
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
+    if (touches.size === 2) {
+      pinch = { d: spread(), zoom };
+      pointer = null;
+    } else if (touches.size === 1)
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, start: yaw, drag: false };
   };
   canvas.onpointermove = (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size === 2) {
+      zoom = Math.min(2.35, Math.max(0.76, (pinch.zoom * spread()) / pinch.d));
+      resize();
+      return;
+    }
     if (!pointer) {
       if (e.pointerType === 'mouse') hover(e);
       return;
@@ -815,6 +1077,8 @@ export function createBoard(host, onSelect) {
     }
   };
   canvas.onpointerup = (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
     if (!pointer || e.pointerId !== pointer.id) return;
     if (!pointer.drag) {
       const id = pickAt(e);
@@ -822,7 +1086,11 @@ export function createBoard(host, onSelect) {
     }
     pointer = null;
   };
-  canvas.onpointercancel = () => (pointer = null);
+  canvas.onpointercancel = (e) => {
+    touches.delete(e.pointerId);
+    pinch = null;
+    pointer = null;
+  };
   function adjust(k) {
     zoom = Math.min(2.35, Math.max(0.76, zoom * k));
     resize();
@@ -831,10 +1099,20 @@ export function createBoard(host, onSelect) {
     'wheel',
     (e) => {
       e.preventDefault();
+      const id = pickAt(e);
+      if (id !== undefined) focused = id;
       adjust(Math.exp(-e.deltaY * 0.001));
     },
     { passive: false },
   );
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    hooks.lost?.();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    hooks.restored?.();
+    resize();
+  });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let prev = 0,
     lastShadow = 0,
@@ -848,11 +1126,16 @@ export function createBoard(host, onSelect) {
       renderer.setPixelRatio(Math.max(0.85, renderer.getPixelRatio() * 0.8));
       slowFrames = 0;
     }
-    if (now - lastShadow > 550) {
+    if (now - lastShadow > 110) {
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
     }
     prev = now;
+    if (introScale !== 1) {
+      const u = Math.min(1, (now - introAt) / 900);
+      introScale = u >= 1 ? 1 : 0.84 + 0.16 * (1 - Math.pow(1 - u, 3));
+      resize();
+    }
     const time = reduced ? 0 : now * 0.001;
     anims.forEach((f) => f(time));
     pawns.forEach((q, i) => {
@@ -871,6 +1154,18 @@ export function createBoard(host, onSelect) {
         state?.cue?.player === i && now < until ? state.cue.kind : null,
       );
     });
+    const cur = state && state.phase !== 'finished' ? state.players[state.current] : null;
+    const lead = cur && cur.alive ? pawns[cur.id] : null;
+    beacon.visible = !!lead;
+    if (lead) {
+      beacon.position.set(
+        lead.g.position.x,
+        lead.g.position.y + 2.4 + Math.sin(time * 5) * 0.08,
+        lead.g.position.z,
+      );
+      beacon.rotation.y = time * 2.2;
+      beacon.material.color.set(SEATS[cur.id]);
+    }
     renderer.render(world, cam);
     if (featured && now < until) {
       featured.pose(time, false, state.cue.kind);
@@ -898,9 +1193,27 @@ export function createBoard(host, onSelect) {
     zoom: adjust,
     home() {
       yaw = portraitLayout ? -1.62 : -0.53;
-      zoom = 1.035;
+      zoom = DEFAULT_ZOOM;
+      introScale = 1;
       resize();
     },
+    intro() {
+      if (reduced) return;
+      introScale = 0.84;
+      introAt = performance.now();
+      resize();
+    },
+    // Compile shaders and draw one hidden frame so the first real frame does not stall.
+    warm() {
+      const draw = () => {
+        renderer.shadowMap.needsUpdate = true;
+        renderer.render(world, cam);
+        renderer.render(world, cam);
+      };
+      if (renderer.compileAsync) renderer.compileAsync(world, cam).then(draw, draw);
+      else draw();
+    },
+    lost: () => renderer.getContext().isContextLost(),
     labels() {
       labels = !labels;
       landmarkLabels.forEach((l) => (l.visible = labels));
