@@ -1143,6 +1143,8 @@ function bankDesk() {
     (allowed ? '' : 'disabled') +
     '></label>' +
     editButtons([['deposit', '存入'], ['withdraw', '取出']].map(([k, l]) => btn('bank:' + k, l, 'minor', !allowed))) +
+    '<p class="deposit-rate">存款固定利率 <b>每轮 ' + RULES.depositInterest * 100 + '%</b>，每轮开始自动计入存款' +
+    (p.deposit ? '；按现有存款，下一轮利息约 ' + money(Math.floor(p.deposit * RULES.depositInterest)) : '') + '。</p>' +
     '<div class="loan-terms" role="group" aria-label="借款期限">' +
     LOAN_TERMS.map((t, i) =>
       btn('bankTerm:' + i, '<b>' + t.rounds + ' 轮</b><small>利息 ' + Math.round(t.rate * 100) + '%</small>',

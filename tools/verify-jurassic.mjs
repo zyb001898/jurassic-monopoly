@@ -305,6 +305,8 @@ async function verifyBrowser() {
     assert.match(await p.locator('.bank-status').innerText(), new RegExp(String(n)));
   }
   assert.match(await p.locator('.loan-row').innerText(), /第 \d+ 轮自动还 ¥720/);
+  // 存入 300、取出 100 后剩 200，每轮 0.5% → 下一轮利息 1 元
+  assert.match(await p.locator('.deposit-rate').innerText(), /每轮 0.5%[\s\S]*下一轮利息约 ¥1/);
   await shot(p, 'bank');
   await act(p, 'repayLoan:0');
   assert.match(await p.locator('.bank-status').innerText(), /提前还清/);
