@@ -294,20 +294,24 @@ async function verifyBrowser() {
   assert.equal((await getState(p)).players[0].pos, 7);
   await p.locator('#fieldnote [data-act="bankDesk"]').click();
   assert.match(await p.locator('.bank-desk').innerText(), /银行营业中/);
+  await act(p, 'bankTerm:0');
   for (const [operation, n] of [
     ['deposit', 300],
     ['withdraw', 100],
     ['borrow', 600],
-    ['repay', 200],
   ]) {
     await p.locator('#bankAmount').fill(String(n));
     await act(p, 'bank:' + operation);
     assert.match(await p.locator('.bank-status').innerText(), new RegExp(String(n)));
   }
-  const player = (await getState(p)).players[0];
+  assert.match(await p.locator('.loan-row').innerText(), /第 \d+ 轮自动还 ¥720/);
   await shot(p, 'bank');
-  assert.deepEqual([player.money, player.deposit, player.loan], [5000, 200, 400]);
-  for (const bad of ['0', '3000', '1.5']) {
+  await act(p, 'repayLoan:0');
+  assert.match(await p.locator('.bank-status').innerText(), /提前还清/);
+  const player = (await getState(p)).players[0];
+  // 5 轮期 20%，提前在第 1 轮还清按 1/5 计息：600 × 1.04 = 624
+  assert.deepEqual([player.money, player.deposit, player.loan, player.loans.length], [4576, 200, 0, 0]);
+  for (const bad of ['0', '3001', '1.5']) {
     await p.locator('#bankAmount').fill(bad);
     assert.ok(await p.locator('[data-act="bank:borrow"]').isDisabled());
   }
@@ -324,7 +328,7 @@ async function verifyBrowser() {
   assert.match(await p.locator('.bank-desk').innerText(), /第 4 轮恢复营业/);
   assert.ok(await p.locator('[data-act="bank:deposit"]').isDisabled());
   console.log(
-    'PASS bank entry, four transactions, cash & limits, closing day, pause/resume dice, flat board signs',
+    'PASS bank entry, deposit/withdraw, termed loan and early repayment, limits, closing day, pause/resume dice, flat board signs',
   );
 
   // Restore before the first hop and inspect both the large and the compact computer tray.
@@ -489,7 +493,9 @@ async function verifyBrowser() {
   await shot(web, 'near');
   await web.locator('[data-cam="home"]').click();
   assert.equal(await web.locator('#scene').getAttribute('data-detail'), 'overview');
-  await web.locator('#rollPrompt button').click();
+  assert.match(await web.locator('#dicePick').innerText(), /丛林吉普[\s\S]*3 骰/);
+  assert.ok(await web.locator('#dicePick [data-act="diceCount:3"]').evaluate((b) => b.classList.contains('on')));
+  await web.locator('#rollPrompt .roll-cta').click();
   await web.locator('.roll-card').waitFor();
   const rolled = await getState(web);
   assert.equal(rolled.dice.length, 3);
@@ -585,9 +591,21 @@ async function verifyBrowser() {
     null,
     { timeout: 6000 },
   );
+  console.log('PASS auto end after 3 s countdown, hold to keep the turn');
+
+  // Landing on the supply shop opens its own screen; vehicles are sold there.
+  const shopper = game();
+  shopper.player.pos = 25;
+  shopper.s.phase = 'end';
+  await restore(idle, shopper);
+  await idle.locator('#modalTitle', { hasText: '探险补给店' }).waitFor();
+  assert.equal(await idle.locator('.store-card.ride').count(), 2);
+  await idle.locator('[data-act="vehicle:1"]').click();
+  assert.match(await idle.locator('.store-card.ride').first().innerText(), /已拥有/);
+  assert.equal((await getState(idle)).players[0].vehicle, 1);
   assert.deepEqual(errors, []);
   assert.deepEqual(network, []);
-  console.log('PASS auto end after 3 s countdown, hold to keep the turn');
+  console.log('PASS supply shop opens on landing and sells vehicles');
 }
 try {
   await verifyBrowser();

@@ -1,4 +1,6 @@
-import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee } from './game.js';
+import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee, LOAN_TERMS, LOAN_LIMIT,
+  loanDue, loanPayoff } from './game.js';
+import { stockPosition } from '../dist/portfolio.js';
 import {
   CAST,
   ORDER,
@@ -9,6 +11,7 @@ import {
   LANDMARKS,
   ZONES,
   CARD_NAMES,
+  VEHICLE_NAMES,
   money,
 } from './park.js';
 import { publicLog } from '../dist/hotseat.js';
@@ -55,6 +58,8 @@ const paths = {
   bars: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M12 4v16M16 4v16"/>',
   egg: '<path d="M12 3c3.5 0 6.5 6 6.5 11a6.5 6.5 0 0 1-13 0C5.500 9 8.500 3 12 3z"/><path d="M8 14l2.500-2 2 2.500 2-2.500 1.500 1.500"/>',
   leaf: '<path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19l8-8"/>',
+  bike: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l3 7h-3M14 6h2"/>',
+  jeep: '<path d="M3 15v-4l2-4h9l2 4h4l1 4H3z"/><circle cx="7.500" cy="16.500" r="2"/><circle cx="16.500" cy="16.500" r="2"/><path d="M7 11h6"/>',
   bone: '<path d="M7 5a2 2 0 0 1 2 2l6 6a2 2 0 1 1 2 2 2 2 0 1 1-2 2l-6-6a2 2 0 1 1-2-2 2 2 0 1 1 2-2z"/>',
 };
 function icon(k) {
@@ -109,6 +114,8 @@ let autoFast = config.autoFast === true,
   autoEnd = config.autoEnd !== false,
   marketOpen = config.marketOpen ?? (innerWidth > 730 && innerHeight > 550),
   marketKey = '',
+  bankTerm = 1,
+  shopSeen = '',
   fieldHtml = '',
   endHold = null,
   endTimer = 0,
@@ -498,6 +505,13 @@ function actionBox() {
   } else if (ph === 'roll') {
     title = p.skip ? '本回合休养' : '准备出发';
     desc = p.skip ? '可先在道具包中使用恢复卡。' : t.name + ' · ' + stat(p);
+    const soon = p.loans.filter((l) => l.until <= s.round + 1);
+    if (soon.length)
+      desc += '　贷款 ' + money(soon.reduce((n, l) => n + loanDue(l), 0)) + ' 将于第 ' +
+        Math.min(...soon.map((l) => l.until)) + ' 轮自动扣还';
+    if (p.vehicle && !p.skip && !p.forced)
+      for (let n = 1; n <= VEHICLES[p.vehicle].dice; n++)
+        action('diceCount:' + n, n + ' 骰', 'minor dice-count' + (p.diceCount === n ? ' on' : ''), !h || p.diceCount === n);
     action(
       'roll',
       icon('dice') + (p.skip ? '结算休养' : p.forced ? '掷出 ' + p.forced + ' 点' : '掷骰子'),
@@ -614,6 +628,7 @@ function actionBox() {
       );
     }
     if (p.broker && !stockClosed(s.round)) action('manage', icon('market') + '地质馆 · 九折认购', 'secondary');
+    if (h && g.canShop()) action('store', icon('ticket') + '逛补给店', 'secondary');
     const counting = h && autoEnd && !endPending() && endHold !== endKey();
     action('end', '结束回合' + (counting ? '<span class="end-count" id="endCount"></span>' : ' ' + icon('arrow')));
     if (counting) action('holdEnd', '再看看', 'secondary');
@@ -854,6 +869,12 @@ function overlays() {
     p = g.actor,
     ready = s.phase === 'roll' && p.human && !s.handoff;
   $('rollPrompt').hidden = !ready;
+  const pick = ready && p.vehicle && !p.skip && !p.forced;
+  $('dicePick').hidden = !pick;
+  if (pick)
+    $('dicePick').innerHTML = '<small>' + VEHICLE_NAMES[p.vehicle] + '</small>' +
+      Array.from({ length: VEHICLES[p.vehicle].dice }, (_, i) =>
+        btn('diceCount:' + (i + 1), i + 1 + ' 骰', p.diceCount === i + 1 ? 'on' : '')).join('');
   if (ready) {
     $('rollActor').textContent = shortName(p.character) + ' · 轮到你了';
     $('rollLabel').textContent = p.skip
@@ -887,6 +908,7 @@ function render() {
   gamePanel();
   field();
   marketBoard();
+  autoStore();
   overlays();
   billStage();
   stepBubble();
@@ -1099,8 +1121,13 @@ function bankDesk() {
       : !g.manageable()
         ? '当前地格或移动结算完毕后可办理。'
         : !allowed
-          ? '本回合经过银行，或停在银行时可办理。'
+          ? '存取和借款需本回合经过或停在银行；提前还款随时可办。'
           : '银行营业中，本回合可办理业务。';
+  const loans = p.loans.map((l, i) =>
+    '<div class="loan-row"><span><b>' + money(l.principal) + '</b><small>第 ' + l.from + ' 轮借 · 利息 ' + Math.round(l.rate * 100) +
+    '% · 第 ' + l.until + ' 轮自动还 ' + money(loanDue(l)) + '</small></span>' +
+    btn('repayLoan:' + i, '提前还清 ' + money(loanPayoff(l, g.s.round)), 'minor', !canOperate() || !g.canRepay(i)) + '</div>',
+  ).join('');
   return (
     '<section class="item bank-desk"><b>侏罗纪银行</b><p>' +
     reason +
@@ -1108,27 +1135,35 @@ function bankDesk() {
     money(p.money) +
     '</b></span><span>存款<b>' +
     money(p.deposit) +
-    '</b></span><span>贷款<b>' +
+    '</b></span><span>待还<b>' +
     money(p.loan) +
     '</b></span></div><label>办理金额 <input id="bankAmount" class="field" type="number" min="1" step="1" value="' +
     esc(bankAmount) +
     '" ' +
     (allowed ? '' : 'disabled') +
     '></label>' +
-    editButtons(
-      [
-        ['deposit', '存入'],
-        ['withdraw', '取出'],
-        ['borrow', '借款'],
-        ['repay', '还款'],
-      ].map(([k, l]) => btn('bank:' + k, l, 'minor', !allowed)),
-    ) +
+    editButtons([['deposit', '存入'], ['withdraw', '取出']].map(([k, l]) => btn('bank:' + k, l, 'minor', !allowed))) +
+    '<div class="loan-terms" role="group" aria-label="借款期限">' +
+    LOAN_TERMS.map((t, i) =>
+      btn('bankTerm:' + i, '<b>' + t.rounds + ' 轮</b><small>利息 ' + Math.round(t.rate * 100) + '%</small>',
+        'minor' + (bankTerm === i ? ' on' : '')),
+    ).join('') +
+    '</div><p class="loan-preview">' + loanPreview() + '</p>' +
+    editButtons([btn('bank:borrow', '按此期限借款', 'minor', !allowed)]) +
     '<p class="bank-status" role="status">' +
     esc(bankMessage) +
-    '</p><small>贷款额度 ' +
-    money(RULES.loanLimit) +
-    ' · 第 3、10、17… 轮银行休息</small></section>'
+    '</p>' +
+    (loans ? '<div class="loan-list"><b>我的贷款</b>' + loans + '</div>' : '') +
+    '<small>贷款总额度 ' + money(LOAN_LIMIT) + '，还可借 ' + money(g.loanRoom(p)) +
+    '。到期在本人回合开始时自动扣还，现金不足先动用存款。第 3、10、17… 轮银行休息。</small></section>'
   );
+}
+function loanPreview() {
+  const amount = Math.round(Number(bankAmount)),
+    t = LOAN_TERMS[bankTerm];
+  if (!Number.isSafeInteger(amount) || amount <= 0) return '输入金额后显示还款计划。';
+  return '借 ' + money(amount) + '，第 ' + (g.s.round + t.rounds) + ' 轮到期还 ' +
+    money(Math.round(amount * (1 + t.rate))) + '，提前还款按已用轮数计息。';
 }
 function updateBankButtons() {
   const input = $('bankAmount');
@@ -1139,9 +1174,10 @@ function updateBankButtons() {
   const limits = {
     deposit: debt ? 0 : p.money,
     withdraw: p.deposit,
-    borrow: Math.max(0, RULES.loanLimit - p.loan),
-    repay: debt ? 0 : Math.min(p.money, p.loan),
+    borrow: g.loanRoom(p),
   };
+  const preview = $('modalBody').querySelector('.loan-preview');
+  if (preview) preview.textContent = loanPreview();
   for (const [kind, limit] of Object.entries(limits)) {
     const b = $('modalBody').querySelector('[data-act="bank:' + kind + '"]');
     if (!b) continue;
@@ -1181,6 +1217,15 @@ function marketQuote(m, shares) {
     '<span class="spark" role="img" aria-label="近期价格 ' + values.join('、') +
     '" title="近期价格 ' + values.join(' → ') + '">' + bars + '</span>';
 }
+// Landing on the shop (or arriving by card) opens it once for the person playing.
+function autoStore() {
+  const key = g.s.round + ':' + g.s.current + ':' + g.player.pos;
+  if (modal || shopSeen === key || !canOperate() || g.s.phase !== 'end' || !g.canShop()) return;
+  shopSeen = key;
+  setTimeout(() => {
+    if (!modal && mode === 'play' && canOperate() && g.canShop()) show('store');
+  }, 650);
+}
 // Always-visible quote board on the map's right edge; trading still goes through the panel.
 function marketBoard() {
   const host = $('marketBoard'),
@@ -1201,7 +1246,7 @@ function marketBoard() {
   const news = s.market
     .filter((m) => m.news && m.news.round >= s.round - 1)
     .sort((a, b) => b.news.round - a.news.round)[0];
-  const key = JSON.stringify([marketOpen, s.round, p.id, p.stocks, status,
+  const key = JSON.stringify([marketOpen, s.round, p.id, p.stocks, p.stockBook, status,
     s.market.map((m) => [m.price, m.previous, m.news?.text, m.history?.length])]);
   if (key === marketKey) return;
   marketKey = key;
@@ -1216,15 +1261,32 @@ function marketBoard() {
     const bars = values
       .map((n) => '<i style="height:' + (max === min ? 50 : 18 + (82 * (n - min)) / (max - min)) + '%"></i>')
       .join('');
+    const pos = stockPosition(g, p, i),
+      gain = pos.unrealized;
+    const mine = pos.qty
+      ? '<span class="tk-hold ' + (gain > 0 ? 'up' : gain < 0 ? 'down' : '') + '">持 ' + pos.qty + ' 股' +
+        (pos.average != null
+          ? ' · 均价 ' + money(pos.average) + ' · ' + (gain >= 0 ? '+' : '−') + money(Math.abs(gain)) +
+            (pos.rate != null ? ' ' + (pos.rate >= 0 ? '+' : '−') + Math.abs(pos.rate).toFixed(1) + '%' : '')
+          : '') + '</span>'
+      : '';
     return (
-      '<li class="' + dir + '"><span class="tk-name">' + esc(m.name) +
-      (p.stocks[i] ? '<small>持 ' + p.stocks[i] + ' 股</small>' : '') + '</span>' +
+      '<li class="' + dir + (pos.qty ? ' held' : '') + '"><span class="tk-name">' + esc(m.name) + '</span>' +
       '<span class="spark" aria-hidden="true">' + bars + '</span>' +
       '<span class="tk-price"><b>' + money(m.price) + '</b><small>' +
       (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '— ') + (delta ? Math.abs(pct) + '%' : '持平') +
-      '</small></span></li>'
+      '</small></span>' + mine + '</li>'
     );
   });
+  const book = s.market.map((_, i) => stockPosition(g, p, i)).filter((o) => o.qty),
+    value = book.reduce((n, o) => n + o.value, 0),
+    known = book.every((o) => o.unrealized != null),
+    pnl = book.reduce((n, o) => n + (o.unrealized || 0), 0);
+  const total = book.length
+    ? '<p class="tk-total">持仓市值 <b>' + money(value) + '</b>' + (known
+      ? ' · ' + (pnl >= 0 ? '浮盈 <b class="up">+' + money(pnl) : '浮亏 <b class="down">-' + money(-pnl)) + '</b>'
+      : '') + '</p>'
+    : '';
   const arrows = s.market
     .map((m) => '<i class="' + (m.price > m.previous ? 'up' : m.price < m.previous ? 'down' : '') + '">' +
       (m.price > m.previous ? '▲' : m.price < m.previous ? '▼' : '—') + '</i>')
@@ -1234,7 +1296,7 @@ function marketBoard() {
     '<b>园区股市</b>' + (marketOpen ? '<span class="tk-status' + (broker ? ' hot' : '') + '">' + status + '</span>' : '<span class="tk-mini">' + arrows + '</span>') +
     '<span aria-hidden="true">' + (marketOpen ? '▴' : '▾') + '</span></button>' +
     (marketOpen
-      ? '<ol class="tk-rows">' + rows.join('') + '</ol>' +
+      ? '<ol class="tk-rows">' + rows.join('') + '</ol>' + total +
         (news ? '<p class="tk-news ' + (news.news.pct > 0 ? 'up' : 'down') + '">' + esc(news.name) + '：' + esc(news.news.text) + '</p>' : '') +
         btn('manage', tradable ? icon('market') + '买卖股票' : '查看持仓', 'tk-trade', !!s.handoff)
       : '');
@@ -1368,7 +1430,7 @@ function management() {
       .join('') || '<p>尚未购得地产。</p>') +
     '</div>' +
     '<div class="item"><b>交通工具</b><p>' +
-    VEHICLES[p.vehicle].name +
+    VEHICLE_NAMES[p.vehicle] +
     ' · 最多 ' +
     VEHICLES[p.vehicle].dice +
     ' 骰，在补给店升级。</p>' +
@@ -1376,7 +1438,7 @@ function management() {
       VEHICLES.slice(1).map((v) =>
         btn(
           'vehicle:' + v.id,
-          v.name + ' ' + money(v.price),
+          VEHICLE_NAMES[v.id] + ' ' + money(v.price),
           'minor',
           !shop || p.vehicle >= v.id || p.money < v.price,
         ),
@@ -1453,26 +1515,6 @@ function inventory() {
         '</div></div>',
     )
     .join('');
-  const shop = Object.keys(CARDS)
-    .map((k) =>
-      btn(
-        'shop:' + k,
-        '<span class="mini-art">' +
-          (art.cards?.['item-' + k] ? cardArt('item-' + k) : CARDS[k].icon) +
-          '</span><b>' +
-          cardName(k) +
-          '</b><small>' +
-          g.cardPrice(k) +
-          ' 点券</small>',
-        'shop-card',
-        !active ||
-          !g.canShop() ||
-          p.tickets < g.cardPrice(k) ||
-          p.shopUsed >= 2 ||
-          p.cards.length >= RULES.handLimit,
-      ),
-    )
-    .join('');
   return (
     '<div class="bag-owner">' +
     img(p.character) +
@@ -1493,9 +1535,51 @@ function inventory() {
     p.cards.length +
     '</h3>' +
     (items || '<p class="hint">背包里还没有道具卡，可以在补给店购买。</p>') +
-    '<h3>探险补给店</h3><p class="hint">停在补给店可购买道具，每次行动限购两张。</p><div class="shop-grid">' +
-    shop +
-    '</div>'
+    '<h3>探险补给店</h3><p class="hint">道具和交通工具在补给店购买。</p>' + btn('store', icon('ticket') + '打开补给店', 'minor')
+  );
+}
+// The supply shop: item cards for tickets and vehicles for cash, open while standing on tile 26.
+function storeView() {
+  const p = viewer(),
+    open = canOperate() && g.canShop(),
+    left = Math.max(0, 2 - p.shopUsed),
+    full = p.cards.length >= RULES.handLimit;
+  const reason = open
+    ? '本次还能买 ' + left + ' 张道具卡' + (full ? '，但背包已满' : '') + '。交通工具不限次数。'
+    : '停在 26 号探险补给店时才能购买，也可以抽到「补给车直通」直接过来。';
+  const items = Object.keys(CARDS)
+    .map((k) => {
+      const price = g.cardPrice(k),
+        owned = p.cards.filter((c) => c === k).length;
+      return (
+        '<div class="store-card"><span class="mini-art">' +
+        (art.cards?.['item-' + k] ? cardArt('item-' + k) : CARDS[k].icon) +
+        '</span><div><b>' + cardName(k) + (owned ? '<small>已有 ' + owned + '</small>' : '') + '</b><p>' +
+        esc(CARDS[k].description.replaceAll('奶币', '元')) + '</p></div>' +
+        btn('shop:' + k, price + ' 点券', 'minor', !open || p.tickets < price || !left || full) +
+        '</div>'
+      );
+    })
+    .join('');
+  const rides = VEHICLES.slice(1)
+    .map((v) => {
+      const have = p.vehicle >= v.id;
+      return (
+        '<div class="store-card ride' + (have ? ' owned' : '') + '"><span class="mini-art ride-icon">' +
+        icon(v.id === 1 ? 'bike' : 'jeep') + '</span><div><b>' + VEHICLE_NAMES[v.id] + '</b><p>掷骰前可选 1–' + v.dice +
+        ' 颗骰子，走得更快、过圈更多。退场时按半价回收。</p></div>' +
+        (have ? '<span class="owned-tag">' + (p.vehicle === v.id ? '已拥有' : '已升级') + '</span>' : btn('vehicle:' + v.id, money(v.price), 'minor', !open || p.money < v.price)) +
+        '</div>'
+      );
+    })
+    .join('');
+  return (
+    '<div class="store-head">' + (art.cards?.shop ? '<img alt="" src="' + art.cards.shop + '">' : '') +
+    '<div><b>' + displayName(p) + '</b><p>点券 <b>' + p.tickets + '</b> · 现金 <b>' + money(p.money) + '</b> · 背包 ' +
+    p.cards.length + '/' + RULES.handLimit + '</p><small>' + reason + '</small></div></div>' +
+    '<h3>交通工具</h3><p class="hint">现在：' + VEHICLE_NAMES[p.vehicle] + '（最多 ' + VEHICLES[p.vehicle].dice + ' 颗骰子）</p>' +
+    '<div class="store-list">' + rides + '</div>' +
+    '<h3>道具卡</h3><div class="store-list">' + items + '</div>'
   );
 }
 function fillModal() {
@@ -1622,6 +1706,9 @@ function fillModal() {
   } else if (modal === 'manage') {
     title = '经营面板';
     body = management();
+  } else if (modal === 'store') {
+    title = '探险补给店';
+    body = storeView();
   } else if (modal === 'inventory') {
     title = '我的背包';
     body = inventory();
@@ -1820,11 +1907,17 @@ function act(action) {
       'results',
       'bankruptcy',
       'codex',
+      'store',
     ].includes(key) ||
     key === 'sellAsk' ||
     key === 'seat'
   ) {
     show(action);
+    return;
+  }
+  if (key === 'bankTerm') {
+    bankTerm = +v;
+    fillModal();
     return;
   }
   if (key === 'plot') {
@@ -1973,12 +2066,16 @@ function act(action) {
     bank: () => {
       const amount = Number(bankAmount);
       if (!Number.isSafeInteger(amount) || amount <= 0 || !canOperate()) return false;
-      const ok = g.bank(v, amount);
+      const ok = g.bank(v, amount, bankTerm);
       bankMessage = ok
-        ? { deposit: '已存入', withdraw: '已取出', borrow: '已借入', repay: '已偿还' }[v] +
-          ' ' +
-          money(amount)
+        ? { deposit: '已存入', withdraw: '已取出', borrow: '已借入' }[v] + ' ' + money(amount) +
+          (v === 'borrow' ? '，第 ' + p.loans.at(-1).until + ' 轮到期还 ' + money(loanDue(p.loans.at(-1))) : '')
         : '金额超过当前可办理额度。';
+      return ok;
+    },
+    repayLoan: () => {
+      const ok = g.repayLoan(+v);
+      bankMessage = ok ? '已提前还清这笔贷款。' : '现金不足，无法还清这笔贷款。';
       return ok;
     },
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ParkGame, BALANCE } from '../jurassic/game.js';
+import { ParkGame, BALANCE, LOAN_TERMS, LOAN_LIMIT, loanDue, loanPayoff } from '../jurassic/game.js';
 import { EVENTS, ORDER, TILES } from '../jurassic/park.js';
 import { RULES } from '../dist/rules-config.js';
 import { showDice, stepDelay } from '../jurassic/dice.js';
@@ -267,19 +267,21 @@ test('经过银行后可在落地结算完毕时存取借还，额度、休息�
   for (const [op, n] of [
     ['deposit', 300],
     ['withdraw', 100],
-    ['borrow', 600],
-    ['repay', 200],
   ])
     assert.ok(g.bank(op, n));
-  assert.equal(g.player.money, before + 200);
+  assert.ok(g.bank('borrow', 600, 0));
+  assert.equal(g.bank('repay', 200), false, '还款改为按笔提前还清');
+  assert.equal(g.player.money, before + 400);
   assert.equal(g.player.deposit, 200);
-  assert.equal(g.player.loan, 400);
-  assert.equal(g.bank('borrow', RULES.loanLimit - 399), false);
+  assert.equal(g.player.loans[0].until, g.s.round + LOAN_TERMS[0].rounds);
+  assert.equal(g.player.loan, loanPayoff(g.player.loans[0], g.s.round));
+  assert.equal(g.bank('borrow', LOAN_LIMIT - 599), false);
+  assert.equal(g.bank('borrow', 100, 9), false, '没有这一档期限');
   g.s.phase = 'debt';
   assert.equal(g.bank('deposit', 1), false);
-  assert.equal(g.bank('repay', 1), false);
+  assert.equal(g.repayLoan(0), false);
   assert.ok(g.bank('withdraw', 100));
-  assert.ok(g.bank('borrow', 10));
+  assert.ok(g.bank('borrow', 10, 2));
   g.s.phase = 'end';
   g.end();
   g.s.phase = 'end';
@@ -476,4 +478,74 @@ test('刀盾狗出发攒刀盾，盾可在交租时挡掉一半', () => {
   assert.ok(g.payRent(false, true));
   assert.equal(before - g.player.money, Math.ceil(raw / 2));
   assert.equal(g.player.guard, 1);
+});
+test('贷款：利息随期限递增，提前还款按已用轮数计息，到期在本人回合开始自动扣还', () => {
+  assert.ok(LOAN_TERMS.every((t, i) => !i || (t.rounds > LOAN_TERMS[i - 1].rounds && t.rate > LOAN_TERMS[i - 1].rate)));
+  const g = make(['frog', 'naicha']);
+  g.s.phase = 'end';
+  g.player.pos = 7;
+  assert.ok(g.borrow(1000, 1));
+  const l = g.player.loans[0];
+  assert.equal(loanDue(l), 1350);
+  g.s.round += 5;
+  assert.equal(loanPayoff(l, g.s.round), 1000 + Math.round(350 * 5 / 10));
+  const cash = g.player.money;
+  assert.ok(g.repayLoan(0));
+  assert.equal(cash - g.player.money, 1175);
+  assert.equal(g.player.loan, 0);
+  // 奶茶的非租金费用减半不作用于还贷
+  g.s.round = 1;
+  g.s.current = 1;
+  g.player.pos = 7;
+  g.player.bankAccess = true;
+  assert.ok(g.borrow(1000, 0));
+  g.player.money = 1100;
+  g.player.deposit = 300;
+  g.s.round = 6;
+  g.s.current = 0;
+  g.s.phase = 'end';
+  g.end();
+  assert.equal(g.s.current, 1);
+  assert.equal(g.player.loans.length, 0);
+  assert.equal(g.player.money + g.player.deposit, 1400 - 1200);
+  assert.equal(g.s.phase, 'roll');
+  // 现金和存款都不够时进入欠款结算，还清后回到掷骰
+  g.player.bankAccess = true;
+  g.player.pos = 7;
+  g.s.round = 6;
+  assert.ok(g.borrow(500, 0));
+  g.player.money = 100;
+  g.player.deposit = 0;
+  g.s.round = 11;
+  g.s.current = 0;
+  g.s.phase = 'end';
+  g.end();
+  assert.equal(g.s.phase, 'debt');
+  assert.equal(g.s.debt.amount, 600);
+  const restored = clone(g);
+  restored.player.money = 600;
+  assert.ok(restored.settle());
+  assert.equal(restored.s.phase, 'roll');
+  assert.equal(restored.s.current, 1);
+});
+test('股价波动加大；补给车直通把持牌人送到补给店并可以购物', () => {
+  const g = make(['frog', 'whale']);
+  const moves = [];
+  for (let r = 0; r < 60; r++) {
+    const before = g.s.market.map((m) => m.price);
+    g.marketTick();
+    g.s.market.forEach((m, i) => moves.push(Math.abs(m.price / before[i] - 1)));
+  }
+  assert.ok(Math.max(...moves) > 0.12, 'news shocks push past the daily swing');
+  const i = EVENTS.fate.findIndex((e) => e.effect === 'shopTrip');
+  g.s.phase = 'end';
+  g.player.pos = 29;
+  g.drawCard('fate', i);
+  g.reveal();
+  const tickets = g.player.tickets;
+  assert.ok(g.effect());
+  assert.equal(g.player.pos, 25);
+  assert.equal(g.player.tickets, tickets + 20);
+  assert.ok(g.canShop());
+  assert.ok(g.shop('dice'));
 });

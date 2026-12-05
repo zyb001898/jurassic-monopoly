@@ -1,11 +1,34 @@
 import { Game } from '../dist/engine.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
-import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, money } from './park.js';
+import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, money } from './park.js';
 
 export const MEAL_LEVELS = 2,
   DIVIDEND_RATE = 0.06,
   CAFE_COUPONS = 5;
+// 银行贷款：借款时选定期限，到期在本人回合开始时自动扣还；期限越长总利息越高。
+export const LOAN_TERMS = [
+    { rounds: 5, rate: 0.2 },
+    { rounds: 10, rate: 0.35 },
+    { rounds: 15, rate: 0.55 },
+  ],
+  LOAN_LIMIT = 3000,
+  SHOP_TILE = 25,
+  MARKET_SWING = 0.1;
+export const loanDue = (l) => Math.round(l.principal * (1 + l.rate));
+// Interest accrues evenly over the term, at least one round's worth.
+export function loanPayoff(l, round) {
+  const term = Math.max(1, l.until - l.from),
+    used = Math.min(term, Math.max(1, round - l.from));
+  return Math.round(l.principal * (1 + (l.rate * used) / term));
+}
+// 行业新闻：每轮开盘有一定概率触发，单支股票额外涨跌 10%–20%。
+const MARKET_NEWS = [
+  ['园艺博览会订单爆满', '苗圃遭遇霜冻'],
+  ['索道新线获批', '索道停运检修'],
+  ['化石复制品热销', '展品鉴定出现争议'],
+  ['潟湖航线旺季加班', '台风季船班停航'],
+];
 // Character numbers, tuned with tools/balance-sim.mjs (4-player AI games).
 export const BALANCE = { riceFloor: 170, riceDouble: true, penguinUnit: 240, dogEvery: 5 };
 // 餐厅按计餐骰收费，咖啡馆收固定费并送咖啡券；两店同主时翻倍。
@@ -72,6 +95,7 @@ export class ParkGame extends Game {
         heldEvents: [],
         passedOwn: [],
         broker: false,
+        loans: [],
       }),
     );
     ['河谷园艺', '翼龙索道', '化石工坊', '古海航运'].forEach((n, i) => (s.market[i].name = n));
@@ -137,6 +161,10 @@ export class ParkGame extends Game {
       p.difficulty ??= s.difficulty;
       p.passedOwn ??= [];
       p.broker ??= false;
+      p.loans ??= p.loan > 0 ? [{ principal: p.loan, rate: 0, from: s.round, until: s.round + 10 }] : [];
+      if (!Array.isArray(p.loans) || !p.loans.every((l) => l && Number.isSafeInteger(l.principal) &&
+        l.principal > 0 && Number.isFinite(l.rate) && Number.isInteger(l.from) && Number.isInteger(l.until)))
+        return null;
     }
     for (const m of s.market) {
       m.previous ??= m.price;
@@ -194,7 +222,9 @@ export class ParkGame extends Game {
       msg
         .replaceAll('奶币', '元')
         .replaceAll('奶家股市', '园区股市')
-        .replaceAll('奶家大富翁', '园区大富翁'),
+        .replaceAll('奶家大富翁', '园区大富翁')
+        .replaceAll('奶蛙自行车', VEHICLE_NAMES[1])
+        .replaceAll('奶罐小车', VEHICLE_NAMES[2]),
     );
   }
   cue(kind, player = this.s.current, caption = '') {
@@ -256,7 +286,7 @@ export class ParkGame extends Game {
     return true;
   }
   afterBuild(id) {
-    if (TILES[id].group <= 1) this.nudge(0, 0.03, '河谷片区新建设施');
+    if (TILES[id].group <= 1) this.nudge(0, 0.06, '河谷片区新建设施');
   }
   cardTargets(key) {
     return super
@@ -281,19 +311,23 @@ export class ParkGame extends Game {
     const s = this.s;
     for (const m of s.market) {
       const old = m.price;
-      m.price = Math.max(20, Math.min(500, Math.round(m.price * (0.95 + this.rng() * 0.1))));
+      m.price = Math.max(20, Math.min(500, Math.round(m.price * (1 - MARKET_SWING + this.rng() * 2 * MARKET_SWING))));
       m.previous = old;
       m.change = m.price - old;
       m.history = [...(m.history || []), m.price].slice(-20);
     }
+    if (this.rng() < 0.35) {
+      const i = this.int(4),
+        up = this.rng() < 0.5,
+        pct = (0.1 + this.rng() * 0.1) * (up ? 1 : -1);
+      this.nudge(i, pct, MARKET_NEWS[i][up ? 0 : 1]);
+    }
     for (const p of s.players) {
       if (!p.alive) continue;
-      const interest = Math.floor(p.deposit * RULES.depositInterest),
-        fee = Math.round(p.loan * RULES.loanInterest);
+      const interest = Math.floor(p.deposit * RULES.depositInterest);
       p.deposit += interest;
-      p.loan += fee;
-      if (interest || fee)
-        this.log(this.char(p).name + '：存款利息 +' + interest + '，贷款利息 +' + fee + '（计入本金）。');
+      if (interest) this.log(this.char(p).name + '：存款利息 +' + interest + '。');
+      this.syncLoan(p);
     }
     // Dividends are paid on the market's weekly rest day.
     if (stockClosed(s.round))
@@ -306,6 +340,60 @@ export class ParkGame extends Game {
         if (total > 0) this.income(p, total, '股票分红');
       }
     this.log('第 ' + s.round + ' 轮开始，园区股市行情已更新。');
+  }
+  syncLoan(p) {
+    p.loan = (p.loans || []).reduce((n, l) => n + loanPayoff(l, this.s.round), 0);
+  }
+  loanRoom(p = this.player) {
+    return Math.max(0, LOAN_LIMIT - (p.loans || []).reduce((n, l) => n + l.principal, 0));
+  }
+  // 借款仍需经过或停在银行；还款随时可在本人回合办理。
+  bank(kind, amount, term = 1) {
+    if (kind === 'borrow') return this.borrow(amount, term);
+    if (kind === 'repay') return false;
+    return super.bank(kind, amount);
+  }
+  borrow(amount, term = 1) {
+    const p = this.player,
+      value = Math.round(+amount),
+      plan = LOAN_TERMS[term];
+    if (!this.canBank() || !plan || !Number.isSafeInteger(value) || value <= 0 || value > this.loanRoom(p))
+      return false;
+    const loan = { principal: value, rate: plan.rate, from: this.s.round, until: this.s.round + plan.rounds };
+    p.loans.push(loan);
+    p.money += value;
+    this.syncLoan(p);
+    this.log(this.char(p).name + '借入 ' + money(value) + '，第 ' + loan.until + ' 轮到期还 ' + money(loanDue(loan)) + '。');
+    return true;
+  }
+  canRepay(i, p = this.player) {
+    const l = p.loans?.[i];
+    return !!l && p === this.player && this.manageable() && this.s.phase !== 'debt' &&
+      p.money >= loanPayoff(l, this.s.round);
+  }
+  repayLoan(i) {
+    const p = this.player;
+    if (!this.canRepay(i)) return false;
+    const [l] = p.loans.splice(i, 1),
+      paid = loanPayoff(l, this.s.round);
+    p.money -= paid;
+    this.syncLoan(p);
+    this.log(this.char(p).name + '提前还清一笔贷款，本息 ' + money(paid) + '。');
+    return true;
+  }
+  // 到期贷款在本人回合开始时自动扣还，现金不足先动用存款，仍不足则进入欠款结算。
+  collectLoans() {
+    const s = this.s,
+      p = this.player;
+    if (s.phase !== 'roll' || !p.alive) return false;
+    const due = p.loans.filter((l) => l.until <= s.round);
+    if (!due.length) return false;
+    p.loans = p.loans.filter((l) => l.until > s.round);
+    const total = due.reduce((n, l) => n + loanDue(l), 0);
+    this.syncLoan(p);
+    this.log(this.char(p).name + '的贷款到期，自动还款 ' + money(total) + '。');
+    this.bill(p.id, total, null, 'loan', '贷款到期还款', 'roll');
+    return true;
   }
   // 34 号地质馆：落地当回合买入股票按九折成交。
   trade(stock, qty) {
@@ -328,6 +416,7 @@ export class ParkGame extends Game {
     if (!super.end()) return false;
     p.broker = false;
     p.passedOwn = [];
+    this.collectLoans();
     return true;
   }
   baseRent(id, level = 0) {
@@ -436,8 +525,8 @@ export class ParkGame extends Game {
       return;
     }
     if (t.kind === 'event') {
-      if (p.pos === 19) this.nudge(2, 0.03, '化石勘探站迎来访客');
-      if (p.pos === 11) this.nudge(1, -0.08, '暴雨影响索道运行');
+      if (p.pos === 19) this.nudge(2, 0.06, '化石勘探站迎来访客');
+      if (p.pos === 11) this.nudge(1, -0.15, '暴雨影响索道运行');
       this.drawCard(t.tag);
       return;
     }
@@ -464,7 +553,7 @@ export class ParkGame extends Game {
       this.player.pos = this.player.pos === 9 ? 27 : 9;
       this.log('搭乘索道直达' + TILES[this.player.pos].name + '。');
       this.cue('cable');
-      this.nudge(1, 0.04, '游客乘坐索道');
+      this.nudge(1, 0.08, '游客乘坐索道');
     }
     this.s.phase = 'end';
     return true;
@@ -512,7 +601,7 @@ export class ParkGame extends Game {
       this.coupons(p, CAFE_COUPONS);
       this.log('咖啡馆赠送 ' + CAFE_COUPONS + ' 点券咖啡券。');
     }
-    if (TILES[i.tile].group >= 4) this.nudge(3, 0.02, '古海片区收租');
+    if (TILES[i.tile].group >= 4) this.nudge(3, 0.04, '古海片区收租');
     let raw = i.raw;
     if (useGuard) {
       p.guard--;
@@ -528,7 +617,7 @@ export class ParkGame extends Game {
     return this.s.phase === 'rent' && p.character === 'dog' && p.guard > 0 && !p.shield;
   }
   payment(n, to, p = this.player) {
-    return this.s.billing?.kind === 'rice' ? n : super.payment(n, to, p);
+    return ['rice', 'loan'].includes(this.s.billing?.kind) ? n : super.payment(n, to, p);
   }
   recordTransfer(to, amount, kind) {
     const k = this.s.billing?.kind || kind;
@@ -720,6 +809,14 @@ export class ParkGame extends Game {
       if (levels) this.bill(p.id, levels * e.n, null, 'fine', e.name + '（' + levels + ' 级）', 'end');
       else this.log(name + '名下没有建筑，免缴年检费。');
     }
+    if (e.effect === 'shopTrip') {
+      p.pos = SHOP_TILE;
+      p.history = [];
+      p.buildSite = null;
+      this.coupons(p, e.n);
+      this.cue('cable', p.id, '补给车抵达探险补给店');
+      this.log(name + '搭补给车来到探险补给店，获得 ' + e.n + ' 点券，可以马上挑选。');
+    }
     if (e.effect === 'lap') {
       p.pos = 0;
       p.history = [];
@@ -741,7 +838,7 @@ export class ParkGame extends Game {
       const m = this.s.market[0];
       this.nudge(0, Math.min(500, m.price + e.n) / m.price - 1, '恐龙展开幕');
     }
-    if (e.bagId === 'fossil-award') this.nudge(2, 0.03, '化石获奖带动关注');
+    if (e.bagId === 'fossil-award') this.nudge(2, 0.06, '化石获奖带动关注');
     if (e.effect === 'fine') this.bill(p.id, e.n, null, 'fine', e.name, 'end');
   }
   aiMove() {

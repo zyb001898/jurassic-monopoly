@@ -153,7 +153,7 @@ export const EVENTS = {
       text: '获得一次免租：下一笔租金或餐费直接免单。',
       effect: 'shield',
     },
-    { name: '琥珀热卖', text: '琥珀标本卖到断货，「化石工坊」股价上涨 12%。', effect: 'market', stock: 2, pct: 0.12 },
+    { name: '琥珀热卖', text: '琥珀标本卖到断货，「化石工坊」股价上涨 15%。', effect: 'market', stock: 2, pct: 0.15 },
     { name: '股东纪念日', text: '「翼龙索道」答谢游客，赠送你 2 股。', effect: 'shares', stock: 1, n: 2 },
     { name: '巡护车顺路', text: '搭巡护车直达园区入口，按过圈结算奖励和角色技能。', effect: 'lap' },
   ],
@@ -198,7 +198,8 @@ export const EVENTS = {
     { name: '门票淋湿', text: '一场急雨泡烂了票夹，损失 20 点券。', effect: 'tickets', n: -20, bad: true },
     { name: '恐龙蛋孵化', text: '你照看的恐龙蛋顺利孵化，保育站奖励 200 元和一张巡护护盾。', effect: 'cash', n: 200, card: 'ward' },
     { name: '旅游旺季', text: '游客爆满，你名下每块地产各得 60 元客流奖励。', effect: 'season', n: 60 },
-    { name: '火山灰警报', text: '火山灰飘向潟湖，船班停航，「古海航运」股价下跌 12%。', effect: 'market', stock: 3, pct: -0.12 },
+    { name: '火山灰警报', text: '火山灰飘向潟湖，船班停航，「古海航运」股价下跌 15%。', effect: 'market', stock: 3, pct: -0.15 },
+    { name: '补给车直通', text: '探险补给店的补给车正好路过，直达补给店并获得 20 点券，可以马上挑选道具或交通工具。', effect: 'shopTrip', n: 20 },
   ],
 };
 export const BAG_EVENTS = new Map(
@@ -218,4 +219,6 @@ export const CARD_NAMES = {
   ward: '巡护护盾',
   swap: '换位卡',
 };
+// Park names for the upstream vehicles (prices and dice counts unchanged).
+export const VEHICLE_NAMES = ['步行', '探险自行车', '丛林吉普'];
 export const money = (n) => '¥' + Math.round(n).toLocaleString('en-US');
