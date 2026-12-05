@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ParkGame, BALANCE, LOAN_TERMS, LOAN_LIMIT, loanDue, loanPayoff } from '../jurassic/game.js';
-import { EVENTS, ORDER, TILES } from '../jurassic/park.js';
+import { EVENTS, ORDER, TILES, PARK_EVENTS } from '../jurassic/park.js';
 import { RULES } from '../dist/rules-config.js';
 import { showDice, stepDelay } from '../jurassic/dice.js';
 
@@ -548,4 +548,73 @@ test('股价波动加大；补给车直通把持牌人送到补给店并可以�
   assert.equal(g.player.tickets, tickets + 20);
   assert.ok(g.canShop());
   assert.ok(g.shop('dice'));
+});
+test('影响股价的效果卡同时赠送 1 股', () => {
+  for (const [deck, card] of Object.entries(EVENTS).flatMap(([d, list]) => list.filter((e) => e.effect === 'market').map((e) => [d, e]))) {
+    const g = make(['frog', 'whale']);
+    g.s.phase = 'end';
+    g.drawCard(deck, EVENTS[deck].indexOf(card));
+    g.reveal();
+    const i = card.stock ?? 0,
+      before = g.player.stocks[i];
+    g.effect();
+    assert.equal(g.player.stocks[i], before + 1, card.name);
+    assert.match(card.text, /1 股/);
+  }
+});
+test('园区突发事件：九种都能结算且不会造成欠款，读档可复现', () => {
+  PARK_EVENTS.forEach((e, k) => {
+    const g = make(['frog', 'whale', 'dog']);
+    own(g, 1, 0);
+    own(g, 8, 0);
+    own(g, 12, 1);
+    own(g, 18, 2);
+    g.s.ownership[1].level = 3;
+    g.s.ownership[18].level = 2;
+    g.s.players[2].money = 10;
+    const cash = g.s.players.map((p) => p.money);
+    assert.ok(g.parkEvent(k), e.id);
+    assert.equal(g.s.parkEvent.id, e.id);
+    assert.ok(g.s.players.every((p) => p.money >= 0));
+    assert.notEqual(g.s.phase, 'debt');
+    if (e.id === 'sunspot') assert.equal(g.s.players[0].money - cash[0], 300);
+    if (e.id === 'migration') assert.equal(g.s.players[1].money - cash[1], 300);
+    if (e.id === 'storm') {
+      assert.equal(cash[0] - g.s.players[0].money, 90);
+      assert.equal(g.s.players[2].money, 0, '现金不够就付光');
+    }
+    if (e.id === 'anniversary') assert.ok(g.s.players.every((p, i) => p.money - cash[i] === 200));
+    assert.deepEqual(clone(g).s, g.s);
+  });
+  // 开盘时按概率触发，第 1 轮不触发
+  const g = make(['frog', 'whale']);
+  let seen = 0;
+  for (let r = 0; r < 80; r++) {
+    g.s.round = r + 2;
+    const seq = g.s.parkEventSeq;
+    g.marketTick();
+    if (g.s.parkEventSeq > seq) seen++;
+  }
+  assert.ok(seen > 10 && seen < 45, 'about 30% of rounds: ' + seen);
+});
+test('游客高峰周租金上涨 50%；流星雨让每人回合开始先翻命运卡，结算后照常掷骰', () => {
+  let g = make(['frog', 'whale']);
+  own(g, 4, 1);
+  const normal = g.rent(4);
+  g.parkEvent(PARK_EVENTS.findIndex((e) => e.id === 'rush'));
+  assert.equal(g.rent(4), Math.round(normal * 1.5));
+  g.s.round++;
+  assert.equal(g.rent(4), normal, '只持续一轮');
+  g = make(['frog', 'whale']);
+  g.parkEvent(PARK_EVENTS.findIndex((e) => e.id === 'meteor'));
+  assert.ok(g.s.players.every((p) => p.pendingDraw === 'fate'));
+  g.s.phase = 'end';
+  g.end();
+  assert.equal(g.s.current, 1);
+  assert.ok(['intercept', 'reveal'].includes(g.s.phase));
+  assert.equal(g.s.draw.deck, 'fate');
+  const reload = clone(g);
+  while (!['roll', 'debt'].includes(g.s.phase) && g.s.current === 1) assert.ok(g.aiMove());
+  assert.equal(g.s.players[1].pendingDraw, null);
+  assert.ok(reload.s.draw.resume === 'roll');
 });

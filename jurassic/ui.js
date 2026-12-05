@@ -10,6 +10,7 @@ import {
   BAG_EVENTS,
   LANDMARKS,
   ZONES,
+  PARK_EVENTS,
   CARD_NAMES,
   VEHICLE_NAMES,
   money,
@@ -430,6 +431,24 @@ function billStage() {
     '</footer></div>';
   el.hidden = false;
 }
+let parkEventSeen = null;
+// Park-wide events are announced once with their card, then stay as a note by the round counter.
+function parkEventCard() {
+  const el = $('parkEventCard'),
+    ev = g.s.parkEvent;
+  if (parkEventSeen === null) parkEventSeen = ev && ev.round < g.s.round ? ev.seq : 0;
+  if (!ev || ev.seq <= parkEventSeen || ev.round !== g.s.round || g.s.handoff) return;
+  parkEventSeen = ev.seq;
+  const e = PARK_EVENTS.find((x) => x.id === ev.id);
+  el.innerHTML =
+    '<span class="pe-kicker">' + icon('foot') + '园区突发事件 · 第 ' + ev.round + ' 轮</span>' +
+    (art.cards?.['park-' + e.id] ? '<img alt="" src="' + art.cards['park-' + e.id] + '">' : '') +
+    '<b>' + e.name + '</b><p>' + e.text + '</p><small>点击收起</small>';
+  el.hidden = false;
+  audio.play('flip');
+  clearTimeout(el.timer);
+  el.timer = setTimeout(() => (el.hidden = true), effectiveSpeed() === 2 ? 2500 : 6000);
+}
 let summaryTurn = '',
   lastSeenEntry = null;
 // When control returns to a person, summarise what the computers did meanwhile.
@@ -681,8 +700,10 @@ function gamePanel() {
     ? '<span class="roll-receipt"><span class="dice" aria-hidden="true">' + diceCubes(s.dice, false) +
       '</span>最近掷骰 <b>' + s.dice.join(' + ') + (s.dice.length > 1 ? ' = ' + s.moveTotal : '') + ' 点</b></span>'
     : '';
+  const ev = s.parkEvent?.round === s.round && PARK_EVENTS.find((x) => x.id === s.parkEvent.id);
   $('roundInfo').textContent =
-    (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮';
+    (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' + (ev ? ' · ' + ev.name : '');
+  $('roundInfo').title = ev ? ev.name + '：' + ev.text : '';
   $('panel').innerHTML =
     '<div class="turnbar"><div class="turnhead"><div class="profile">' +
     img(p.character) +
@@ -913,6 +934,7 @@ function render() {
   billStage();
   stepBubble();
   turnSummary();
+  parkEventCard();
 }
 function onSelect(id) {
   selected = id;
@@ -922,6 +944,7 @@ function onSelect(id) {
 // Give the browser a paint before constructing the WebGL scene on a cold start.
 function enterPark(game, intro = false) {
   if (loading) return;
+  parkEventSeen = null;
   close();
   clearTimeout(timer);
   loading = true;
@@ -2126,6 +2149,7 @@ document.addEventListener('change', (e) => {
 });
 $('close').onclick = close;
 $('turnSummary').onclick = () => ($('turnSummary').hidden = true);
+$('parkEventCard').onclick = () => ($('parkEventCard').hidden = true);
 $('dialog').addEventListener('cancel', (e) => {
   e.preventDefault();
   close();

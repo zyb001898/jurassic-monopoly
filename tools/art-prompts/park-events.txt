@@ -1,0 +1,14 @@
+A single image laid out as a precise 3 columns x 3 rows grid of 9 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square, no borders drawn inside cells. Consistent style across all 9: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle lighting, like park-wide event cards for a family board game. Every cell features a different dinosaur. No text, no letters, no numbers anywhere. No fossils or skeletons.
+Row 1, left to right:
+1. A meteor shower night over a jungle valley: glowing shooting stars streak across a deep teal sky, a baby sauropod and a small ankylosaurus look up in wonder from a grassy hill.
+2. A bright sun with soft dark sunspots shining over lush, overgrown giant ferns and flowers, a happy brachiosaurus munching on the abundant leaves.
+3. A flock of pterosaurs migrating in a V formation over a canyon with a little cable car line, warm afternoon light.
+Row 2:
+4. A night tour: a friendly tyrannosaurus peeking over a wooden fence lit by lanterns, a small tour jeep with tiny camera flashes, purple dusk sky.
+5. A crowded park entrance gate with a long happy queue of small tourist dinosaurs holding balloons and cameras, bunting overhead.
+6. A park anniversary celebration: a big layered cake shaped like a volcano with candles, confetti and gift boxes, a cheerful parasaurolophus wearing a party hat.
+Row 3:
+7. A heavy rainstorm washing over a small wooden park hut with a leaking roof and puddles, a grumpy stegosaurus holding a leaf umbrella, a toolbox nearby.
+8. A ranger helicopter dropping a supply crate on a little parachute into a jungle clearing, glowing blank game cards spilling out, a curious compsognathus running toward it.
+9. A movie premiere: a small outdoor cinema screen showing a dinosaur silhouette, a popcorn bucket, rising green arrows and coins, an excited triceratops in 3D glasses.
+Match the style, lighting and palette of the reference image exactly, but do not copy its subjects.

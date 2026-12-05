@@ -1,7 +1,7 @@
 import { Game } from '../dist/engine.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
-import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, money } from './park.js';
+import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
 export const MEAL_LEVELS = 2,
   DIVIDEND_RATE = 0.06,
@@ -14,7 +14,9 @@ export const LOAN_TERMS = [
   ],
   LOAN_LIMIT = 3000,
   SHOP_TILE = 25,
-  MARKET_SWING = 0.1;
+  MARKET_SWING = 0.1,
+  PARK_EVENT_CHANCE = 0.3,
+  RUSH_RATE = 1.5;
 export const loanDue = (l) => Math.round(l.principal * (1 + l.rate));
 // Interest accrues evenly over the term, at least one round's worth.
 export function loanPayoff(l, round) {
@@ -80,6 +82,8 @@ export class ParkGame extends Game {
       rice: null,
       billing: null,
       diners: {},
+      parkEvent: null,
+      parkEventSeq: 0,
     });
     s.mode.rounds = rounds;
     s.players.forEach((p, i) =>
@@ -96,6 +100,7 @@ export class ParkGame extends Game {
         passedOwn: [],
         broker: false,
         loans: [],
+        pendingDraw: null,
       }),
     );
     ['河谷园艺', '翼龙索道', '化石工坊', '古海航运'].forEach((n, i) => (s.market[i].name = n));
@@ -157,10 +162,13 @@ export class ParkGame extends Game {
     s.difficulty ??= 'normal';
     s.randomStart ??= false;
     s.diners ??= {};
+    s.parkEvent ??= null;
+    s.parkEventSeq ??= 0;
     for (const p of s.players) {
       p.difficulty ??= s.difficulty;
       p.passedOwn ??= [];
       p.broker ??= false;
+      p.pendingDraw ??= null;
       p.loans ??= p.loan > 0 ? [{ principal: p.loan, rate: 0, from: s.round, until: s.round + 10 }] : [];
       if (!Array.isArray(p.loans) || !p.loans.every((l) => l && Number.isSafeInteger(l.principal) &&
         l.principal > 0 && Number.isFinite(l.rate) && Number.isInteger(l.from) && Number.isInteger(l.until)))
@@ -322,6 +330,7 @@ export class ParkGame extends Game {
         pct = (0.1 + this.rng() * 0.1) * (up ? 1 : -1);
       this.nudge(i, pct, MARKET_NEWS[i][up ? 0 : 1]);
     }
+    if (s.round > 1 && this.rng() < PARK_EVENT_CHANCE) this.parkEvent(this.int(PARK_EVENTS.length));
     for (const p of s.players) {
       if (!p.alive) continue;
       const interest = Math.floor(p.deposit * RULES.depositInterest);
@@ -340,6 +349,58 @@ export class ParkGame extends Game {
         if (total > 0) this.income(p, total, '股票分红');
       }
     this.log('第 ' + s.round + ' 轮开始，园区股市行情已更新。');
+  }
+  // 园区突发事件在开盘时结算，只涉及银行进出，不会让任何人进入欠款。
+  parkEvent(index) {
+    const s = this.s,
+      e = PARK_EVENTS[index],
+      alive = s.players.filter((p) => p.alive),
+      owner = (id) => s.players[s.ownership[id]?.player];
+    if (!e) return false;
+    s.parkEvent = { id: e.id, round: s.round, seq: ++s.parkEventSeq };
+    this.log('园区突发事件「' + e.name + '」：' + e.text);
+    if (e.id === 'meteor') for (const p of alive) p.pendingDraw = 'fate';
+    if (e.id === 'sunspot')
+      for (const id of HERBIVORE_LANDS) {
+        const p = owner(id);
+        if (p?.alive) this.income(p, e.n, TILES[id].name + '植物疯长');
+      }
+    if (e.id === 'migration' || e.id === 'rexnight') {
+      const p = owner(e.id === 'migration' ? 12 : 18);
+      if (p?.alive) this.income(p, e.n, e.name);
+      if (e.id === 'migration') this.nudge(1, 0.1, e.name);
+      else this.nudge(2, 0.08, e.name);
+    }
+    if (e.id === 'anniversary')
+      for (const p of alive) {
+        this.income(p, e.n, e.name);
+        this.coupons(p, 10);
+      }
+    if (e.id === 'storm')
+      for (const p of alive) {
+        const levels = this.owned(p).reduce((n, o) => n + o.level, 0),
+          fee = Math.min(Math.max(0, p.money), levels * e.n);
+        if (!fee) continue;
+        p.money -= fee;
+        this.log(this.char(p).name + '缴纳暴雨维修费 ' + money(fee) + '（' + levels + ' 级建筑）。');
+      }
+    if (e.id === 'airdrop') for (const p of alive) this.giveCard(p);
+    if (e.id === 'craze') for (let i = 0; i < 4; i++) this.nudge(i, 0.1, e.name);
+    return true;
+  }
+  rushActive() {
+    return this.s.parkEvent?.id === 'rush' && this.s.parkEvent.round === this.s.round;
+  }
+  // 流星雨：轮到自己时先翻一张命运卡，结算完回到掷骰。
+  drawPending() {
+    const p = this.player;
+    if (this.s.phase !== 'roll' || !p.alive || !p.pendingDraw) return false;
+    const deck = p.pendingDraw;
+    p.pendingDraw = null;
+    this.log(this.char(p).name + '在流星雨下翻开一张' + (deck === 'fate' ? '命运' : '机会') + '卡。');
+    this.drawCard(deck);
+    this.s.draw.resume = 'roll';
+    return true;
   }
   syncLoan(p) {
     p.loan = (p.loans || []).reduce((n, l) => n + loanPayoff(l, this.s.round), 0);
@@ -416,7 +477,7 @@ export class ParkGame extends Game {
     if (!super.end()) return false;
     p.broker = false;
     p.passedOwn = [];
-    this.collectLoans();
+    if (!this.collectLoans()) this.drawPending();
     return true;
   }
   baseRent(id, level = 0) {
@@ -434,14 +495,15 @@ export class ParkGame extends Game {
   ) {
     const o = this.s.ownership[id];
     if (o && this.s.players[o.player].skip) return 0;
-    if (TILES[id].meal) return mealFee(id, level, die, this.paired(id));
+    const rush = this.rushActive() ? RUSH_RATE : 1;
+    if (TILES[id].meal) return Math.round(mealFee(id, level, die, this.paired(id)) * rush);
     const base = this.baseRent(id, level);
     const support = o
       ? this.owned(this.s.players[o.player])
           .filter((e) => e.tile.id !== id && !e.tile.meal && e.tile.group === TILES[id].group)
           .reduce((n, e) => n + this.baseRent(e.tile.id, e.level), 0)
       : 0;
-    return base + Math.min(base, Math.round(support * 0.35));
+    return Math.round((base + Math.min(base, Math.round(support * 0.35))) * rush);
   }
   rent(id, level, visitor = this.player, die = this.s.dice[0] || 1) {
     return this.facilityFee(id, this.nominalRent(id, level, visitor, die));
@@ -648,6 +710,7 @@ export class ParkGame extends Game {
     if (s.phase === 'finished') return;
     s.current = b.turn;
     s.phase = b.resume;
+    if (b.kind === 'loan') this.drawPending();
   }
   settle() {
     if (!super.settle()) return false;
@@ -666,8 +729,8 @@ export class ParkGame extends Game {
     const payer = r.payers.shift();
     if (payer !== undefined) this.bill(payer, r.rate, r.owner, 'rice', '敲盆募米', 'rice');
     if (!r.payers.length && s.phase === 'rice') {
+      s.phase = r.resume || 'moving';
       s.rice = null;
-      s.phase = 'moving';
     }
     return true;
   }
@@ -714,8 +777,8 @@ export class ParkGame extends Game {
       recipient = s.players[holder];
     if (!card.bagId) return false;
     recipient.heldEvents.push(card.bagId);
+    s.phase = s.draw.resume || 'end';
     s.draw = null;
-    s.phase = 'end';
     this.log(this.char(recipient).name + '把「' + card.name + '」收入背包。');
     return true;
   }
@@ -743,8 +806,8 @@ export class ParkGame extends Game {
       (!e.bad || (defense === 'guard' ? !p.guard : defense === 'ward' ? !p.eventWard : true))
     )
       return false;
+    s.phase = d.resume || 'end';
     s.draw = null;
-    s.phase = 'end';
     if (defense) {
       if (defense === 'guard') p.guard--;
       else p.eventWard = false;
@@ -806,7 +869,7 @@ export class ParkGame extends Game {
     }
     if (e.effect === 'repair') {
       const levels = this.owned(p).reduce((n, o) => n + o.level, 0);
-      if (levels) this.bill(p.id, levels * e.n, null, 'fine', e.name + '（' + levels + ' 级）', 'end');
+      if (levels) this.bill(p.id, levels * e.n, null, 'fine', e.name + '（' + levels + ' 级）', s.phase);
       else this.log(name + '名下没有建筑，免缴年检费。');
     }
     if (e.effect === 'shopTrip') {
@@ -822,9 +885,11 @@ export class ParkGame extends Game {
       p.history = [];
       p.buildSite = null;
       this.cue('cable', p.id, '巡护车抵达园区入口');
-      if (p === this.player && s.phase === 'end') {
+      if (p === this.player && ['end', 'roll'].includes(s.phase)) {
+        const back = s.phase;
         s.remaining = 0;
         this.completeLap();
+        if (s.rice) s.rice.resume = back;
       } else this.income(p, RULES.startIncome, '巡护车直达入口');
     }
     if (e.effect === 'teleport' || e.effect === 'rest') {
@@ -833,13 +898,18 @@ export class ParkGame extends Game {
       p.buildSite = null;
       if (e.effect === 'rest') p.skip = 1;
     }
+    if (e.effect === 'market') {
+      const i = e.stock ?? 0;
+      p.stocks[i] += 1;
+      this.log(name + '获赠 1 股「' + s.market[i].name + '」。');
+    }
     if (e.effect === 'market' && e.stock !== undefined) this.nudge(e.stock, e.pct, e.name);
     else if (e.effect === 'market') {
       const m = this.s.market[0];
       this.nudge(0, Math.min(500, m.price + e.n) / m.price - 1, '恐龙展开幕');
     }
     if (e.bagId === 'fossil-award') this.nudge(2, 0.06, '化石获奖带动关注');
-    if (e.effect === 'fine') this.bill(p.id, e.n, null, 'fine', e.name, 'end');
+    if (e.effect === 'fine') this.bill(p.id, e.n, null, 'fine', e.name, s.phase);
   }
   aiMove() {
     const s = this.s,

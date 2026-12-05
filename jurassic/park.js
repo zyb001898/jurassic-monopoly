@@ -135,7 +135,7 @@ export const EVENTS = {
     {
       bagId: 'dinosaur-expo',
       name: '恐龙展开幕',
-      text: '「河谷园艺」股价上涨 15 元，最高 500 元。',
+      text: '「河谷园艺」股价上涨 15 元（最高 500 元），并赠送你 1 股。',
       effect: 'market',
       n: 15,
     },
@@ -153,7 +153,7 @@ export const EVENTS = {
       text: '获得一次免租：下一笔租金或餐费直接免单。',
       effect: 'shield',
     },
-    { name: '琥珀热卖', text: '琥珀标本卖到断货，「化石工坊」股价上涨 15%。', effect: 'market', stock: 2, pct: 0.15 },
+    { name: '琥珀热卖', text: '琥珀标本卖到断货，「化石工坊」股价上涨 15%，并赠送你 1 股。', effect: 'market', stock: 2, pct: 0.15 },
     { name: '股东纪念日', text: '「翼龙索道」答谢游客，赠送你 2 股。', effect: 'shares', stock: 1, n: 2 },
     { name: '巡护车顺路', text: '搭巡护车直达园区入口，按过圈结算奖励和角色技能。', effect: 'lap' },
   ],
@@ -198,10 +198,23 @@ export const EVENTS = {
     { name: '门票淋湿', text: '一场急雨泡烂了票夹，损失 20 点券。', effect: 'tickets', n: -20, bad: true },
     { name: '恐龙蛋孵化', text: '你照看的恐龙蛋顺利孵化，保育站奖励 200 元和一张巡护护盾。', effect: 'cash', n: 200, card: 'ward' },
     { name: '旅游旺季', text: '游客爆满，你名下每块地产各得 60 元客流奖励。', effect: 'season', n: 60 },
-    { name: '火山灰警报', text: '火山灰飘向潟湖，船班停航，「古海航运」股价下跌 15%。', effect: 'market', stock: 3, pct: -0.15 },
+    { name: '火山灰警报', text: '火山灰飘向潟湖，船班停航，「古海航运」股价下跌 15%；船公司送你 1 股压惊，可以等它回涨。', effect: 'market', stock: 3, pct: -0.15 },
     { name: '补给车直通', text: '探险补给店的补给车正好路过，直达补给店并获得 20 点券，可以马上挑选道具或交通工具。', effect: 'shopTrip', n: 20 },
   ],
 };
+// 园区突发事件：每轮开盘有一定概率触发，影响所有游客。
+export const HERBIVORE_LANDS = [1, 4, 8];
+export const PARK_EVENTS = [
+  { id: 'meteor', name: '流星雨之夜', text: '流星划过河谷，本轮每位游客在自己回合开始时先翻一张命运卡。' },
+  { id: 'sunspot', name: '太阳黑子活跃', text: '日照充足、植物疯长：梁龙栖息地、三角龙栖息地、剑龙林地这三块草食恐龙领地，主人每块各得 150 元。', n: 150 },
+  { id: 'migration', name: '翼龙迁徙季', text: '翼龙成群飞过峡谷：翼龙栖息地的主人得 300 元，「翼龙索道」股价上涨 10%。', n: 300 },
+  { id: 'rexnight', name: '霸王龙夜游团', text: '夜游团场场爆满：霸王龙栖息地的主人得 300 元，「化石工坊」股价上涨 8%。', n: 300 },
+  { id: 'rush', name: '游客高峰周', text: '本轮所有地产租金和餐费上涨 50%。' },
+  { id: 'anniversary', name: '园区周年庆', text: '每位游客领取 200 元和 10 点券。', n: 200 },
+  { id: 'storm', name: '暴雨冲刷', text: '每位游客按名下建筑每级 30 元缴纳维修费，现金不够就付光为止，不会因此欠款。', n: 30 },
+  { id: 'airdrop', name: '补给空投', text: '巡护直升机空投补给，每位游客获得一张随机道具卡。' },
+  { id: 'craze', name: '恐龙纪录片热播', text: '园区成了热门话题，四支股票全部上涨 10%。' },
+];
 export const BAG_EVENTS = new Map(
   Object.values(EVENTS)
     .flat()

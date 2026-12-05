@@ -580,10 +580,24 @@ async function verifyBrowser() {
   const quiet = game();
   quiet.player.pos = 2;
   quiet.s.phase = 'end';
-  await restore(idle, quiet);
-  await idle.locator('#endCount').waitFor({ state: 'attached' });
-  await idle.waitForFunction(() => /[1-3] 秒/.test(document.getElementById('endCount')?.textContent));
-  await idle.locator('[data-act="holdEnd"]').dispatchEvent('click');
+  // The countdown starts as soon as the park has loaded, which on a slow software renderer
+  // can be later than any Playwright round trip. Watch for it inside the page instead.
+  await idle.evaluate((st) => localStorage.setItem('rv.jurassic.v1', JSON.stringify(st)), quiet.s);
+  await idle.reload();
+  await idle.evaluate(() => {
+    window.__held = new Promise((resolve) => {
+      const watch = new MutationObserver(() => {
+        const count = document.getElementById('endCount');
+        if (!count || !/[1-3] 秒/.test(count.textContent)) return;
+        watch.disconnect();
+        document.querySelector('[data-act="holdEnd"]').click();
+        resolve(count.textContent);
+      });
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+  });
+  await enter(idle, 'resume');
+  assert.match(await idle.evaluate(() => window.__held), /[1-3] 秒/);
   await idle.waitForTimeout(3400);
   assert.equal((await getState(idle)).phase, 'end');
   assert.equal(await idle.locator('#endCount').count(), 0);
@@ -605,9 +619,24 @@ async function verifyBrowser() {
   await idle.locator('[data-act="vehicle:1"]').click();
   assert.match(await idle.locator('.store-card.ride').first().innerText(), /已拥有/);
   assert.equal((await getState(idle)).players[0].vehicle, 1);
+  console.log('PASS supply shop opens on landing and sells vehicles');
+
+  // A park-wide event is announced once with its art and stays by the round counter.
+  const shower = game();
+  shower.s.round = 4;
+  shower.parkEvent(0);
+  shower.drawPending();
+  await restore(idle, shower);
+  await idle.locator('#parkEventCard').waitFor();
+  assert.match(await idle.locator('#parkEventCard').innerText(), /园区突发事件[\s\S]*流星雨之夜/);
+  assert.equal(await idle.locator('#parkEventCard img').count(), 1);
+  assert.match(await idle.locator('#roundInfo').innerText(), /流星雨之夜/);
+  await idle.locator('#parkEventCard').click();
+  assert.ok(await idle.locator('#parkEventCard').isHidden());
+  assert.ok(['reveal', 'intercept'].includes((await getState(idle)).phase));
   assert.deepEqual(errors, []);
   assert.deepEqual(network, []);
-  console.log('PASS supply shop opens on landing and sells vehicles');
+  console.log('PASS park event announcement and meteor-shower card draw');
 }
 try {
   await verifyBrowser();

@@ -2734,3 +2734,38 @@ dialog[open]::backdrop {
 #dicePick button.on { background: #2f5b42; border-color: #2f5b42; color: #fff8e4; }
 .controls .dice-count.on { background: #2f5b42; color: #fff8e4; }
 .deposit-rate { margin: 6px 0 0; font-size: 13px; color: #4b6656; }
+
+/* Park-wide event announcement. */
+#parkEventCard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  width: min(300px, 78%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px 10px;
+  border: 2px solid #e0b85d;
+  border-radius: 16px;
+  background: #fffbee;
+  box-shadow: 0 14px 40px #1d2f2455;
+  text-align: center;
+  cursor: pointer;
+  animation: pe-in 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+#parkEventCard[hidden] { display: none; }
+#parkEventCard .pe-kicker { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #8a6116; letter-spacing: 0.08em; }
+#parkEventCard .pe-kicker svg { width: 14px; }
+#parkEventCard img { width: 100%; max-height: 46cqh; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+#parkEventCard b { font: 800 20px var(--serif); color: #2c4a37; }
+#parkEventCard p { margin: 0; font-size: 13px; line-height: 1.5; color: #3f5244; }
+#parkEventCard small { font-size: 11px; color: var(--muted); }
+@keyframes pe-in {
+  from { opacity: 0; transform: translate(-50%, -44%) scale(0.85); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+@media (prefers-reduced-motion: reduce) { #parkEventCard { animation: none; } }
+@container (max-height: 420px) { #parkEventCard img { display: none; } }
