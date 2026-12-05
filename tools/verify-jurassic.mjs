@@ -147,8 +147,12 @@ async function verifyHotseatAndResults(p) {
   await p.locator('#scene').focus();
   await p.keyboard.press('ArrowRight');
   await p.keyboard.press('Enter');
-  assert.ok(await p.locator('[data-act="tile:2"]').evaluate((b) => b === document.activeElement));
+  assert.ok(await p.locator('#modalBody [data-act="plot:2"]').evaluate((b) => b === document.activeElement));
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#modalTitle').innerText(), '地价与租金');
+  assert.equal(await p.locator('.plot-table tbody tr').count(), 6, 'empty lot to level 5');
   await p.locator('#close').click();
+  assert.match(await p.locator('#marketBoard').innerText(), /园区股市[\s\S]*河谷园艺[\s\S]*古海航运/);
   hot.s.players[1].blade = 1;
   hot.drawCard('chance', 0);
   await restore(p, hot);
@@ -189,10 +193,11 @@ async function verifyHotseatAndResults(p) {
   const stock = game();
   Object.assign(stock.s.market[0], { previous: 100, price: 115, history: [95, 100, 115] });
   await restore(p, stock);
+  assert.match(await p.locator('#marketBoard .tk-rows li').first().innerText(), /¥115[\s\S]*▲ 15%/);
   for (const target of ['manage', 'seat:1']) {
     await act(p, target);
-    assert.match(await p.locator('.stock-quote').first().innerText(), /涨 15/);
-    assert.match(await p.locator('.spark').first().getAttribute('aria-label'), /95、100、115/);
+    assert.match(await p.locator('#modalBody .stock-quote').first().innerText(), /涨 15/);
+    assert.match(await p.locator('#modalBody .spark').first().getAttribute('aria-label'), /95、100、115/);
     await p.locator('#close').click();
   }
   await act(p, 'pause');
@@ -368,6 +373,7 @@ async function verifyBrowser() {
     await p.emulateMedia({ reducedMotion: motion });
     const cards = game();
     cards.drawCard('fate', 0);
+    while (cards.s.phase === 'intercept') cards.intercept(false); // 刀盾狗开局带刀
     await restore(p, cards);
     const inner = p.locator('#cardStage .card-inner');
     const facing = () =>

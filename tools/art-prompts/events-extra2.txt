@@ -1,0 +1,8 @@
+A single image laid out as a precise 2 columns x 2 rows grid of 4 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square on a soft cream-to-pale background, no borders drawn inside cells. Consistent style across all 4: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle studio lighting, like event cards for a family board game. Every cell features a different dinosaur. No text, no letters, no numbers anywhere. No fossils or skeletons.
+Row 1, left to right:
+1. A stack of blank paper park tickets soaked by rain, dripping into a puddle, a sad baby sauropod sheltering under a big leaf.
+2. Three speckled dinosaur eggs hatching happily in a warm straw nest under a little heat lamp, a ranger's round shield badge with a green leaf emblem leaning beside the nest.
+Row 2:
+3. A busy little park: a queue of happy small dinosaur tourists with cameras and balloons in front of a wooden ticket booth, a jar overflowing with gold coins.
+4. A distant smoking volcano sending grey ash clouds over a small harbour with a sailing boat, an orange downward arrow, a worried plesiosaur peeking out of the water.
+Match the style, lighting and palette of the reference image exactly, but do not copy its subjects.

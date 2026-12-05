@@ -9,7 +9,7 @@ import {BUSINESSES,businessType,buildingLimit,propertyChargeOptions,businessDepa
 import {parseMap,previousTile} from './map-schema.js';
 import {mapPoints,mapInfo,mapTiles} from './maps.js';
 import {emptyBook,recordTrade,stockPosition,portfolio} from './portfolio.js';
-import {hasTalent,departureTalent} from './talents.js?v=16';
+import {hasTalent,departureTalent,TALENT_VALUES} from './talents.js?v=16';
 import {takeAiTurn} from './strategy.js';
 import {CHARACTERS,TILES as _TILES,STOCKS,CARDS,CARD_TIMINGS,EVENTS,EVENT_RULES,SPIRITS,VEHICLES} from './content.js';
 import {migrateSave,MAX_BUILDING_LEVEL,ROUND_OPTIONS} from './save-schema.js';
@@ -126,7 +126,7 @@ export class Game {
  setResearch(id,key){const o=this.s.ownership[id];if(!o||o.player!==this.player.id||businessType(o)!=='research'||!o.level||this.s.phase!=='end'||this.player.pos!==id||this.player.buildSite!==id||(!researchChoices(o.level).includes(key)||!this.s.mode.allowedCards.includes(key)))return false;o.researchCard=key;o.researchProgress=0;this.log(`${this.char().name}调整研究所项目。`);return true;}
  cardPrice(key,p=this.player){return Math.ceil(CARDS[key].price*(hasTalent(this,p,'naichong')?.8:1));}
  /** @param {number} amount @param {number|null} [to] @param {import('./domain.js').Player} [p] */
- payment(amount,to=null,p=this.player){return round(amount*(p.spirit==='misfortune'?1.25:1)*(to!==null&&p.insuranceTurns>0?1-CARDS.insurance.reduction:1)*(hasTalent(this,p,'naishu')&&to!==null?.8:hasTalent(this,p,'naicha')&&to===null?.5:1));}
+ payment(amount,to=null,p=this.player){return round(amount*(p.spirit==='misfortune'?1.25:1)*(to!==null&&p.insuranceTurns>0?1-CARDS.insurance.reduction:1)*(hasTalent(this,p,'naishu')&&to!==null?TALENT_VALUES.naishuRent:hasTalent(this,p,'naicha')&&to===null?.5:1));}
  canUpgrade(id){const t=this.tiles[id],o=this.s.ownership[id],p=this.player;return !!(t&&this.s.phase==='end'&&p.pos===id&&p.buildSite===id&&o?.player===p.id&&o.level<buildingLimit(o)&&p.buildsUsed<1&&p.money>=this.buildPrice(t));}
  nearby(id,range=8,p=this.player){if(!this.tiles[id])return false;let queue=[[p.pos,0]],seen=new Set();while(queue.length){const entry=queue.shift();if(!entry)break;const [at,n]=entry;if(at===+id)return true;if(seen.has(at)||n>=range)continue;seen.add(at);for(const t of this.tiles)if(this.routes(t.id).includes(at)&&!closedEntry(this.s,at,t.id))queue.push([t.id,n+1]);for(const to of this.routes(at))queue.push([to,n+1]);}return false;}
  swapTargets(){return this.s.players.filter(p=>p.id!==this.player.id&&p.alive&&p.pos!==this.player.pos);}

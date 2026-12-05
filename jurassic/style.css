@@ -2485,3 +2485,180 @@ dialog[open]::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .bill, .bill-lines span, .bill .stamp, #turnSummary { animation: none; }
 }
+
+/* Stock quote board on the map's right edge. */
+#marketBoard {
+  --tk-top: calc(clamp(10px, 2vh, 24px) + 44px);
+  position: absolute;
+  z-index: 4;
+  top: var(--tk-top);
+  /* Leave room for the zoom controls in the bottom-right corner. */
+  max-height: calc(100% - var(--tk-top) - 58px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  right: clamp(10px, 2vw, 34px);
+  width: 236px;
+  background: #fffbecf2;
+  border: 1px solid #bcc8ac;
+  border-radius: 11px;
+  box-shadow: 0 4px 15px #283e291c;
+  overflow: hidden;
+}
+#marketBoard.feed-float { --tk-top: calc(clamp(10px, 2vh, 24px) + 92px); }
+#marketBoard:not(.open) { width: auto; }
+#marketBoard button { border: 0; background: none; cursor: pointer; }
+.tk-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 10px;
+  background: #ecf0df !important;
+  text-align: left;
+}
+.tk-head svg { width: 16px; color: #3f6a4c; flex: none; }
+.tk-head b { font-size: 14px; white-space: nowrap; }
+.tk-head > span:last-child { margin-left: auto; color: var(--muted); font-size: 12px; }
+.tk-status {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid #c9d3bb;
+  color: #4b6656;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tk-status.hot { background: #fbe9bf; border-color: #e0b85d; color: #7a5410; }
+.tk-mini { display: flex; gap: 3px; font-size: 11px; color: var(--muted); }
+.tk-mini i, .tk-rows i { font-style: normal; }
+.tk-mini .up, .tk-rows .up small, .tk-news.up { color: #2f7a4a; }
+.tk-mini .down, .tk-rows .down small, .tk-news.down { color: #b04a32; }
+.tk-rows { list-style: none; margin: 0; padding: 2px 10px; }
+.tk-rows li {
+  display: grid;
+  grid-template-columns: 1fr 44px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #d8dccb;
+}
+.tk-rows li:last-child { border-bottom: 0; }
+.tk-name { font-size: 13px; font-weight: 650; line-height: 1.2; white-space: nowrap; }
+.tk-name small { display: block; font-weight: 400; font-size: 11px; color: #7a5a14; }
+.tk-rows .spark { width: 44px; height: 20px; }
+.tk-rows .up .spark i { background: #6fa27c; }
+.tk-rows .down .spark i { background: #d08a72; }
+.tk-price { text-align: right; line-height: 1.15; }
+.tk-price b { font: 700 15px var(--serif); }
+.tk-price small { display: block; font-size: 11px; color: var(--muted); }
+.tk-news {
+  margin: 0;
+  padding: 5px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.35;
+}
+#marketBoard .tk-trade {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  border-top: 1px solid var(--line);
+  color: #2c5a3e;
+  font-weight: 650;
+  font-size: 13px;
+}
+#marketBoard .tk-trade svg { width: 14px; }
+#marketBoard .tk-trade:hover:not(:disabled) { background: #f1f4e6; }
+@media (max-width: 730px) {
+  #marketBoard { --tk-top: 42px; right: 8px; width: 210px; }
+  #marketBoard.feed-float { --tk-top: 84px; }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #marketBoard { --tk-top: 48px; }
+  #marketBoard.feed-float { --tk-top: 90px; }
+  .tk-rows li { padding: 3px 0; }
+}
+
+/* Tile price and rent table. */
+#fieldnote .plot-link {
+  pointer-events: auto;
+  align-self: stretch;
+  margin-left: 2px;
+  padding: 0 10px;
+  border: 1px solid #c3cdb4;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+#fieldnote .plot-link:hover:not(:disabled) { background: #eef3e2; }
+.plot-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-left: 6px solid var(--zone);
+  border-radius: 8px;
+  background: #f4f2e4;
+}
+.plot-no { font: 700 22px var(--serif); color: #4f6a55; }
+.plot-head b { font-size: 17px; }
+.plot-head small { display: block; color: var(--muted); }
+.plot-owner { margin-left: auto; font-size: 13px; font-weight: 650; text-align: right; }
+.plot-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin: 10px 0; }
+.plot-facts div, .codex-rent dl div { padding: 6px 9px; background: #eef0e3; border-radius: 6px; }
+.plot-facts dt, .codex-rent dt { font-size: 12px; color: #556552; }
+.plot-facts dd, .codex-rent dd { margin: 2px 0 0; font-weight: 700; }
+.plot-now { margin: 4px 0 8px; }
+.plot-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.plot-table th, .plot-table td { padding: 6px 8px; border-bottom: 1px solid #dfe1d2; text-align: right; }
+.plot-table th:first-child { text-align: left; }
+.plot-table thead th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.plot-table td small { color: var(--muted); font-size: 11px; }
+.plot-table tr.now { background: #fbeec9; }
+.plot-table tr.now th::after { content: ' · 当前'; color: #8a6116; font-size: 12px; }
+.codex-rent dl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0; }
+.codex-rent dl div.now { background: #fbeec9; }
+@media (max-width: 520px) { .codex-rent dl { grid-template-columns: repeat(3, 1fr); } }
+
+/* Skill close-up: the flat lobby portrait under a seat-coloured label strip. */
+.spotlight {
+  overflow: hidden;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  background: #f3efee;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.spotlight .spot-label {
+  flex: none;
+  padding: 4px 6px;
+  background: var(--seat, #8a6d3b);
+  color: #fffaf0;
+  text-align: center;
+  white-space: nowrap;
+}
+.spotlight img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.spotlight.pop img { animation: spot-pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes spot-pop {
+  from { transform: translateY(14%) scale(0.8); opacity: 0; }
+  60% { opacity: 1; }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .spotlight.pop img { animation: none; } }

@@ -66,7 +66,7 @@ export function soundBank() {
     play(kind) {
       if (!enabled || !ctx || ctx.state !== 'running') return;
       let at = ctx.currentTime + 0.008;
-      for (const [from, to, len] of tones[kind] || []) {
+      for (const [from, to, len] of tones[kind === 'shieldRent' ? 'guard' : kind] || []) {
         const osc = ctx.createOscillator(),
           gain = ctx.createGain();
         osc.type = ['bowl', 'coin', 'chirp'].includes(kind) ? 'sine' : 'triangle';

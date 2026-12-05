@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ParkGame } from '../jurassic/game.js';
+import { ParkGame, BALANCE } from '../jurassic/game.js';
 import { EVENTS, ORDER, TILES } from '../jurassic/park.js';
 import { RULES } from '../dist/rules-config.js';
 import { showDice, stepDelay } from '../jurassic/dice.js';
@@ -58,7 +58,7 @@ test('索道与反向跨线；奖励骰独立且读档可复现', () => {
     g.int = () => face - 1;
     const before = g.player.money;
     g.completeLap();
-    assert.equal(g.player.money - before, 400 + face * 200);
+    assert.equal(g.player.money - before, 400 + face * BALANCE.penguinUnit);
     assert.equal(g.player.pos, 0);
   }
   const a = clone(g),
@@ -67,7 +67,7 @@ test('索道与反向跨线；奖励骰独立且读档可复现', () => {
   b.completeLap();
   assert.deepEqual(a.s, b.s);
 });
-test('募米最低价锁定、欠债读档、实收与免租分开记账', () => {
+test('募米：有实收按单价、整圈零实收翻倍；价格锁定、欠债读档', () => {
   let g = make(['whale', 'naishu', 'frog', 'dog']);
   const s = g.s;
   own(g, 5, 0);
@@ -78,23 +78,29 @@ test('募米最低价锁定、欠债读档、实收与免租分开记账', () =>
   s.players[0].skip = 0;
   g.player.rentReceived = 1;
   g.completeLap();
-  assert.equal(s.rice, null);
+  assert.equal(s.rice.rate, 300);
+  assert.equal(g.player.rentReceived, 0);
+  s.rice = null;
+  s.players[0].skip = 1;
+  assert.equal(g.minimumRent(), 100);
+  s.players[0].skip = 0;
   g.completeLap();
+  assert.equal(s.rice.rate, 600);
   const before = g.player.money;
   s.players[1].money = 3;
   g.nextRice();
-  assert.equal(s.debt.amount, 300);
+  assert.equal(s.debt.amount, 600);
   assert.equal(s.current, 1);
   g = clone(g);
-  g.player.money = 300;
+  g.player.money = 600;
   g.settle();
   assert.equal(g.s.current, 0);
   delete g.s.ownership[21];
   while (g.s.phase === 'rice') g.nextRice();
-  assert.equal(g.player.money - before, 900);
+  assert.equal(g.player.money - before, 1800);
   assert.equal(g.player.rentReceived, 0);
   assert.equal(g.s.phase, 'moving');
-  assert.equal(g.s.players[2].money, 4500);
+  assert.equal(g.s.players[2].money, 4200);
 });
 test('未知卡只转手一次；举盾、罚款与破产都归最终持有人', () => {
   let g = make(['frog', 'dog', 'dog', 'whale']);
@@ -129,7 +135,7 @@ test('餐饮最多扩建两级；咖啡馆固定收费；卖掉一店即恢复�
   own(g, 5, 0);
   own(g, 21, 0);
   g.player.pos = 5;
-  g.player.departures = 3;
+  g.player.departures = 6;
   g.roll();
   assert.equal(g.s.ownership[5].level, 1);
   g.s.ownership[5].level = 2;
@@ -405,4 +411,69 @@ test('行情或当前决策损坏时返回大厅，完整旧档补齐走势', ()
   const [first] = ParkGame.load(s).s.market;
   assert.deepEqual(first.history, [first.price]);
   assert.equal(first.previous, first.price);
+});
+test('新增效果卡：每张都能结算，读档后状态可复现', () => {
+  const find = (deck, name) => EVENTS[deck].findIndex((e) => e.name === name);
+  const play = (g, deck, name) => {
+    g.drawCard(deck, find(deck, name));
+    while (g.s.phase === 'intercept') g.intercept(false);
+    g.reveal();
+    assert.ok(g.effect(), name);
+  };
+  assert.ok(EVENTS.chance.length >= 10 && EVENTS.fate.length >= 10);
+  for (const deck of ['chance', 'fate'])
+    EVENTS[deck].forEach((_, i) => {
+      const g = make(['penguin', 'whale', 'dog', 'frog']);
+      own(g, 2, 0);
+      g.s.ownership[2].level = 2;
+      g.drawCard(deck, i);
+      while (g.s.phase === 'intercept') g.intercept(false);
+      g.reveal();
+      assert.ok(g.effect(), deck + i);
+      while (['rice', 'moving'].includes(g.s.phase)) assert.ok(g.aiMove());
+      assert.ok(['end', 'debt'].includes(g.s.phase), deck + i + ' ' + g.s.phase);
+      assert.ok(clone(g), deck + i);
+    });
+  let g = make(['frog', 'whale', 'dog']);
+  own(g, 2, 0);
+  g.s.ownership[2].level = 4;
+  own(g, 8, 0);
+  play(g, 'chance', '工程队支援');
+  assert.equal(g.s.ownership[8].level, 1);
+  const cash = g.player.money;
+  play(g, 'fate', '设施年检');
+  assert.equal(cash - g.player.money, 5 * 40);
+  g.s.players[1].money = 30;
+  const gift = g.player.money;
+  play(g, 'chance', '破壳庆典');
+  assert.equal(g.player.money - gift, 30 + 100);
+  assert.equal(g.s.players[1].money, 0);
+  // 巡护车：大肥鱼按过圈结算，进入募米再回到入口落地
+  g = make(['whale', 'frog']);
+  g.player.pos = 20;
+  play(g, 'chance', '巡护车顺路');
+  assert.equal(g.s.phase, 'rice');
+  assert.equal(g.player.laps, 1);
+  while (g.s.phase !== 'end') assert.ok(g.aiMove());
+  assert.equal(g.player.pos, 0);
+});
+test('刀盾狗出发攒刀盾，盾可在交租时挡掉一半', () => {
+  const g = make(['dog', 'frog']);
+  assert.equal(g.player.blade, 1);
+  assert.equal(g.player.guard, 1);
+  assert.equal(g.s.players[1].laugh, 1);
+  own(g, 4, 1);
+  g.player.pos = 3;
+  g.player.forced = 1;
+  g.player.departures = BALANCE.dogEvery - 1;
+  while (g.s.phase !== 'moving') g.roll();
+  assert.equal(g.player.guard, 2);
+  while (g.s.phase === 'moving') g.step();
+  assert.equal(g.s.phase, 'rent');
+  const raw = g.s.invoice.raw,
+    before = g.player.money;
+  assert.equal(g.payRent(true, true), false);
+  assert.ok(g.payRent(false, true));
+  assert.equal(before - g.player.money, Math.ceil(raw / 2));
+  assert.equal(g.player.guard, 1);
 });

@@ -6,6 +6,8 @@ import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, money } from './park.js';
 export const MEAL_LEVELS = 2,
   DIVIDEND_RATE = 0.06,
   CAFE_COUPONS = 5;
+// Character numbers, tuned with tools/balance-sim.mjs (4-player AI games).
+export const BALANCE = { riceFloor: 170, riceDouble: true, penguinUnit: 240, dogEvery: 5 };
 // 餐厅按计餐骰收费，咖啡馆收固定费并送咖啡券；两店同主时翻倍。
 export function mealFee(id, level = 0, die = 1, paired = false) {
   const fee = TILES[id].tag === 'cafe' ? 300 + 100 * level : die * (150 + 50 * level);
@@ -64,9 +66,9 @@ export class ParkGame extends Game {
         laps: 0,
         backtracks: 0,
         rentReceived: 0,
-        laugh: 0,
-        blade: 0,
-        guard: 0,
+        laugh: characters[i] === 'frog' ? 1 : 0,
+        blade: characters[i] === 'dog' ? 1 : 0,
+        guard: characters[i] === 'dog' ? 1 : 0,
         heldEvents: [],
         passedOwn: [],
         broker: false,
@@ -162,6 +164,18 @@ export class ParkGame extends Game {
       humans: players.map((p) => p.human),
       rounds: maxRounds, randomStart, difficulty, demo,
     });
+  }
+  // 出发结算之后再发放本作角色的出发奖励。
+  roll(...args) {
+    const p = this.player,
+      fresh = !p.talentReady;
+    const ok = super.roll(...args);
+    if (ok && fresh && p.talentReady && p.character === 'dog' && p.departures % BALANCE.dogEvery === 0) {
+      p.blade++;
+      p.guard++;
+      this.log('刀盾狗第 ' + p.departures + ' 次出发，获得一把刀和一面盾。');
+    }
+    return ok;
   }
   startAuction() {
     return startAuction(this, true);
@@ -390,26 +404,24 @@ export class ParkGame extends Game {
       p.laugh++;
       this.log('奶蛙获得一次「捧腹大笑」。');
     }
-    if (p.character === 'dog') {
-      p.blade++;
-      p.guard++;
-      this.log('刀盾狗获得一把刀和一面盾。');
-    }
     if (p.character === 'penguin') {
       const die = this.int(6) + 1;
-      p.money += die * 200;
-      const msg = '奖励骰 ' + die + ' × 200 = ' + money(die * 200);
+      const unit = BALANCE.penguinUnit;
+      p.money += die * unit;
+      const msg = '奖励骰 ' + die + ' × ' + unit + ' = ' + money(die * unit);
       this.log('咕咕嘎嘎！' + msg);
       this.cue('chirp', p.id, msg);
     }
-    if (p.character === 'whale' && !received) {
+    if (p.character === 'whale') {
       const payers = Array.from(
         { length: s.players.length - 1 },
         (_, i) => (p.id + i + 1) % s.players.length,
       ).filter((i) => s.players[i].alive);
-      s.rice = { owner: p.id, payers, rate: this.minimumRent() };
+      const rate = Math.max(BALANCE.riceFloor, this.minimumRent()) * (received || !BALANCE.riceDouble ? 1 : 2);
+      s.rice = { owner: p.id, payers, rate };
       s.phase = 'rice';
-      this.log('敲盆收大米饭，每位游客支付 ' + money(s.rice.rate) + '。');
+      this.log('敲盆收大米饭' + (received ? '' : '（整圈没收到租金，翻倍）') + '，每位游客支付 ' +
+        money(rate) + '。');
       this.cue('bowl', p.id, '开饭啦，收大米饭！');
     }
   }
@@ -468,11 +480,13 @@ export class ParkGame extends Game {
     s.invoice = { tile: id, raw: fee, owner: o.player, die: s.dice[0], paired: this.paired(id) };
     s.phase = 'rent';
   }
-  payRent(useLaugh = false) {
+  // 刀盾狗的盾也能挡一半租金（与大笑、免租卡不叠加）。
+  payRent(useLaugh = false, useGuard = false) {
     const s = this.s,
       p = this.player,
       i = s.invoice;
-    if (s.phase !== 'rent' || !i || (useLaugh && !p.laugh)) return false;
+    if (s.phase !== 'rent' || !i || (useLaugh && !p.laugh) || (useGuard && (useLaugh || !this.canGuardRent())))
+      return false;
     s.invoice = null;
     s.phase = 'end';
     if (TILES[i.tile].meal) {
@@ -499,8 +513,19 @@ export class ParkGame extends Game {
       this.log('咖啡馆赠送 ' + CAFE_COUPONS + ' 点券咖啡券。');
     }
     if (TILES[i.tile].group >= 4) this.nudge(3, 0.02, '古海片区收租');
-    this.bill(p.id, i.raw, i.owner, 'rent', TILES[i.tile].name + '租金', 'end');
+    let raw = i.raw;
+    if (useGuard) {
+      p.guard--;
+      raw = Math.ceil(raw / 2);
+      this.log(this.char().name + '举盾挡下一半租金，挂牌 ' + money(i.raw) + ' 按 ' + money(raw) + ' 结算。');
+      this.cue('shieldRent', p.id, '我的盾！租金减半');
+    }
+    this.bill(p.id, raw, i.owner, 'rent', TILES[i.tile].name + '租金', 'end');
     return true;
+  }
+  canGuardRent() {
+    const p = this.player;
+    return this.s.phase === 'rent' && p.character === 'dog' && p.guard > 0 && !p.shield;
   }
   payment(n, to, p = this.player) {
     return this.s.billing?.kind === 'rice' ? n : super.payment(n, to, p);
@@ -642,15 +667,77 @@ export class ParkGame extends Game {
     return true;
   }
   applyEvent(p, e) {
+    const s = this.s,
+      name = this.char(p).name;
     if (e.effect === 'cash') this.income(p, e.n, '领取奖励');
-    if (e.effect === 'tickets') this.coupons(p, e.n);
+    if (e.card) this.giveCard(p, e.card);
+    if (e.effect === 'item') this.giveCard(p);
+    if (e.effect === 'tickets') {
+      if (e.n > 0) this.coupons(p, e.n);
+      else {
+        const lost = Math.min(p.tickets, -e.n);
+        p.tickets -= lost;
+        this.log(name + '损失 ' + lost + ' 点券。');
+      }
+    }
+    if (e.effect === 'shield') {
+      if (p.shield) this.income(p, 200, '已有免租，改领现金');
+      else {
+        p.shield = true;
+        this.log(name + '获得一次免租。');
+      }
+    }
+    if (e.effect === 'upgrade') {
+      const site = this.owned(p)
+        .filter((o) => o.level < this.levelCap(o.tile.id))
+        .sort((a, b) => a.level - b.level || a.tile.id - b.tile.id)[0];
+      if (site) {
+        const o = s.ownership[site.tile.id];
+        if (o.level === 0) o.buildingType = 'residence';
+        o.level++;
+        this.log('工程队把「' + site.tile.name + '」加盖到 ' + o.level + ' 级。');
+      } else this.income(p, e.n, '没有可加盖的地');
+    }
+    if (e.effect === 'collect')
+      for (const q of s.players) {
+        if (q === p || !q.alive) continue;
+        const gift = Math.min(e.n, Math.max(0, q.money));
+        q.money -= gift;
+        p.money += gift;
+        if (gift) this.log(this.char(q).name + '送上贺礼 ' + money(gift) + '。');
+      }
+    if (e.effect === 'shares') {
+      p.stocks[e.stock] += e.n;
+      this.log(name + '获赠 ' + e.n + ' 股「' + s.market[e.stock].name + '」。');
+    }
+    if (e.effect === 'season') {
+      const lots = this.owned(p).length;
+      if (lots) this.income(p, lots * e.n, '旅游旺季（' + lots + ' 块地）');
+      else this.log(name + '名下还没有地产，这次旺季没赶上。');
+    }
+    if (e.effect === 'repair') {
+      const levels = this.owned(p).reduce((n, o) => n + o.level, 0);
+      if (levels) this.bill(p.id, levels * e.n, null, 'fine', e.name + '（' + levels + ' 级）', 'end');
+      else this.log(name + '名下没有建筑，免缴年检费。');
+    }
+    if (e.effect === 'lap') {
+      p.pos = 0;
+      p.history = [];
+      p.buildSite = null;
+      this.cue('cable', p.id, '巡护车抵达园区入口');
+      if (p === this.player && s.phase === 'end') {
+        s.remaining = 0;
+        this.completeLap();
+      } else this.income(p, RULES.startIncome, '巡护车直达入口');
+    }
     if (e.effect === 'teleport' || e.effect === 'rest') {
       p.pos = e.n;
       p.history = [];
       p.buildSite = null;
       if (e.effect === 'rest') p.skip = 1;
     }
-    if (e.effect === 'market') {
+    if (e.effect === 'market' && e.stock !== undefined) this.nudge(e.stock, e.pct, e.name);
+    else if (e.effect === 'market') {
       const m = this.s.market[0];
       this.nudge(0, Math.min(500, m.price + e.n) / m.price - 1, '恐龙展开幕');
     }
@@ -726,7 +813,10 @@ export class ParkGame extends Game {
     if (s.phase === 'buy') return this.buy(p.money >= t.price + budget.buy);
     if (s.phase === 'auction') return this.aiAuction();
     if (s.phase === 'estate') return this.resolveEstate(p.money > this.takeoverPrice(p.pos) + budget.takeover);
-    if (s.phase === 'rent') return this.payRent(!p.shield && p.laugh > 0);
+    if (s.phase === 'rent') {
+      if (!p.shield && p.laugh > 0) return this.payRent(true);
+      return this.payRent(false, this.canGuardRent() && s.invoice.raw >= 400);
+    }
     if (s.phase === 'cable') return this.cable(this.int(2) === 1);
     if (s.phase === 'intercept') return this.intercept(s.draw.deck === 'chance' || a.guard > 0);
     if (s.phase === 'reveal') return this.reveal();

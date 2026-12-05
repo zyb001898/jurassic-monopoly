@@ -1046,15 +1046,7 @@ function webglBoard(host, onSelect, hooks = {}) {
     releaseAt = 0;
   const followPos = new T.Vector2();
 
-  const closeup = new T.Scene(),
-    portraitCamera = new T.OrthographicCamera(-1.13, 1.13, 1.46, -1.46, 0.05, 30),
-    portraits = new Map();
-  closeup.add(new T.HemisphereLight(0xfff4d9, 0xc4c7ad, 2.3));
-  const keyLight = new T.DirectionalLight(0xffe6bb, 2.0);
-  keyLight.position.set(-3, 6, 4);
-  closeup.add(keyLight);
-  portraitCamera.position.set(1.4, 1.65, 5.2);
-  portraitCamera.lookAt(0, 0.89, 0);
+  // Skill close-ups use the flat character art from the lobby; the 3D pawns stay on the board.
   const spotlight = document.createElement('button');
   spotlight.className = 'spotlight';
   spotlight.hidden = true;
@@ -1068,6 +1060,7 @@ function webglBoard(host, onSelect, hooks = {}) {
   const moves = {
     laugh: '捧腹大笑',
     guard: '举盾免罚',
+    shieldRent: '举盾挡租',
     blade: '举刀夺牌',
     bowl: '敲盆收米',
     chirp: '奖励骰',
@@ -1078,16 +1071,15 @@ function webglBoard(host, onSelect, hooks = {}) {
       spotlight.hidden = true;
       return;
     }
-    if (!portraits.has(p.character))
-      portraits.set(p.character, pawn(closeup, p.character, SEATS[p.id]));
-    featured = portraits.get(p.character);
-    for (const entry of portraits.values()) entry.g.visible = entry === featured;
-    spotlight.textContent = moves[kind] + '  ×';
+    featured = p.character;
+    const src = info.portrait?.(p.character);
+    spotlight.style.setProperty('--seat', SEATS[p.id]);
+    spotlight.innerHTML =
+      '<span class="spot-label">' + moves[kind] + '  ×</span>' + (src ? '<img alt="" src="' + src + '">' : '');
+    spotlight.classList.remove('pop');
+    void spotlight.offsetWidth;
+    spotlight.classList.add('pop');
     spotlight.hidden = false;
-    const aspect = spotlight.offsetWidth / Math.max(1, spotlight.offsetHeight);
-    portraitCamera.left = -1.5 * aspect;
-    portraitCamera.right = 1.5 * aspect;
-    portraitCamera.updateProjectionMatrix();
   }
   function resize() {
     const w = host.clientWidth,
@@ -1565,21 +1557,7 @@ function webglBoard(host, onSelect, hooks = {}) {
       beacon.material.color.set(SEATS[cur.id]);
     }
     renderer.render(world, cam);
-    if (featured && now < until) {
-      featured.pose(time, false, state.cue.kind);
-      const width = spotlight.offsetWidth,
-        height = spotlight.offsetHeight,
-        left = spotlight.offsetLeft,
-        bottom = host.clientHeight - spotlight.offsetTop - height;
-      renderer.setScissorTest(true);
-      renderer.setScissor(left, bottom, width, height);
-      renderer.setViewport(left, bottom, width, height);
-      renderer.setClearColor(0xf1e6c7, 1);
-      renderer.render(closeup, portraitCamera);
-      renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, host.clientWidth, host.clientHeight);
-      renderer.setClearColor(0xe5e9d6, 0);
-    } else if (!spotlight.hidden) {
+    if (!spotlight.hidden && !(featured && now < until)) {
       spotlight.hidden = true;
       featured = null;
     }

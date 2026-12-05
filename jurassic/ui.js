@@ -1,4 +1,4 @@
-import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS } from './game.js';
+import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee } from './game.js';
 import {
   CAST,
   ORDER,
@@ -107,6 +107,9 @@ const LEVEL_NAMES = { easy: '轻松', normal: '普通', hard: '进阶' };
 let autoFast = config.autoFast === true,
   follow = config.follow !== false,
   autoEnd = config.autoEnd !== false,
+  marketOpen = config.marketOpen ?? (innerWidth > 730 && innerHeight > 550),
+  marketKey = '',
+  fieldHtml = '',
   endHold = null,
   endTimer = 0,
   endAt = 0,
@@ -170,7 +173,7 @@ function save() {
   if (mode === 'play' && !g.s.demo) saveOK = write(BANK, g.s);
 }
 function settings() {
-  write(prefs, { sound, speed, autoFast, follow, autoEnd });
+  write(prefs, { sound, speed, autoFast, follow, autoEnd, marketOpen });
   audio.enable(sound);
   document.querySelectorAll('[data-act="audio"]').forEach((b) => {
     b.innerHTML = icon(sound ? 'sound' : 'mute');
@@ -216,7 +219,7 @@ function field() {
     : t.kind === 'property'
       ? '挂牌租金 ' + money(s.rent(t.id))
       : '';
-  $('fieldnote').innerHTML =
+  const html =
     '<div class="maptext"><span class="marker">' +
     icon(LANDMARKS[t.id] ? 'foot' : 'pin') +
     '</span><div><b>' +
@@ -230,7 +233,9 @@ function field() {
       ? btn('bankDesk', bankClosed(s.s.round) ? '查看休息日' : right, 'bank-link', !!s.s.handoff)
       : right) +
     (quote ? '<small>' + quote + '</small>' : '') +
-    '</div></div>';
+    '</div>' + btn('plot:' + t.id, '详情', 'plot-link', !!s.s.handoff) + '</div>';
+  // Rewriting the note on every render would swallow clicks on its button.
+  if (html !== fieldHtml) $('fieldnote').innerHTML = fieldHtml = html;
   $('fieldnote').title = facility[t.tag] || t.name;
 }
 function lobby() {
@@ -265,7 +270,7 @@ function stat(p) {
     case 'dog':
       return '刀 × ' + p.blade + '　盾 × ' + p.guard;
     case 'penguin':
-      return '过圈奖励骰 × 200 元';
+      return '过圈奖励骰 × ' + BALANCE.penguinUnit + ' 元';
     case 'whale':
       return '本圈实收 ' + money(p.rentReceived);
     default:
@@ -275,7 +280,8 @@ function stat(p) {
 const SPEEDS = ['慢速解说', '快进', '极速'];
 const deckOf = (card) => Object.keys(EVENTS).find((d) => EVENTS[d].includes(card)) || 'chance';
 const effectIcon = (card) =>
-  ({ cash: 'cash', fine: 'fare', tickets: 'pass', teleport: 'gondola', market: 'market' })[card.effect] ||
+  ({ cash: 'cash', fine: 'fare', repair: 'fare', tickets: 'pass', teleport: 'gondola', lap: 'gondola',
+    market: 'market', shares: 'market', collect: 'cash', season: 'cash', item: 'ticket', upgrade: 'egg' })[card.effect] ||
   (card.n === 30 ? 'bars' : 'ward');
 function effectiveSpeed() {
   return autoFast && !g.actor.human ? Math.max(1, speed) : speed;
@@ -324,6 +330,7 @@ function endCountdown() {
   endTimer = setInterval(tick, 200);
 }
 const boardInfo = {
+  portrait: (c) => art[c],
   rentLabel(id) {
     const o = g?.s.ownership[id],
       t = TILES[id];
@@ -544,10 +551,11 @@ function actionBox() {
       displayName(s.players[i.owner]);
     card = '<div class="amount">' + money(p.shield ? 0 : due) + '</div>';
     if (p.laugh) action('laugh', '捧腹大笑 · 免租');
+    if (g.canGuardRent()) action('guardRent', '举盾挡一半 · 付 ' + money(g.payment(Math.ceil(i.raw / 2), i.owner)));
     action(
       'pay',
       p.shield ? '使用已生效的免租卡' : '支付 ' + money(due),
-      p.laugh ? 'secondary' : 'primary',
+      p.laugh || g.canGuardRent() ? 'secondary' : 'primary',
     );
   } else if (ph === 'intercept' || ph === 'reveal') {
     title = ph === 'intercept' ? '刀盾狗的抢牌时机' : '轮到' + shortName(a.character) + '翻牌';
@@ -878,6 +886,7 @@ function render() {
   }
   gamePanel();
   field();
+  marketBoard();
   overlays();
   billStage();
   stepBubble();
@@ -985,7 +994,10 @@ function change(fn) {
     audio.play('roll');
   }
   if (before === 'rent' && s.phase !== 'rent')
-    billStamp = s.cue && s.cue.id !== cueBefore && s.cue.kind === 'laugh' ? '免单' : '已付';
+    billStamp = s.cue && s.cue.id !== cueBefore && s.cue.kind === 'laugh' ? '免单' : s.cue?.kind === 'shieldRent' && s.cue.id !== cueBefore
+      ? '减半' + (cash[oldCurrent] > s.players[oldCurrent].money
+        ? ' · 实付 ' + money(cash[oldCurrent] - s.players[oldCurrent].money) : '')
+      : '已付';
   if (s.cue && s.cue.id !== lastCue) {
     lastCue = s.cue.id;
     audio.play(s.cue.kind);
@@ -1168,6 +1180,130 @@ function marketQuote(m, shares) {
     ' · 持有 ' + shares + ' 股' + (shares ? ' · 市值 ' + money(shares * m.price) : '') + '</small>' + news + '</div>' +
     '<span class="spark" role="img" aria-label="近期价格 ' + values.join('、') +
     '" title="近期价格 ' + values.join(' → ') + '">' + bars + '</span>';
+}
+// Always-visible quote board on the map's right edge; trading still goes through the panel.
+function marketBoard() {
+  const host = $('marketBoard'),
+    s = g.s,
+    p = viewer(),
+    closed = stockClosed(s.round),
+    tradable = canOperate() && g.manageable() && !closed,
+    broker = tradable && p.broker,
+    rest = (7 - (s.round % 7)) % 7;
+  host.classList.toggle('feed-float', s.players.some((q) => !q.human) && !feedOpen);
+  const status = closed
+    ? '今日休市 · 已分红'
+    : broker
+      ? '地质馆 · 九折认购'
+      : tradable
+        ? '可交易 · ' + rest + ' 轮后分红'
+        : '轮到自己时可交易';
+  const news = s.market
+    .filter((m) => m.news && m.news.round >= s.round - 1)
+    .sort((a, b) => b.news.round - a.news.round)[0];
+  const key = JSON.stringify([marketOpen, s.round, p.id, p.stocks, status,
+    s.market.map((m) => [m.price, m.previous, m.news?.text, m.history?.length])]);
+  if (key === marketKey) return;
+  marketKey = key;
+  host.classList.toggle('open', marketOpen);
+  const rows = s.market.map((m, i) => {
+    const delta = m.price - m.previous,
+      pct = m.previous ? Math.round((delta / m.previous) * 1000) / 10 : 0,
+      dir = delta > 0 ? 'up' : delta < 0 ? 'down' : '',
+      values = m.history.slice(-10),
+      min = Math.min(...values),
+      max = Math.max(...values);
+    const bars = values
+      .map((n) => '<i style="height:' + (max === min ? 50 : 18 + (82 * (n - min)) / (max - min)) + '%"></i>')
+      .join('');
+    return (
+      '<li class="' + dir + '"><span class="tk-name">' + esc(m.name) +
+      (p.stocks[i] ? '<small>持 ' + p.stocks[i] + ' 股</small>' : '') + '</span>' +
+      '<span class="spark" aria-hidden="true">' + bars + '</span>' +
+      '<span class="tk-price"><b>' + money(m.price) + '</b><small>' +
+      (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '— ') + (delta ? Math.abs(pct) + '%' : '持平') +
+      '</small></span></li>'
+    );
+  });
+  const arrows = s.market
+    .map((m) => '<i class="' + (m.price > m.previous ? 'up' : m.price < m.previous ? 'down' : '') + '">' +
+      (m.price > m.previous ? '▲' : m.price < m.previous ? '▼' : '—') + '</i>')
+    .join('');
+  host.innerHTML =
+    '<button class="tk-head" data-act="marketToggle" aria-expanded="' + marketOpen + '">' + icon('market') +
+    '<b>园区股市</b>' + (marketOpen ? '<span class="tk-status' + (broker ? ' hot' : '') + '">' + status + '</span>' : '<span class="tk-mini">' + arrows + '</span>') +
+    '<span aria-hidden="true">' + (marketOpen ? '▴' : '▾') + '</span></button>' +
+    (marketOpen
+      ? '<ol class="tk-rows">' + rows.join('') + '</ol>' +
+        (news ? '<p class="tk-news ' + (news.news.pct > 0 ? 'up' : 'down') + '">' + esc(news.name) + '：' + esc(news.news.text) + '</p>' : '') +
+        btn('manage', tradable ? icon('market') + '买卖股票' : '查看持仓', 'tk-trade', !!s.handoff)
+      : '');
+}
+function codexRent(id) {
+  const t = TILES[id],
+    o = g ? g.s.ownership[id] : null;
+  const cells = [0, 1, 2, 3, 4, 5]
+    .map((L) => '<div' + (o?.level === L ? ' class="now"' : '') + '><dt>' + (L ? L + ' 级' : '空地') + '</dt><dd>' +
+      money(Math.round(t.baseRent * [1, 2, 3, 4.2, 5.5, 7][L])) + '</dd></div>')
+    .join('');
+  return (
+    '<div class="item codex-rent"><b>' + String(id + 1).padStart(2, '0') + ' ' + t.name + ' · 购地 ' + money(t.price) +
+    ' · 每级加盖 ' + money(Math.ceil((t.price * 0.6) / 10) * 10) + '</b><dl>' + cells + '</dl>' +
+    (g ? btn('plot:' + id, '查看完整地价与回本表', 'minor') : '') + '</div>'
+  );
+}
+const LEVEL_LABELS = ['空地', '1 级', '2 级', '3 级', '4 级', '5 级'];
+// Land price, building costs and rent by level for one tile.
+function plotDetail(id) {
+  const t = TILES[id],
+    o = g.s.ownership[id],
+    owner = o && g.s.players[o.player],
+    zoneLots = TILES.filter((x) => x.group === t.group && x.kind === 'property' && !x.meal);
+  const head =
+    '<div class="plot-head" style="--zone:' + t.color + '"><span class="plot-no">' + String(id + 1).padStart(2, '0') +
+    '</span><div><b>' + t.name + '</b><small>' + ZONES[t.group] + (LANDMARKS[id] ? ' · ' + LANDMARKS[id][0] + '栖息地' : '') +
+    '</small></div><span class="plot-owner">' +
+    (t.kind !== 'property' ? '公共设施' : owner ? shortName(owner.character) + ' · ' + (t.meal ? '扩建 ' + o.level + ' 级' : LEVEL_LABELS[o.level]) : '无主 · 可购买') +
+    '</span></div>';
+  if (t.kind !== 'property')
+    return head + '<div class="item"><p>' + (facility[t.tag] || t.name) + '</p></div>';
+  const rows = [],
+    up = g.upgradeCost(t),
+    max = g.levelCap(id);
+  for (let L = 0; L <= max; L++) {
+    const invest = g.cost(t, L),
+      rent = t.meal ? null : g.baseRent(id, L);
+    const fee = t.meal
+      ? t.tag === 'cafe'
+        ? money(mealFee(id, L)) + ' + 5 点券'
+        : '骰点 × ' + (150 + 50 * L) + '<small>（' + money(mealFee(id, L, 1)) + '–' + money(mealFee(id, L, 6)) + '）</small>'
+      : money(rent);
+    const avg = t.meal ? mealFee(id, L, 3.5) : rent;
+    rows.push(
+      '<tr' + (o && o.level === L ? ' class="now"' : '') + '><th>' +
+      (t.meal ? (L ? '扩建 ' + L + ' 级' : '开业') : L === 5 && LANDMARKS[id] ? '5 级 · 地标' : LEVEL_LABELS[L]) +
+      '</th><td>' + money(invest) + '</td><td>' + fee + '</td><td>' + Math.ceil(invest / avg) + ' 次</td></tr>',
+    );
+  }
+  const table =
+    '<table class="plot-table"><thead><tr><th>等级</th><th>累计投入</th><th>' + (t.meal ? '每次收费' : '单次租金') +
+    '</th><th>回本约需</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+  const now = o
+    ? '<p class="plot-now">当前挂牌 <b>' + (t.meal ? mealFormula(id, o.level, '骰点', g.paired(id)) : money(g.rent(id))) + '</b>' +
+      (!t.meal && g.rent(id) > g.baseRent(id, o.level) ? '（含同区联营加成）' : '') + '</p>'
+    : '';
+  const facts =
+    '<dl class="plot-facts"><div><dt>购地价</dt><dd>' + money(t.price) + '</dd></div><div><dt>每级' + (t.meal ? '扩建' : '加盖') +
+    '</dt><dd>' + money(up) + '</dd></div><div><dt>变卖回收</dt><dd>' + money(Math.round(g.cost(t, o?.level || 0) * RULES.propertySaleRatio)) +
+    '</dd></div>' + (o ? '<div><dt>收购作价</dt><dd>' + money(g.takeoverPrice(id)) + '</dd></div>' : '') + '</dl>';
+  const zone = t.meal
+    ? '<p class="hint">餐厅和咖啡馆归同一人时收费翻倍；最多扩建 ' + MEAL_LEVELS + ' 级。</p>'
+    : '<p class="hint">同区联营：同一业主在「' + ZONES[t.group] + '」每多一块住宅，按那块地租金的 35% 加到这里，最多加到本地租金的两倍。本区地产：' +
+      zoneLots.map((x) => {
+        const xo = g.s.ownership[x.id];
+        return x.name + (xo ? '（' + shortName(g.s.players[xo.player].character) + '）' : '');
+      }).join('、') + '。</p>';
+  return head + facts + now + table + zone;
 }
 function management() {
   const p = viewer(),
@@ -1422,9 +1558,9 @@ function fillModal() {
     title = '技能试玩';
     body = [
       ['meal', '奶蛙 · 双店免租', '掷 6 走到双店餐厅，决定是否免去 1,800 元。'],
-      ['rice', '蓝色大肥鱼女仆 · 敲盆收米', '整圈零实收，向三位游客逐人收取园区最低租金。'],
+      ['rice', '蓝色大肥鱼女仆 · 敲盆收米', '这一圈没收到租金，敲盆向三位游客逐人收取双倍饭钱。'],
       ['card', '刀盾狗 · 抢牌与举盾', '在翻牌前决定是否出刀，再看是否值得用盾。'],
-      ['bonus', '咕咕嘎嘎 · 奖励骰', '跨过入口，独立再掷一骰，每点得 200 元。'],
+      ['bonus', '咕咕嘎嘎 · 奖励骰', '跨过入口，独立再掷一骰，每点得 ' + BALANCE.penguinUnit + ' 元。'],
     ]
       .map(
         ([key, title, txt]) =>
@@ -1445,7 +1581,7 @@ function fillModal() {
         (t) =>
           '<button style="--zone:' +
           t.color +
-          '" data-act="tile:' +
+          '" data-act="plot:' +
           t.id +
           '">' +
           String(t.id + 1).padStart(2, '0') +
@@ -1530,6 +1666,10 @@ function fillModal() {
       '」按资产价值的 65% 卖回银行。</p>' +
       btn('sell:' + id, '确认变卖', 'primary') +
       btn('manage', '返回经营面板');
+  } else if (modal.startsWith('plot:')) {
+    const id = Number(modal.split(':')[1]);
+    title = '地价与租金';
+    body = plotDetail(id) + btn('tiles', '返回地格索引') + btn('close', '关闭');
   } else if (modal === 'codex') {
     const info = CODEX.find((c) => c.id === codexKind);
     title = '园区图鉴';
@@ -1550,7 +1690,8 @@ function fillModal() {
       info.text +
       '</p><p>' +
       info.show +
-      '</p></div>';
+      '</p></div>' +
+      codexRent(info.tile - 1);
   } else if (modal.startsWith('seat:')) {
     const p = g.s.players[+modal.split(':')[1]],
       a = g.assets(p),
@@ -1640,6 +1781,7 @@ function act(action) {
   if (key === 'feed') {
     feedOpen = !feedOpen;
     updateFeed();
+    marketBoard();
     return;
   }
   if (key === 'inventory' && !privateViewer()) return;
@@ -1683,6 +1825,19 @@ function act(action) {
     key === 'seat'
   ) {
     show(action);
+    return;
+  }
+  if (key === 'plot') {
+    selected = +v;
+    board.select(selected);
+    field();
+    show(action);
+    return;
+  }
+  if (key === 'marketToggle') {
+    marketOpen = !marketOpen;
+    settings();
+    marketBoard();
     return;
   }
   if (key === 'lot') {
@@ -1800,6 +1955,7 @@ function act(action) {
     leaveEstate: () => g.resolveEstate(false),
     laugh: () => g.payRent(true),
     pay: () => g.payRent(),
+    guardRent: () => g.payRent(false, true),
     steal: () => g.intercept(true),
     passCard: () => g.intercept(false),
     flip: () => g.reveal(),
@@ -1900,7 +2056,7 @@ $('scene').addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter') {
     e.preventDefault();
     show('tiles');
-    $('modalBody').querySelector('[data-act="tile:' + selected + '"]')?.focus();
+    $('modalBody').querySelector('[data-act="plot:' + selected + '"]')?.focus();
   }
 });
 $('rollStage').addEventListener('click', (e) => {

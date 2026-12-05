@@ -1,0 +1,14 @@
+A single image laid out as a precise 3 columns x 3 rows grid of 9 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square on a soft cream-to-pale background, no borders drawn inside cells. Consistent style across all 9: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle studio lighting, like event cards for a family board game. Every cell features a different dinosaur. No text, no letters, no numbers anywhere. No fossils or skeletons.
+Row 1, left to right:
+1. A wooden ranger supply crate popping open with three glowing blank game cards and a little compass, a baby ankylosaurus peeking over the edge.
+2. A friendly brachiosaurus lifting a wooden roof beam with its long neck onto a small half-built cabin, a tiny yellow hard hat and building blocks nearby.
+3. A hatching party: a just-hatched baby dinosaur wearing a tiny party hat sitting in a cracked egg, surrounded by gift boxes, gold coins and bunting.
+Row 2:
+4. A VIP lanyard pass with a green leaf emblem and a golden star resting on a velvet cushion, a small proud triceratops standing guard beside it.
+5. A glowing honey-orange amber stone on a little display stand in a shop, coins piled in front and a green upward arrow, a curious gallimimus looking at it.
+6. Two rolled certificate scrolls tied with a ribbon next to a miniature cable car model, a small pterosaur holding the ribbon in its beak.
+Row 3:
+7. A green park ranger jeep driving toward a wooden park entrance gate arch decorated with leaves and bunting, a happy compsognathus riding on the roof.
+8. A safety inspection: a clipboard with check marks (no writing) and an open toolbox in front of a small park hut with scaffolding, a stegosaurus wearing a safety helmet.
+9. A cheeky little pterosaur flying away with a sandwich in its beak, an overturned picnic basket and scattered crumbs below on a checkered blanket.
+Match the style, lighting and palette of the reference image exactly, but do not copy its subjects.

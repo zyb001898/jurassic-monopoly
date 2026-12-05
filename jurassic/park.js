@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../dist/content.js';
-import { TALENTS } from '../dist/talents.js';
+import { TALENTS } from '../dist/talents.js?v=16';
 
 export const CAST = Object.fromEntries(
   CHARACTERS.map((c) => [
@@ -8,7 +8,7 @@ export const CAST = Object.fromEntries(
       ...c,
       model: c.id,
       skill: TALENTS[c.id].name,
-      rules: TALENTS[c.id].text,
+      rules: TALENTS[c.id].text.replaceAll('奶币', '元').replaceAll('野生狗奶', '野果能量包'),
     },
   ]),
 );
@@ -18,22 +18,22 @@ Object.assign(CAST, {
     name: '奶蛙',
     model: 'naiwa',
     skill: '捧腹大笑',
-    rules: '每过一圈攒一次大笑，交租前可以发动，本笔租金全免。',
+    rules: '开局自带一次大笑，之后每过一圈再攒一次。交租前可以发动，本笔租金或餐费全免。',
   },
   whale: {
     name: '蓝色大肥鱼女仆',
     skill: '敲盆收米',
-    rules: '整圈未实收租金，过起点时向每个对手收取园内最低有效租金。',
+    rules: '每次过起点敲盆，向每位对手收取 170 元或园内最低租金（取高者）；这一圈没收到租金时翻倍。',
   },
   dog: {
     name: '刀盾狗',
     skill: '我的刀盾',
-    rules: '每圈各得一刀一盾。刀能在翻牌前抢牌，盾能挡住自己遭遇的一次卡牌惩罚。',
+    rules: '开局和之后每 5 次出发各得一刀一盾。刀能在翻牌前抢走别人的牌；盾能挡住一次卡牌惩罚，或在交租时挡掉一半租金。',
   },
   penguin: {
     name: '咕咕嘎嘎',
     skill: '过圈奖励骰',
-    rules: '每过一圈，银行付给你一枚独立奖励骰的点数 × 200 元。',
+    rules: '每过一圈，银行付给你一枚独立奖励骰的点数 × 240 元。',
   },
 });
 export const ORDER = [
@@ -139,6 +139,23 @@ export const EVENTS = {
       effect: 'market',
       n: 15,
     },
+    { name: '野外补给箱', text: '巡护员塞给你一只补给箱，随机获得一张道具卡。', effect: 'item' },
+    {
+      name: '工程队支援',
+      text: '园区工程队顺路帮忙，你等级最低的一块地免费加盖一层；没有可加盖的地则领取 300 元。',
+      effect: 'upgrade',
+      n: 300,
+    },
+    { name: '破壳庆典', text: '小恐龙破壳啦！每位对手送你 100 元贺礼，现金不够就给现有的。', effect: 'collect', n: 100 },
+    {
+      bagId: 'vip-pass',
+      name: '贵宾通行证',
+      text: '获得一次免租：下一笔租金或餐费直接免单。',
+      effect: 'shield',
+    },
+    { name: '琥珀热卖', text: '琥珀标本卖到断货，「化石工坊」股价上涨 12%。', effect: 'market', stock: 2, pct: 0.12 },
+    { name: '股东纪念日', text: '「翼龙索道」答谢游客，赠送你 2 股。', effect: 'shares', stock: 1, n: 2 },
+    { name: '巡护车顺路', text: '搭巡护车直达园区入口，按过圈结算奖励和角色技能。', effect: 'lap' },
   ],
   fate: [
     {
@@ -176,6 +193,12 @@ export const EVENTS = {
       effect: 'cash',
       n: 240,
     },
+    { name: '设施年检', text: '名下每一级建筑缴纳 40 元年检维修费，没有建筑则免缴。', effect: 'repair', n: 40, bad: true },
+    { name: '小翼龙抢午餐', text: '午餐被小翼龙叼走，只好去餐车再买一份，花费 150 元。', effect: 'fine', n: 150, bad: true },
+    { name: '门票淋湿', text: '一场急雨泡烂了票夹，损失 20 点券。', effect: 'tickets', n: -20, bad: true },
+    { name: '恐龙蛋孵化', text: '你照看的恐龙蛋顺利孵化，保育站奖励 200 元和一张巡护护盾。', effect: 'cash', n: 200, card: 'ward' },
+    { name: '旅游旺季', text: '游客爆满，你名下每块地产各得 60 元客流奖励。', effect: 'season', n: 60 },
+    { name: '火山灰警报', text: '火山灰飘向潟湖，船班停航，「古海航运」股价下跌 12%。', effect: 'market', stock: 3, pct: -0.12 },
   ],
 };
 export const BAG_EVENTS = new Map(
