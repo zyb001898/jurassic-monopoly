@@ -1,0 +1,13 @@
+A single image laid out as a precise 3 columns x 3 rows grid of 9 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square on a soft cream-to-pale background, no borders drawn inside cells. Consistent style across all 9: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle studio lighting, like item icons for a family board game. No text, no letters, no numbers anywhere.
+Row 1, left to right:
+1. An orange-and-white striped construction fence barrier blocking a dirt path, with a traffic cone and a small curious raptor dinosaur behind it.
+2. A U-turn: a wooden signpost with a curved arrow, a stegosaurus turning around on a path.
+3. A sealed envelope acquisition letter with a wax seal shaped like a dinosaur footprint, a small gold coin stack.
+Row 2:
+4. A jungle fruit energy pack: a pouch of bright tropical fruits and a glowing leaf, with a tiny lightning sparkle.
+5. A relocation notice: a small wooden hut on a flatbed cart being pulled away by a friendly triceratops.
+6. A park construction crew: a hard hat, a small crane lifting a wooden beam, a brachiosaurus helping hold it.
+Row 3:
+7. A ranger shield: a round wooden shield with a leaf emblem glowing with a soft protective bubble.
+8. A swap card: two little board game pawns trading places with curved arrows, a pterosaur carrying one.
+9. A cozy dinosaur park entrance ticket booth with a cable car in the background (shop emblem).

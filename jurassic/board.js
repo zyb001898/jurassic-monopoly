@@ -2,7 +2,7 @@ import * as T from '../dist/vendor/three.module.js';
 import { addTrailLife } from './trail-life.js';
 import { addSite } from './sites.js';
 import { TILES, SEATS, LANDMARKS } from './park.js';
-import { group, box, cyl, egg, rod, tree, rock, dinosaur, pawn } from './sculpt.js';
+import { group, box, cyl, egg, rod, tree, rock, dinosaur, pawn, mat } from './sculpt.js';
 
 const tagMarks = {
   start: '➜',
@@ -160,7 +160,7 @@ function bakeStamp(entry, yaw) {
   const lineH = (2 * b * STAMP_PX - band) / lines.length,
     glyphH = lineH * 0.9,
     glyphW = Math.min(
-      (2 * a * STAMP_PX) / Math.max(...lines.map((l) => l.length)),
+      (2 * a * STAMP_PX * 0.86) / Math.max(...lines.map((l) => l.length)),
       glyphH * 0.85,
       124,
     );
@@ -233,18 +233,18 @@ function eventMarker(parent, t) {
       [1, 0],
     ][side];
   // The canyon shares its inner shoulder with a cable tower.
-  const shoulder = t.id === 11 ? -0.64 : 1.22,
-    shift = t.id === 11 ? 0 : -0.4,
+  const shoulder = t.id === 11 ? -0.98 : 1.5,
+    shift = t.id === 11 ? -0.5 : -0.4,
     tan = [-inside[1], inside[0]];
   const x = t.x + inside[0] * shoulder + tan[0] * shift,
     z = t.z + inside[1] * shoulder + tan[1] * shift;
-  rod(parent, '#866c50', [x, 0.69, z], [x, 1.5, z], 0.055);
+  rod(parent, '#866c50', [x, 0.69, z], [x, 1.32, z], 0.05);
   const sign = new T.Sprite(
     new T.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }),
   );
   sign.renderOrder = 2;
-  sign.scale.set(1.18, 1.18, 1);
-  sign.position.set(x, 1.62, z);
+  sign.scale.set(0.92, 0.92, 1);
+  sign.position.set(x, 1.42, z);
   parent.add(sign);
 }
 function label(
@@ -294,6 +294,186 @@ function label(
   m.position.set(x, y, z);
   parent.add(m);
   return m;
+}
+// Each level gets its own silhouette so ownership and progress read from afar.
+const glass = new T.MeshStandardMaterial({
+  color: '#bfe8e6',
+  emissive: '#5fb9b4',
+  emissiveIntensity: 0.35,
+  roughness: 0.2,
+  transparent: true,
+  opacity: 0.85,
+});
+function estateModel(parent, level, color, habitat = null) {
+  const g = group(parent);
+  const pennant = (x, y, z, h, w = 0.2) => {
+    rod(g, '#7a5a3c', [x, 0, z], [x, y + h, z], 0.022);
+    box(g, color, x + w / 2, y + h - 0.07, z, w, 0.13, 0.02);
+  };
+  if (level === 1) {
+    const tent = cyl(g, '#efe0b6', 0, 0.23, 0, 0, 0.32, 0.46, 4);
+    tent.rotation.y = Math.PI / 4;
+    cyl(g, color, 0, 0.42, 0, 0, 0.08, 0.1, 4).rotation.y = Math.PI / 4;
+    box(g, '#7d5a3d', 0, 0.12, 0.2, 0.12, 0.2, 0.03);
+    pennant(0.3, 0.1, 0.12, 0.5);
+  } else if (level === 2) {
+    box(g, '#c59d6d', 0, 0.04, 0, 0.92, 0.06, 0.4, true);
+    for (const x of [-0.2, 0.2]) for (const z of [-0.14, 0.14]) rod(g, '#8d6a46', [x, 0.05, z], [x, 0.5, z], 0.025);
+    const roof = cyl(g, color, 0, 0.6, 0, 0.02, 0.36, 0.24, 6);
+    roof.rotation.y = 0.3;
+    box(g, '#fff2d2', 0, 0.28, 0, 0.36, 0.04, 0.24);
+    pennant(-0.42, 0.05, 0, 0.45, 0.16);
+  } else if (level === 3) {
+    box(g, '#f6deb0', 0, 0.22, 0, 0.56, 0.44, 0.42, true);
+    box(g, '#efd29c', -0.04, 0.56, 0, 0.4, 0.26, 0.34, true);
+    const roof = cyl(g, color, -0.04, 0.82, 0, 0, 0.34, 0.26, 4);
+    roof.rotation.y = Math.PI / 4;
+    for (const x of [-0.16, 0.12]) box(g, '#4f7c7c', x, 0.24, 0.215, 0.1, 0.12, 0.02);
+    box(g, '#6f4c38', 0, 0.12, 0.215, 0.1, 0.2, 0.02);
+    cyl(g, '#d2ac7a', 0.18, 0.86, -0.08, 0.04, 0.05, 0.2, 6);
+  } else if (level === 4) {
+    box(g, '#ebe3cf', 0, 0.18, 0, 0.62, 0.36, 0.44, true);
+    box(g, color, 0, 0.38, 0, 0.64, 0.05, 0.46);
+    egg(g, glass, -0.08, 0.42, 0, 0.24, 0.22, 0.2);
+    rod(g, '#8a8f8a', [0.2, 0.36, -0.1], [0.24, 0.92, -0.12], 0.018);
+    egg(g, color, 0.24, 0.94, -0.12, 0.05);
+    for (let i = 0; i < 3; i++) box(g, '#7ab07a', -0.2 + i * 0.2, 0.06, 0.26, 0.12, 0.1, 0.08);
+  } else if (habitat) {
+    // Landmarks stand a size larger; the inner group keeps the build animation's scale free.
+    const h = group(g);
+    h.scale.setScalar(1.22);
+    habitatLandmark(h, habitat, color);
+  } else {
+    for (const x of [-0.17, 0.17])
+      for (const z of [-0.17, 0.17]) rod(g, '#8a6544', [x * 1.3, 0, z * 1.3], [x * 0.75, 0.95, z * 0.75], 0.03);
+    rod(g, '#a07a52', [-0.2, 0.45, 0], [0.2, 0.45, 0], 0.02);
+    box(g, '#c99f6c', 0, 0.98, 0, 0.42, 0.06, 0.42, true);
+    box(g, '#f1e2bd', 0, 1.12, 0, 0.32, 0.22, 0.32, true);
+    const roof = cyl(g, color, 0, 1.36, 0, 0, 0.32, 0.28, 4);
+    roof.rotation.y = Math.PI / 4;
+    rod(g, '#7a5a3c', [0, 1.4, 0], [0, 1.95, 0], 0.022);
+    const flag = box(g, color, 0.17, 1.84, 0, 0.34, 0.2, 0.02);
+    flag.name = 'estate-flag';
+  }
+  return g;
+}
+// Level 5 on the four habitats: a landmark that belongs to its dinosaur.
+const HABITATS = { 1: 'long', 4: 'horn', 12: 'wing', 18: 'rex' };
+function habitatLandmark(g, kind, color) {
+  const wood = '#8a6544',
+    plank = '#c99f6c',
+    flag = (x, z, top) => {
+      rod(g, '#7a5a3c', [x, top - 0.5, z], [x, top, z], 0.022);
+      box(g, color, x + 0.17, top - 0.11, z, 0.34, 0.2, 0.02).name = 'estate-flag';
+    };
+  if (kind === 'long') {
+    // Treetop lookout: a lodge in the canopy, reached by a ladder.
+    rod(g, '#7b5a3e', [0, 0, 0], [0.02, 1.2, 0], 0.11, 0.08);
+    for (const [x, y, z, r] of [[-0.22, 0.95, 0.05, 0.24], [0.22, 0.98, -0.04, 0.22], [0, 0.9, 0.2, 0.2], [0.02, 1.0, -0.2, 0.22]])
+      egg(g, ['#4f8a58', '#5c9a5e', '#437f55', '#68a45f'][Math.round(r * 40) % 4], x, y, z, r, r * 0.75, r);
+    cyl(g, plank, 0.02, 1.2, 0, 0.42, 0.42, 0.06, 12);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      rod(g, wood, [Math.cos(a) * 0.38, 1.22, Math.sin(a) * 0.38], [Math.cos(a) * 0.38, 1.36, Math.sin(a) * 0.38], 0.014);
+    }
+    box(g, '#f1e2bd', 0.02, 1.38, 0, 0.36, 0.28, 0.3, true);
+    const roof = cyl(g, color, 0.02, 1.64, 0, 0, 0.3, 0.26, 6);
+    roof.rotation.y = 0.5;
+    for (const x of [0.3, 0.42]) rod(g, wood, [x, 0, 0.3], [x - 0.12, 1.2, 0.22], 0.014);
+    for (let i = 1; i < 6; i++) rod(g, plank, [0.3 - i * 0.02, i * 0.2, 0.29], [0.42 - i * 0.02, i * 0.2, 0.29], 0.01);
+    flag(-0.26, -0.1, 2.0);
+  } else if (kind === 'horn') {
+    // Grazing pavilion under a frill-shaped roof with three horns.
+    box(g, plank, 0, 0.04, 0, 0.84, 0.06, 0.56, true);
+    for (const x of [-0.32, 0.32]) for (const z of [-0.2, 0.2]) rod(g, wood, [x, 0.06, z], [x, 0.62, z], 0.03);
+    const frill = cyl(g, color, 0, 0.82, -0.08, 0.5, 0.5, 0.06, 18);
+    frill.rotation.x = -1.15;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * (0.1 + (i / 6) * 0.8);
+      egg(g, '#f3dfb4', Math.cos(a) * 0.5, 0.82 + Math.sin(a) * 0.21, -0.08 - Math.sin(a) * 0.45, 0.05);
+    }
+    box(g, color, 0, 0.64, 0.02, 0.76, 0.05, 0.5);
+    for (const [x, y, z, len] of [[-0.18, 0.92, 0.18, 0.34], [0.18, 0.92, 0.18, 0.34], [0, 0.74, 0.28, 0.2]]) {
+      const horn = cyl(g, '#f6ead0', x, y, z + len / 2, 0, 0.055, len, 10);
+      horn.rotation.x = Math.PI / 2 - 0.35;
+    }
+    for (let i = 0; i < 3; i++) box(g, '#9fbf6a', -0.24 + i * 0.24, 0.12, 0.18, 0.16, 0.08, 0.1, true);
+    flag(0.38, -0.26, 1.7);
+  } else if (kind === 'wing') {
+    // Perch tower: a nest on stilts with two sails spread like wings.
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.3;
+      rod(g, wood, [Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32], [Math.cos(a) * 0.08, 1.45, Math.sin(a) * 0.08], 0.03);
+    }
+    for (const y of [0.5, 1.0]) cyl(g, plank, 0, y, 0, 0.27 - y * 0.12, 0.27 - y * 0.12, 0.04, 10);
+    cyl(g, '#9a7448', 0, 1.5, 0, 0.3, 0.2, 0.14, 14);
+    cyl(g, '#e9d7a8', 0, 1.56, 0, 0.24, 0.24, 0.03, 14);
+    for (const [x, z] of [[-0.07, 0.03], [0.07, -0.02], [0, 0.09]]) egg(g, '#f6efe0', x, 1.62, z, 0.06, 0.075, 0.06);
+    for (const side of [-1, 1]) {
+      const sail = box(g, color, side * 0.4, 1.64, -0.04, 0.6, 0.03, 0.32);
+      sail.rotation.z = side * 0.42;
+      sail.rotation.y = side * 0.2;
+      rod(g, wood, [side * 0.12, 1.5, -0.04], [side * 0.68, 1.84, -0.04], 0.014);
+    }
+    flag(0, 0, 2.15);
+  } else {
+    // Reinforced blind: stone keep, viewing slit and a log palisade.
+    box(g, '#a9a395', 0, 0.26, -0.02, 0.62, 0.52, 0.48, true);
+    box(g, '#bdb6a6', 0, 0.68, -0.02, 0.48, 0.32, 0.38, true);
+    box(g, '#2f3a34', 0, 0.7, 0.175, 0.32, 0.06, 0.03);
+    box(g, color, 0, 0.88, -0.02, 0.56, 0.08, 0.46, true);
+    for (const x of [-0.2, 0, 0.2]) box(g, color, x, 0.97, 0.18, 0.1, 0.1, 0.08);
+    for (const [x, z, s] of [[-0.24, 0.24, 0.1], [0.27, 0.22, 0.09], [0.3, -0.24, 0.1]]) rock(g, '#8f8a7e', x, 0.05, z, s, s * 0.7, s);
+    for (let i = 0; i < 9; i++) {
+      const x = -0.4 + i * 0.1;
+      cyl(g, '#7a5638', x, 0.17, 0.36, 0.035, 0.035, 0.34, 6);
+      cyl(g, '#7a5638', x, 0.38, 0.36, 0, 0.035, 0.08, 6);
+    }
+    flag(-0.22, -0.16, 1.55);
+  }
+}
+function tagTexture(text, color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fffaf0';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 180, 60, 26);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#23382c';
+  ctx.font = '800 40px "Avenir Next","Helvetica Neue",Arial,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 96, 38, 168);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+// Short-lived particles: dust on landing, chips on building, confetti on laps and purchases.
+const bitGeometry = new T.BoxGeometry(1, 1, 1);
+function burst(world, list, x, y, z, colors, count = 12, power = 1) {
+  for (let i = 0; i < count; i++) {
+    const m = new T.Mesh(
+      bitGeometry,
+      new T.MeshBasicMaterial({ color: colors[i % colors.length], transparent: true }),
+    );
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.4,
+      s = 0.07 + Math.random() * 0.06;
+    m.scale.setScalar(s * Math.min(1.4, power));
+    m.position.set(x, y, z);
+    m.userData = {
+      v: new T.Vector3(Math.cos(a) * 1.6 * power, (2.2 + Math.random() * 2) * power, Math.sin(a) * 1.6 * power),
+      born: performance.now(),
+      life: 700 + Math.random() * 400,
+      spin: Math.random() * 8,
+    };
+    world.add(m);
+    list.push(m);
+  }
 }
 // Batch the unmoving scenery so trees, buildings and rocks share draw calls.
 function batch(groupRoot) {
@@ -637,6 +817,18 @@ function scenery(world, anims) {
     ['rex', 2.38, -3.6, -0.42, 1.01],
   ];
   for (const args of animDinos) anims.push(dinosaur(world, ...args));
+  // Young animals and a second flyer fill the park; they never react to landings.
+  for (const args of [
+    ['long', -2.75, 2.15, 0.5, 0.5],
+    ['horn', 0.55, 4.55, -2.6, 0.46],
+    ['horn', -1.95, 4.95, 0.9, 0.4],
+    ['rex', 0.05, -4.35, 2.4, 0.46],
+    ['wing', -3.2, -2.4, 1.2, 0.72],
+  ]) {
+    const extra = dinosaur(world, ...args);
+    extra.kind = null;
+    anims.push(extra);
+  }
   cableRig(p, anims);
   // Region numbers and pictograms are stamped into actual, raised tiles.
   const hit = [],
@@ -704,25 +896,28 @@ function scenery(world, anims) {
   return { hit, stamps };
 }
 // Keeps the same surface when WebGL drops out: a notice first, the flat board as a last resort.
-export function createBoard(host, onSelect) {
+export function createBoard(host, onSelect, info = {}) {
   const notice = document.createElement('div');
   notice.className = 'scene-notice';
   notice.hidden = true;
   notice.textContent = '立体画面暂时丢失，正在尝试恢复…';
   host.append(notice);
-  let lostTimer = 0;
-  const impl = webglBoard(host, onSelect, {
+  let lostTimer = 0,
+    lastState,
+    selectedTile;
+  let impl = webglBoard(host, onSelect, {
+    info,
     lost() {
       notice.hidden = false;
       clearTimeout(lostTimer);
       lostTimer = setTimeout(() => {
-        if (impl && impl.lost()) {
-          host.querySelectorAll('canvas, .flatboard, .hover-name').forEach((n) => n.remove());
-          host.parentElement.querySelector('.spotlight')?.remove();
-          notice.textContent = '已切换到平面棋盘。';
-          setTimeout(() => (notice.hidden = true), 2600);
-          Object.assign(impl, flatBoard(host, onSelect), { lost: () => false, intro() {} });
-        }
+        if (!impl.lost?.()) return;
+        impl.dispose();
+        impl = flatBoard(host, onSelect);
+        if (lastState) impl.sync(lastState);
+        impl.select(selectedTile);
+        notice.textContent = '已切换到平面棋盘。';
+        setTimeout(() => (notice.hidden = true), 2600);
       }, 3500);
     },
     restored() {
@@ -731,14 +926,22 @@ export function createBoard(host, onSelect) {
     },
   });
   return {
-    sync: (...a) => impl.sync(...a),
-    select: (id) => impl.select(id),
+    sync(state, stepMs) {
+      lastState = state;
+      impl.sync(state, stepMs);
+    },
+    select(id, center = true) {
+      selectedTile = id;
+      impl.select(id, center);
+    },
+    track: (id) => impl.track?.(id),
+    release: (ms) => impl.release?.(ms),
+    project: (tile, player) => impl.project?.(tile, player) || null,
     zoom: (k) => impl.zoom(k),
     home: () => impl.home(),
     labels: () => impl.labels(),
     pause: (v) => impl.pause(v),
     intro: () => impl.intro?.(),
-    warm: () => impl.warm?.(),
     lost: () => !!impl.lost && impl.lost(),
   };
 }
@@ -781,7 +984,22 @@ function webglBoard(host, onSelect, hooks = {}) {
     hit = sceneryParts.hit,
     stamps = sceneryParts.stamps,
     pawns = [],
-    flags = new Map();
+    flags = new Map(),
+    info = hooks.info || {},
+    particles = [],
+    rising = [],
+    crowds = new Map();
+  let prevEstate = new Map(),
+    lastLaps = [],
+    links = null,
+    linkKey = '';
+  const glowMesh = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false }),
+  );
+  glowMesh.rotation.x = -Math.PI / 2;
+  glowMesh.visible = false;
+  world.add(glowMesh);
   const ring = new T.Mesh(
     new T.TorusGeometry(0.73, 0.05, 8, 38),
     new T.MeshBasicMaterial({ color: 0xffffda }),
@@ -789,11 +1007,8 @@ function webglBoard(host, onSelect, hooks = {}) {
   ring.rotation.x = -Math.PI / 2;
   world.add(ring);
   ring.visible = false;
-  const landmarkLabels = [
-    label(world, '餐厅', 1.25, 2.61, 6.07, 1.72, 0.57, { bg: '#ffedc7' }),
-    label(world, '咖啡馆', 3.07, 2.68, -6.21, 2.06, 0.57, { bg: '#ffedc7' }),
-    label(world, '银行', 5.5, 2.42, 6.5, 1.72, 0.57),
-  ];
+  // Dining and bank names are already stamped on their spaces, so only habitats get signs.
+  const landmarkLabels = [];
   for (const [id, x, y, z] of [
     [1, -5.4, 3.9, 0.9],
     [4, -0.8, 2.8, 3.6],
@@ -813,7 +1028,7 @@ function webglBoard(host, onSelect, hooks = {}) {
   beacon.rotation.x = Math.PI;
   beacon.visible = false;
   world.add(beacon);
-  const DEFAULT_ZOOM = 1.07;
+  const DEFAULT_ZOOM = 1.16;
   let portraitLayout,
     yaw = -0.53,
     zoom = DEFAULT_ZOOM,
@@ -825,7 +1040,11 @@ function webglBoard(host, onSelect, hooks = {}) {
     until = 0,
     labels = true,
     active = true,
-    lastPos = [];
+    lastPos = [],
+    followTarget = null,
+    followMix = 0,
+    releaseAt = 0;
+  const followPos = new T.Vector2();
 
   const closeup = new T.Scene(),
     portraitCamera = new T.OrthographicCamera(-1.13, 1.13, 1.46, -1.46, 0.05, 30),
@@ -888,7 +1107,9 @@ function webglBoard(host, onSelect, hooks = {}) {
     )
       renderer.setSize(w, h, false);
     const across = Math.abs(Math.cos(yaw)) * 11.4 + Math.abs(Math.sin(yaw)) * 9.4;
-    const half = Math.max(portrait ? 13.2 : 10.8, (across + 1.25) / aspect) / (zoom * introScale);
+    const half =
+      Math.max(portrait ? 13.2 : 10.8, (across + 1.25) / aspect) /
+      (zoom * introScale * (1 + 0.2 * followMix));
     tileNames.forEach((m) => {
       m.rotation.y = yaw;
     });
@@ -897,25 +1118,81 @@ function webglBoard(host, onSelect, hooks = {}) {
     cam.top = half;
     cam.bottom = -half;
     cam.updateProjectionMatrix();
-    const weight = Math.max(0, Math.min(0.9, (zoom - 1.05) * 0.9));
+    const weight = Math.max(0, Math.min(0.9, (zoom - DEFAULT_ZOOM) * 0.9));
     const at = TILES[focused];
-    const x = (at?.x || 0) * weight,
-      z = (at?.z || 0) * weight;
+    const x = (at?.x || 0) * weight * (1 - followMix) + followPos.x * 0.55 * followMix,
+      z = (at?.z || 0) * weight * (1 - followMix) + followPos.y * 0.55 * followMix;
     cam.position.set(x + Math.sin(yaw) * 33, portrait ? 56 : 26, z + Math.cos(yaw) * 33);
     cam.lookAt(x, 0.6, z);
-    nearDetails.visible = zoom >= 1.19;
+    nearDetails.visible = zoom * (1 + 0.2 * followMix) >= DEFAULT_ZOOM * 1.1;
     host.dataset.detail = nearDetails.visible ? 'near' : 'overview';
   }
-  new ResizeObserver(resize).observe(host);
+  const sizeObserver = new ResizeObserver(resize);
+  sizeObserver.observe(host);
   resize();
-  function select(id) {
-    focused = id;
+  function select(id, center = true) {
+    if (center) focused = id;
     if (zoom > 1.05 || introScale !== 1) resize();
     ring.visible = Number.isInteger(id);
     if (ring.visible) ring.position.set(TILES[id].x, 0.91, TILES[id].z);
   }
+  // Pawns stand on the far half of a space so its name stays readable in front of them.
+  function standOff(base) {
+    return new T.Vector3(base.x - Math.sin(yaw) * 0.36, base.y, base.z - Math.cos(yaw) * 0.36);
+  }
+  // Plots that share a zone bonus (same owner, same zone, residence) are stitched together by a dashed trail
+  // on the park ground just inside the track, following the track round corners.
+  function linkPoint(id) {
+    const t = TILES[id],
+      f = tileFrame(t),
+      d = [...f.inward];
+    if (f.corner && id) {
+      const prev = INWARD[(f.side + 3) % 4];
+      d[0] += prev[0];
+      d[1] += prev[1];
+    }
+    return new T.Vector3(t.x + d[0] * 1.06, 0.64, t.z + d[1] * 1.06);
+  }
+  function drawLinks(s) {
+    const runs = [];
+    for (const zone of new Set(TILES.map((t) => t.group))) {
+      const byOwner = new Map();
+      for (const t of TILES)
+        if (t.group === zone && t.kind === 'property' && !t.meal && (s.ownership[t.id]?.buildingType || 'residence') === 'residence' && s.ownership[t.id]) {
+          const who = s.ownership[t.id].player;
+          if (!byOwner.has(who)) byOwner.set(who, []);
+          byOwner.get(who).push(t.id);
+        }
+      for (const [who, ids] of byOwner)
+        for (let i = 1; i < ids.length; i++) runs.push([who, ids[i - 1], ids[i]]);
+    }
+    const key = runs.join(';');
+    if (key === linkKey) return;
+    linkKey = key;
+    links?.removeFromParent();
+    links = group(world);
+    for (const [who, a, b] of runs) {
+      const pts = [];
+      for (let id = a; id <= b; id++) pts.push(linkPoint(id));
+      for (let i = 1; i < pts.length; i++) {
+        const from = pts[i - 1],
+          to = pts[i],
+          span = from.distanceTo(to),
+          n = Math.max(1, Math.round(span / 0.3));
+        for (let k = 0; k < n; k++) {
+          const p = from.clone().lerp(to, (k + 0.5) / n),
+            angle = Math.atan2(to.x - from.x, to.z - from.z);
+          box(links, '#fff6d8', p.x, p.y, p.z, 0.15, 0.03, 0.22).rotation.y = angle;
+          box(links, SEATS[who], p.x, p.y + 0.02, p.z, 0.09, 0.03, 0.16).rotation.y = angle;
+        }
+      }
+    }
+  }
   function sync(s, stepMs = 430) {
-    if (state !== s) {
+    const fresh = state !== s;
+    if (fresh) {
+      prevEstate = new Map();
+      lastLaps = [];
       initial = true;
       lastCue = s.cue?.id ?? null;
       until = 0;
@@ -940,8 +1217,7 @@ function webglBoard(host, onSelect, hooks = {}) {
         same = s.players.filter((o) => o.alive && o.pos === p.pos),
         idx = same.findIndex((o) => o.id === p.id),
         a = (idx * Math.PI * 2) / Math.max(1, same.length);
-      const r = same.length <= 1 ? 0 : same.length <= 3 ? 0.36 : 0.5;
-      const frame = tileFrame(t);
+      const r = same.length <= 1 ? 0 : same.length <= 3 ? 0.3 : 0.4;
       const adjacent = Math.abs(p.pos - q.tile) === 1 || Math.abs(p.pos - q.tile) === 35;
       if (!initial && adjacent && ['moving', 'rice'].includes(s.phase) && p.id === s.current) {
         q.hop = {
@@ -951,11 +1227,8 @@ function webglBoard(host, onSelect, hooks = {}) {
         };
       } else if (initial || p.pos !== q.tile) q.hop = null;
       q.tile = p.pos;
-      q.target = new T.Vector3(
-        t.x - frame.inward[0] * 0.12 + Math.cos(a) * r,
-        0.88,
-        t.z - frame.inward[1] * 0.12 + Math.sin(a) * r,
-      );
+      q.base = new T.Vector3(t.x + Math.cos(a) * r, 0.88, t.z + Math.sin(a) * r);
+      q.target = standOff(q.base);
       q.g.visible = p.alive;
       if (initial || q.g.position.distanceTo(q.target) > 5) q.g.position.copy(q.target);
     }
@@ -964,15 +1237,17 @@ function webglBoard(host, onSelect, hooks = {}) {
     if (!['moving', 'rice', 'departure'].includes(s.phase))
       s.players.forEach((p, i) => {
         if (p.alive && lastPos[i] !== undefined && lastPos[i] !== p.pos) {
-          const kind = { 1: 'long', 4: 'horn', 12: 'wing', 18: 'rex' }[p.pos];
+          const kind = HABITATS[p.pos];
           if (kind && dinos[kind]) dinos[kind].react();
         }
         lastPos[i] = p.pos;
       });
+    const now = performance.now();
     for (const [key, val] of flags) {
       const o = s.ownership[key];
-      if (!o || val.owner !== o.player || val.level !== o.level) {
+      if (!o || val.owner !== o.player || val.level !== o.level || val.rent !== info.rentLabel?.(+key)) {
         val.group.removeFromParent();
+        val.tag?.material.map.dispose();
         flags.delete(key);
       }
     }
@@ -992,17 +1267,60 @@ function webglBoard(host, onSelect, hooks = {}) {
         box(g, '#fff6d8', ix + f.along[0] * d, 0.92, iz + f.along[1] * d, 0.12, 0.03, 0.12, true);
       }
       const fx = ix - f.along[0] * (half - 0.12),
-        fz = iz - f.along[1] * (half - 0.12);
-      rod(g, '#876b4c', [fx, 0.9, fz], [fx, 1.6, fz], 0.04);
-      box(g, c, fx + f.along[0] * 0.17, 1.46, fz + f.along[1] * 0.17, f.vertical ? 0.05 : 0.32, 0.21, f.vertical ? 0.32 : 0.05);
+        fz = iz - f.along[1] * (half - 0.12),
+        pole = group(g, fx, 0, fz);
+      rod(pole, '#876b4c', [0, 0.9, 0], [0, 1.6, 0], 0.04);
+      box(pole, c, f.along[0] * 0.17, 1.46, f.along[1] * 0.17, f.vertical ? 0.05 : 0.32, 0.21, f.vertical ? 0.32 : 0.05);
+      let building = null;
       if (o.level) {
-        const hx = f.along[0] * (half - 0.46) + f.inward[0] * 0.3,
-          hz = f.along[1] * (half - 0.46) + f.inward[1] * 0.3;
-        box(g, '#fff0c8', hx, 1.01, hz, 0.46, 0.28, 0.39, true);
-        cyl(g, c, hx, 1.19, hz, 0.08, 0.37, 0.17, 4);
-        if (o.level > 1) box(g, c, hx, 1.38, hz, 0.22, Math.min(o.level, 5) * 0.085, 0.19, true);
+        building = estateModel(g, Math.min(o.level, 5), c, HABITATS[key]);
+        building.position.set(
+          f.along[0] * (half - 0.46) + f.inward[0] * 0.28,
+          0.88,
+          f.along[1] * (half - 0.46) + f.inward[1] * 0.28,
+        );
+        building.rotation.y = Math.atan2(-f.inward[0], -f.inward[1]);
       }
-      flags.set(key, { group: g, owner: o.player, level: o.level });
+      const rent = info.rentLabel?.(+key);
+      let tag = null;
+      if (rent) {
+        tag = new T.Sprite(
+          new T.SpriteMaterial({ map: tagTexture(rent, c), transparent: true, depthWrite: false }),
+        );
+        tag.scale.set(0.66, 0.25, 1);
+        tag.position.set(ix + f.inward[0] * 0.05, 1.12, iz + f.inward[1] * 0.05);
+        tag.renderOrder = 1;
+        tag.visible = labels;
+        g.add(tag);
+      }
+      const prev = prevEstate.get(key),
+        kind = fresh ? null : !prev || prev.owner !== o.player ? 'buy' : o.level > prev.level ? 'build' : null;
+      if (kind === 'buy') rising.push({ obj: pole, at: now, ms: 650, kind, x: t.x, z: t.z, color: c });
+      if (kind === 'build' && building)
+        rising.push({ obj: building, at: now, ms: 750, kind, x: t.x + building.position.x, z: t.z + building.position.z, color: c });
+      flags.set(key, { group: g, owner: o.player, level: o.level, rent, tag });
+    }
+    drawLinks(s);
+    prevEstate = new Map(Object.entries(s.ownership).map(([k, o]) => [k, { owner: o.player, level: o.level }]));
+    // Lap confetti over the park gate.
+    s.players.forEach((p, i) => {
+      if (!fresh && lastLaps[i] !== undefined && p.laps > lastLaps[i])
+        burst(world, particles, -8.3, 2.4, 5.9, ['#f4c34f', SEATS[i], '#fff3cf', '#e6765a'], 26, 1.25);
+      lastLaps[i] = p.laps;
+    });
+    // Diners queue outside the restaurant and cafe, one figure per visit (up to five).
+    for (const [id, x, z] of [[5, 1.25, 6.07], [21, 3.07, -6.21]]) {
+      const n = Math.min(5, s.diners?.[id] || 0);
+      if (crowds.get(id)?.n === n) continue;
+      crowds.get(id)?.g.removeFromParent();
+      const g = group(world, x, 0.62, z + 0.95);
+      for (let i = 0; i < n; i++) {
+        const shirt = ['#e07b54', '#5f9fb8', '#f0c35a', '#8bb26b', '#c784a6'][i];
+        const px = -0.72 + i * 0.36;
+        cyl(g, shirt, px, 0.16, (i % 2) * 0.12, 0.07, 0.1, 0.26, 8);
+        egg(g, '#f6d2a6', px, 0.37, (i % 2) * 0.12, 0.08);
+      }
+      crowds.set(id, { g, n });
     }
     if (s.cue && s.cue.id !== lastCue) {
       lastCue = s.cue.id;
@@ -1033,7 +1351,8 @@ function webglBoard(host, onSelect, hooks = {}) {
     tooltip.hidden = id === undefined;
     if (tooltip.hidden) return;
     const r = host.getBoundingClientRect();
-    tooltip.textContent = TILES[id].name;
+    if (info.tip) tooltip.innerHTML = info.tip(id);
+    else tooltip.textContent = TILES[id].name;
     tooltip.style.left =
       Math.min(r.width - tooltip.offsetWidth - 5, e.clientX - r.left + 12) + 'px';
     tooltip.style.top = Math.max(4, e.clientY - r.top - 30) + 'px';
@@ -1105,21 +1424,28 @@ function webglBoard(host, onSelect, hooks = {}) {
     },
     { passive: false },
   );
-  canvas.addEventListener('webglcontextlost', (e) => {
+  let contextLost = false,
+    disposed = false;
+  const onLost = (e) => {
     e.preventDefault();
+    contextLost = true;
     hooks.lost?.();
-  });
-  canvas.addEventListener('webglcontextrestored', () => {
+  };
+  const onRestored = () => {
+    contextLost = false;
     hooks.restored?.();
     resize();
-  });
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let prev = 0,
     lastShadow = 0,
     slowFrames = 0;
+  let frameId;
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (!active || document.hidden || now - prev < (reduced ? 90 : 32)) return;
+    frameId = requestAnimationFrame(frame);
+    if (contextLost || !active || document.hidden || now - prev < (reduced ? 90 : 32)) return;
     if (prev && now - prev > 115) slowFrames++;
     else slowFrames = 0;
     if (slowFrames >= 4 && renderer.getPixelRatio() > 0.86) {
@@ -1140,12 +1466,16 @@ function webglBoard(host, onSelect, hooks = {}) {
     anims.forEach((f) => f(time));
     pawns.forEach((q, i) => {
       if (!q.target) return;
+      if (q.base) q.target = standOff(q.base);
       const moving = q.g.position.distanceTo(q.target) > 0.035;
       if (q.hop && !reduced) {
         const u = Math.min(1, Math.max(0, (now - q.hop.at) / q.hop.ms));
         q.g.position.lerpVectors(q.hop.from, q.target, u * u * (3 - 2 * u));
         q.g.position.y += Math.sin(Math.PI * u) * 0.58;
-        if (u >= 1) q.hop = null;
+        if (u >= 1) {
+          q.hop = null;
+          burst(world, particles, q.target.x, 0.95, q.target.z, ['#d9c39b', '#c4ab82', '#efe2c4'], 7, 0.42);
+        }
       } else q.g.position.lerp(q.target, reduced ? 1 : 0.35);
       q.g.rotation.y = yaw + 0.12;
       q.pose(
@@ -1156,6 +1486,74 @@ function webglBoard(host, onSelect, hooks = {}) {
     });
     const cur = state && state.phase !== 'finished' ? state.players[state.current] : null;
     const lead = cur && cur.alive ? pawns[cur.id] : null;
+    glowMesh.visible = !!lead;
+    if (lead) {
+      const t = TILES[cur.pos],
+        f = tileFrame(t);
+      glowMesh.position.set(t.x, 0.872, t.z);
+      glowMesh.scale.set(f.corner ? 1.94 : f.vertical ? 1.86 : 2.08, f.corner ? 1.65 : f.vertical ? 1.62 : 1.66, 1);
+      glowMesh.material.color.set(SEATS[cur.id]);
+      glowMesh.material.opacity = 0.28 + 0.16 * Math.sin(time * 4);
+    }
+    // Particles fall under gravity and fade.
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const m = particles[i],
+        d = m.userData,
+        u = (now - d.born) / d.life;
+      if (u >= 1 || reduced) {
+        m.removeFromParent();
+        m.material.dispose();
+        particles.splice(i, 1);
+        continue;
+      }
+      const dt = 1 / 60;
+      d.v.y -= 9 * dt;
+      m.position.addScaledVector(d.v, dt);
+      m.rotation.x += d.spin * dt;
+      m.rotation.z += d.spin * dt;
+      m.material.opacity = 1 - u * u;
+    }
+    // New flags rise from the ground; new buildings pop up from a scaffold height.
+    for (let i = rising.length - 1; i >= 0; i--) {
+      const r = rising[i],
+        u = reduced ? 1 : Math.min(1, (now - r.at) / r.ms);
+      const back = 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2);
+      if (r.kind === 'buy') r.obj.position.y = -0.7 * (1 - back);
+      else r.obj.scale.set(Math.max(0.01, back), Math.max(0.01, u < 0.35 ? u / 0.35 * 0.3 : back), Math.max(0.01, back));
+      if (u >= 1) {
+        r.obj.position.y = r.kind === 'buy' ? 0 : r.obj.position.y;
+        r.obj.scale.setScalar(1);
+        burst(
+          world,
+          particles,
+          r.x,
+          r.kind === 'buy' ? 1.6 : 1.3,
+          r.z,
+          r.kind === 'buy' ? [r.color, '#fff3cf', '#f4c34f'] : ['#c59d6d', '#e8d2a6', r.color],
+          r.kind === 'buy' ? 16 : 12,
+          0.8,
+        );
+        rising.splice(i, 1);
+      }
+    }
+    // Light follow: pan part-way toward the moving pawn and ease back afterwards.
+    if (releaseAt && now >= releaseAt) {
+      followTarget = null;
+      releaseAt = 0;
+    }
+    const goal = followTarget === null ? 0 : 1;
+    let camMoved = false;
+    if (followTarget !== null) {
+      const t = TILES[followTarget],
+        before = followPos.clone();
+      followPos.lerp(new T.Vector2(t.x, t.z), reduced ? 1 : 0.1);
+      camMoved = before.distanceTo(followPos) > 0.002;
+    }
+    if (Math.abs(goal - followMix) > 0.002) {
+      followMix += (goal - followMix) * (reduced ? 1 : 0.07);
+      camMoved = true;
+    } else followMix = goal;
+    if (camMoved) resize();
     beacon.visible = !!lead;
     if (lead) {
       beacon.position.set(
@@ -1186,15 +1584,50 @@ function webglBoard(host, onSelect, hooks = {}) {
       featured = null;
     }
   }
-  requestAnimationFrame(frame);
+  frameId = requestAnimationFrame(frame);
   return {
+    dispose() {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      sizeObserver.disconnect();
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      renderer.dispose();
+      canvas.remove();
+      tooltip.remove();
+      spotlight.remove();
+    },
     sync,
     select,
+    track(id) {
+      if (!Number.isInteger(id)) return;
+      followTarget = id;
+      releaseAt = 0;
+    },
+    release(ms = 0) {
+      if (followTarget === null) return;
+      if (!releaseAt) releaseAt = performance.now() + ms;
+    },
+    project(tile, player) {
+      const q = Number.isInteger(player) ? pawns[player] : null;
+      const v = q
+        ? q.g.position.clone().setY(q.g.position.y + 1.6)
+        : TILES[tile]
+          ? new T.Vector3(TILES[tile].x, 0.95, TILES[tile].z)
+          : null;
+      if (!v) return null;
+      v.project(cam);
+      return { x: ((v.x + 1) / 2) * host.clientWidth, y: ((1 - v.y) / 2) * host.clientHeight };
+    },
     zoom: adjust,
     home() {
       yaw = portraitLayout ? -1.62 : -0.53;
       zoom = DEFAULT_ZOOM;
+      focused = null;
       introScale = 1;
+      followTarget = null;
+      followMix = 0;
+      releaseAt = 0;
       resize();
     },
     intro() {
@@ -1203,20 +1636,11 @@ function webglBoard(host, onSelect, hooks = {}) {
       introAt = performance.now();
       resize();
     },
-    // Compile shaders and draw one hidden frame so the first real frame does not stall.
-    warm() {
-      const draw = () => {
-        renderer.shadowMap.needsUpdate = true;
-        renderer.render(world, cam);
-        renderer.render(world, cam);
-      };
-      if (renderer.compileAsync) renderer.compileAsync(world, cam).then(draw, draw);
-      else draw();
-    },
     lost: () => renderer.getContext().isContextLost(),
     labels() {
       labels = !labels;
       landmarkLabels.forEach((l) => (l.visible = labels));
+      flags.forEach((v) => v.tag && (v.tag.visible = labels));
       return labels;
     },
     pause(v) {

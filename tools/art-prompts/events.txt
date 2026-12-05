@@ -1,0 +1,13 @@
+A single image laid out as a precise 3 columns x 3 rows grid of 9 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square on a soft cream-to-pale background, no borders drawn inside cells. Consistent style across all 9: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle studio lighting, like icons for a family board game. No text, no letters, no numbers anywhere.
+Row 1, left to right:
+1. A fossil footprint of a three-toed dinosaur on a stone slab with a small gold award ribbon and a magnifying glass.
+2. A canvas ranger supply backpack overflowing with tickets, a canteen and a compass, a small baby stegosaurus peeking beside it.
+3. A cable car gondola gliding over a cliff, with a pterosaur flying alongside it.
+Row 2:
+4. A dinosaur exhibition opening: a small museum stand with a T-rex skeleton, confetti and an upward green arrow.
+5. A cracked speckled dinosaur egg with a worried baby dinosaur head poking out, small shell pieces on straw.
+6. A broken wooden boardwalk plank washed by rain puddles, a little wrench and hammer next to it, a small ankylosaurus watching.
+Row 3:
+7. A sprained ankle: a cartoon foot wrapped in a white bandage on a small first-aid cot with a green leaf-emblem pillow (never a red cross), a little park jeep behind.
+8. A nursery fence with a "caution" striped barrier and a sleepy baby triceratops in a nest, a ranger whistle in front.
+9. A vintage camera found on a mossy rock with a small lost-and-found tag, a curious parasaurolophus sniffing it.

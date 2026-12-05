@@ -69,7 +69,8 @@ const specials = {
   33: 'stock',
 };
 export const ZONES = ['入园河谷', '森林坡道', '风崖高地', '火山山麓', '古海潟湖', '化石海岸'];
-export const ZONE_COLORS = ['#86b88d', '#a1b970', '#7eafbf', '#d29772', '#79b9ad', '#c8b487'];
+// Six zones, spaced in hue and value so neighbours stay distinct.
+export const ZONE_COLORS = ['#94c77f', '#62a874', '#8aaed6', '#e48c64', '#59bdb1', '#dbbd8c'];
 export const LANDMARKS = {
   1: ['梁龙', '晚侏罗世 · 长颈蜥脚类'],
   4: ['三角龙', '晚白垩世 · 角龙类'],

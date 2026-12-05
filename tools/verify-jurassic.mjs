@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { ParkGame } from '../jurassic/game.js';
 
 const url = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
-const browser = await chromium.launch({
+const diceEngine = process.env.QA_DICE_ENGINE;
+const engine = { chromium, firefox, webkit }[diceEngine || 'chromium'];
+assert.ok(engine, 'Unknown QA_DICE_ENGINE');
+const browser = await engine.launch(engine === chromium ? {
   executablePath: process.env.CHROME_PATH || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+} : {});
 const errors = [],
   network = [];
 const screenshots = process.env.QA_ARTIFACTS;
@@ -34,11 +37,193 @@ function game(humans = [true, false]) {
   game.s.handoff = null;
   return game;
 }
+let frozenPage;
+async function enter(p, action) {
+  await act(p, action);
+  if (p === frozenPage) {
+    // A clock restored across reload can begin between paint ticks. Advance through both paints.
+    for (let frame = 0; frame < 8 && await p.locator('#loadingPark').isVisible(); frame++)
+      await p.clock.runFor(32);
+    assert.deepEqual(errors, []);
+  }
+  await p.locator('#loadingPark').waitFor({ state: 'hidden' });
+}
 async function restore(p, g) {
   await p.evaluate((s) => localStorage.setItem('rv.jurassic.v1', JSON.stringify(s)), g.s);
   await p.reload();
-  await act(p, 'resume');
+  await enter(p, 'resume');
 }
+// Sample the visible face, because a cube with hidden pips still has all six faces in the DOM.
+async function visiblePips(die) {
+  const png = await die.screenshot({ scale: 'css' });
+  return die.page().evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const result = [];
+    for (const y of [0.25, 0.5, 0.75]) {
+      for (const x of [0.25, 0.5, 0.75]) {
+        const [r, g, b] = ctx.getImageData(
+          Math.floor(canvas.width * x),
+          Math.floor(canvas.height * y),
+          1,
+          1,
+        ).data;
+        result.push(r < 125 && g < 145 && b < 125 ? 'pip' : r > 190 && g > 165 ? 'ivory' : 'other');
+      }
+    }
+    bitmap.close();
+    return result;
+  }, png.toString('base64'));
+}
+
+async function assertRenderedFaces(p, tray, faces) {
+  for (const [i, n] of faces.entries()) {
+    for (const dice of [tray.locator('.die-view'), p.locator('.roll-receipt .die-view')]) {
+      const slots = await visiblePips(dice.nth(i));
+      assert.ok(!slots.includes('other'), 'unexpected material on die ' + n + ': ' + slots);
+      assert.equal(slots.filter((slot) => slot === 'pip').length, n, 'visible pips for die ' + n);
+    }
+  }
+}
+
+async function verifySettledDice(p) {
+  for (const motion of ['reduce', 'no-preference']) {
+    await p.emulateMedia({ reducedMotion: motion });
+    for (const human of [true, false]) {
+      for (const faces of [[1, 2, 3], [4, 5, 6]]) {
+        const g = game([human, !human]);
+        g.s.phase = 'moving';
+        g.s.dice = faces;
+        g.s.moveTotal = g.s.remaining = faces.reduce((sum, n) => sum + n, 0);
+        await restore(p, g);
+        const tray = p.locator('#rollStage');
+        await tray.waitFor();
+        if (motion === 'no-preference') {
+          // The page clock holds the turn. Let the browser compositor finish the actual roll.
+          await tray.locator('.settled-face').last().waitFor();
+          assert.ok(await tray.locator('.die-cube').last().isHidden());
+        }
+        await assertRenderedFaces(p, tray, faces);
+      }
+    }
+  }
+  console.log('PASS ' + diceEngine + ' large/AI dice and receipts, normal/reduced motion, faces 1–6');
+}
+
+async function verifyHotseatAndResults(p) {
+  const hot = game([true, true]);
+  hot.player.pos = 1;
+  hot.s.phase = 'buy';
+  hot.giveCard(hot.player, 'recover');
+  await restore(p, hot);
+  await p.locator('#handoffStage').waitFor();
+  assert.ok(await p.locator('[data-act="inventory"]').isDisabled());
+  await act(p, 'pause');
+  await act(p, 'close');
+  await act(p, 'log');
+  assert.match(await p.locator('#modalBody').innerText(), /获得一张道具卡/);
+  assert.doesNotMatch(await p.locator('#modalBody').innerText(), /野生狗奶|野果能量包/);
+  await p.locator('#close').click();
+  await act(p, 'accept');
+  await act(p, 'skipBuy');
+  assert.equal((await getState(p)).phase, 'auction');
+  await act(p, 'bid');
+  assert.equal((await getState(p)).handoff.playerId, 1);
+  await p.clock.runFor(4200);
+  assert.equal((await getState(p)).auction.actor, 1);
+  await p.reload();
+  await enter(p, 'resume');
+  assert.ok(await p.locator('#handoffStage').isVisible());
+  await act(p, 'accept');
+  await act(p, 'passBid');
+  assert.equal((await getState(p)).ownership[1].player, 0);
+  await act(p, 'accept');
+  assert.ok(await p.locator('#showFrame').isHidden(), 'ordinary commerce has no stage');
+  await p.locator('#scene').focus();
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('Enter');
+  assert.ok(await p.locator('[data-act="tile:2"]').evaluate((b) => b === document.activeElement));
+  await p.locator('#close').click();
+  hot.s.players[1].blade = 1;
+  hot.drawCard('chance', 0);
+  await restore(p, hot);
+  assert.ok(await p.locator('#cardStage').isHidden());
+  await act(p, 'accept');
+  await act(p, 'passCard');
+  assert.equal((await getState(p)).handoff.playerId, 0);
+  assert.ok(await p.locator('#cardStage').isHidden());
+  await act(p, 'accept');
+  assert.equal(await p.locator('#showFrame').getAttribute('data-kind'), 'chance');
+  await act(p, 'flip');
+  const card = p.locator('.card-front h4');
+  assert.ok((await card.innerText()).length > 0);
+
+  const match = ParkGame.start({ characters: ['penguin', 'dog', 'whale'], humans: [],
+    difficulty: 'hard', randomStart: true, rounds: 30, seed: 909 });
+  for (let i = 0; i < 15000 && match.s.phase !== 'finished'; i++) assert.ok(match.aiMove());
+  assert.equal(match.s.phase, 'finished');
+  await restore(p, match);
+  assert.equal(await p.locator('.result-seat').count(), 3);
+  assert.equal(await p.locator('.result-seat dl div').count(), 18);
+  assert.match(await p.locator('.podium h3').innerText(), new RegExp(match.char(match.leaders()[0]).name));
+  await shot(p, 'results');
+  await enter(p, 'rematch');
+  const next = await getState(p);
+  assert.equal(next.round, 1);
+  assert.equal(next.maxRounds, 30);
+  assert.equal(next.randomStart, true);
+  assert.equal(next.difficulty, 'hard');
+  assert.deepEqual(next.players.map((p) => p.character), ['penguin', 'dog', 'whale']);
+  assert.ok(next.players.every((p) => !p.human && p.money === 4800));
+  await act(p, 'pause');
+  await act(p, 'autoFast');
+  assert.match(await p.locator('[data-act="autoFast"]').innerText(), /开/);
+  await act(p, 'close');
+  assert.match(await p.locator('#speedLabel').innerText(), /自动/);
+
+  const stock = game();
+  Object.assign(stock.s.market[0], { previous: 100, price: 115, history: [95, 100, 115] });
+  await restore(p, stock);
+  for (const target of ['manage', 'seat:1']) {
+    await act(p, target);
+    assert.match(await p.locator('.stock-quote').first().innerText(), /涨 15/);
+    assert.match(await p.locator('.spark').first().getAttribute('aria-label'), /95、100、115/);
+    await p.locator('#close').click();
+  }
+  await act(p, 'pause');
+  await act(p, 'lobby');
+  await act(p, 'setup');
+  await act(p, 'count:2');
+  await p.locator('[data-seat="0"]').selectOption('penguin');
+  await p.locator('[data-human="1"]').selectOption('human');
+  await p.locator('#difficulty').selectOption('easy');
+  await p.locator('#firstSeat').selectOption('random');
+  await p.locator('#rounds').selectOption('10');
+  await act(p, 'close');
+  assert.equal(await p.locator('#coverParty img').count(), 2);
+  await act(p, 'start');
+  await enter(p, 'new');
+  const configured = await getState(p);
+  assert.equal(configured.maxRounds, 10);
+  assert.equal(configured.difficulty, 'easy');
+  assert.ok(configured.randomStart && configured.handoff);
+  assert.equal(configured.players[0].character, 'penguin');
+  assert.ok(configured.players.every((p) => p.human));
+  const broken = structuredClone(configured);
+  delete broken.market;
+  await p.evaluate((s) => localStorage.setItem('rv.jurassic.v1', JSON.stringify(s)), broken);
+  await p.reload();
+  assert.equal(await p.locator('[data-act="resume"]').count(), 0);
+  await enter(p, 'start');
+  assert.equal((await getState(p)).round, 1);
+  console.log('PASS configured lobby, hotseat auction and interception, private handoff restore, market quotes, offline rematch');
+}
+
 async function boardPage(flat) {
   const c = await browser.newContext({ offline: true, viewport: { width: 1280, height: 800 } });
   if (flat)
@@ -56,12 +241,19 @@ async function boardPage(flat) {
   await p.goto(url);
   return p;
 }
-try {
-  const p = await boardPage(true);
+async function verifyBrowser() {
+  const p = await boardPage(!diceEngine);
   // Freeze the clock between the roll and its first hop, even on a busy test host.
   const epoch = new Date('2026-01-01T12:00:00Z');
+  frozenPage = p;
   await p.clock.install({ time: epoch });
   await p.clock.pauseAt(new Date(epoch.getTime() + 500));
+  if (diceEngine) {
+    await verifySettledDice(p);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(network, []);
+    return;
+  }
   const g = game();
   g.player.pos = 6;
   g.player.forced = 1;
@@ -83,7 +275,7 @@ try {
   await p.clock.runFor(3600);
   assert.deepEqual(await getState(p), snapshot);
   await p.reload();
-  await act(p, 'resume');
+  await enter(p, 'resume');
   const resumed = await getState(p);
   assert.deepEqual(
     [resumed.phase, resumed.moveSteps, resumed.remaining],
@@ -130,6 +322,104 @@ try {
     'PASS bank entry, four transactions, cash & limits, closing day, pause/resume dice, flat board signs',
   );
 
+  // Restore before the first hop and inspect both the large and the compact computer tray.
+  for (const [faces, human, speed] of [
+    [[1, 2, 3], true, 2],
+    [[4, 5, 6], true, 2],
+    [[6, 2], false, 1],
+  ]) {
+    await p.evaluate(
+      (speed) => localStorage.setItem('rv.jurassic.pref.v1', JSON.stringify({ speed })),
+      speed,
+    );
+    const rolled = game([human, !human]);
+    rolled.s.phase = 'moving';
+    rolled.s.dice = faces;
+    rolled.s.remaining = rolled.s.moveTotal = faces.reduce((a, b) => a + b);
+    rolled.s.moveSteps = 0;
+    rolled.player.reverse = true;
+    await restore(p, rolled);
+    const tray = p.locator('#rollStage');
+    await tray.waitFor();
+    assert.equal(await p.locator('#showFrame').getAttribute('data-kind'), 'dice');
+    assert.equal(await tray.evaluate((el) => el.classList.contains('compact')), !human);
+    assert.equal(await tray.locator('strong').evaluate((el) => getComputedStyle(el).opacity), '1');
+    assert.match(await tray.innerText(), new RegExp('倒退 ' + rolled.s.moveTotal + ' 格'));
+    assert.match(await p.locator('.actionbox h3').innerText(), /倒退/);
+    await tray.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
+    await assertRenderedFaces(p, tray, faces);
+    if (screenshots && faces[0] === 4)
+      await tray
+        .locator('.roll-card')
+        .screenshot({ path: resolve(screenshots, 'settled-456.png') });
+    await p.clock.runFor(700);
+    assert.ok(await tray.isVisible(), 'settled dice remain readable at top speed');
+    await tray.locator('.roll-card').click();
+    assert.ok(await tray.isHidden());
+    assert.ok(await p.locator('#showFrame').isHidden());
+    assert.match(
+      await p.locator('.roll-receipt').innerText(),
+      new RegExp('= ' + rolled.s.moveTotal + ' 点'),
+    );
+    await p.clock.runFor(550);
+    assert.ok((await getState(p)).moveSteps > 0);
+  }
+  for (const motion of ['no-preference', 'reduce']) {
+    await p.emulateMedia({ reducedMotion: motion });
+    const cards = game();
+    cards.drawCard('fate', 0);
+    await restore(p, cards);
+    const inner = p.locator('#cardStage .card-inner');
+    const facing = () =>
+      inner.evaluate((el) => {
+        const transform = getComputedStyle(el).transform;
+        return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).m33;
+      });
+    assert.equal(await p.locator('#showFrame').getAttribute('data-kind'), 'fate');
+    assert.equal(await p.locator('#cardStage .card-front').count(), 0);
+    assert.doesNotMatch(await p.locator('#table').innerText(), /打碎恐龙蛋/);
+    assert.ok((await facing()) > 0, 'face-down card must show its back');
+    await act(p, 'flip');
+    await inner.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    assert.ok((await facing()) < 0, 'revealed card must show its front even with reduced motion');
+    assert.match(await p.locator('.card-front').innerText(), /打碎恐龙蛋/);
+    if (motion === 'reduce') await shot(p, 'card-revealed');
+  }
+  const six = ParkGame.start({
+    characters: ['frog', 'whale', 'dog', 'penguin', 'naidan', 'naichong'],
+    humans: [true],
+    seed: 187,
+  });
+  for (const [width, height] of [
+    [1024, 768],
+    [390, 844],
+    [812, 375],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await restore(p, six);
+    const fits = await p.locator('.seat').evaluateAll((seats) =>
+      seats.map((seat) => {
+        const box = seat.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(seat.querySelector('b'));
+        const amount = text.getBoundingClientRect();
+        return amount.left >= box.left && amount.right <= box.right + 1;
+      }),
+    );
+    assert.deepEqual(fits, Array(6).fill(true), 'seat balances fit at ' + width);
+  }
+  await p.locator('#panel [data-act="roll"]').click();
+  await p.clock.runFor(400);
+  assert.ok(await p.locator('#rollStage').isVisible(), 'landscape panel roll button starts a roll');
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await p.evaluate(() => localStorage.removeItem('rv.jurassic.pref.v1'));
+  console.log(
+    'PASS rendered pips 1–6, immediate fast result, reverse movement, retained readout, hidden and revealed cards',
+  );
+  await verifyHotseatAndResults(p);
+  await p.evaluate(() => localStorage.removeItem('rv.jurassic.pref.v1'));
+  frozenPage = null;
   await p.clock.resume();
   const ai = game([false, true]);
   ai.player.forced = 3;
@@ -154,9 +444,17 @@ try {
   );
   assert.ok(times.slice(1).every((item, i) => item[1] - times[i][1] >= 690));
   assert.ok(await p.locator('#aiFeed').isVisible());
+  assert.equal(await p.locator('.feed-toggle').getAttribute('aria-expanded'), 'false');
   await act(p, 'feed');
-  assert.equal(await p.locator('.feed-body').count(), 0);
-  await act(p, 'feed');
+  assert.equal(await p.locator('.feed-toggle').getAttribute('aria-expanded'), 'true');
+  assert.match(await p.locator('#feedList').innerText(), /第 3 步/);
+  assert.ok(await p.locator('#feedList').evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 16));
+  await p.locator('[data-cam="plus"]').click();
+  assert.equal(await p.locator('.feed-toggle').getAttribute('aria-expanded'), 'true');
+  const mapBounds = await p.locator('.mapframe').boundingBox();
+  const feedBounds = await p.locator('#aiFeed').boundingBox();
+  assert.ok(feedBounds.x >= mapBounds.x + mapBounds.width - 1);
+  await shot(p, 'pinned-history');
   await act(p, 'aiJournal');
   const journal = await p.locator('.ai-journal').innerText();
   assert.match(journal, /买入/);
@@ -168,6 +466,7 @@ try {
   assert.equal((await getState(p)).phase, 'intercept');
   await act(p, 'steal');
   assert.equal((await getState(p)).draw.holder, 1);
+  assert.equal(await p.locator('.feed-toggle').getAttribute('aria-expanded'), 'true');
   console.log('PASS computer movement cadence, public log, pause for human interception');
 
   const web = await boardPage(false);
@@ -206,7 +505,15 @@ try {
   ]) {
     await web.setViewportSize({ width, height });
     await restore(web, scene);
-    assert.ok(await web.locator('#rollPrompt').isVisible());
+    const shortLandscape = width > height;
+    assert.equal(await web.locator('#rollPrompt').isVisible(), !shortLandscape);
+    if (shortLandscape) assert.ok(await web.locator('#panel [data-act="roll"]').isVisible());
+    for (const name of ['地格索引', '园区图鉴', '菜单']) {
+      assert.ok(
+        await web.locator('.mapnav').getByRole('button', { name, exact: true }).isVisible(),
+      );
+    }
+    assert.ok(await web.locator('#speedLabel').isVisible());
     assert.ok(
       await web.evaluate(
         () =>
@@ -219,15 +526,65 @@ try {
     assert.ok(panel.y >= map.y + map.height - 2);
     // Real clicks catch a covered fieldnote or zoom control despite visible markup.
     await web.locator('#fieldnote [data-act="bankDesk"]').click();
+    await web
+      .locator('#dialog')
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const bankAction = await web.locator('[data-act="bank:deposit"]').boundingBox();
+    assert.ok(bankAction.height >= 44 && bankAction.width >= 44);
     await web.locator('#close').click();
     await web.locator('[data-cam="plus"]').click();
     await shot(web, 'map-' + width);
   }
-  assert.deepEqual(errors, []);
-  assert.deepEqual(network, []);
+  await web.locator('.mapnav [data-act="codex"]').click();
+  await web.waitForFunction(() => {
+    const canvas = document.getElementById('codexCanvas');
+    return (
+      canvas &&
+      Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight) < 0.02
+    );
+  });
+  await web.locator('#close').click();
+
+  // A lost WebGL context must preserve both the pawns and the selected tile,
+  // even when the human keeps the same turn and no new game render is requested.
+  await web
+    .locator('#scene canvas')
+    .evaluate((c) => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await web.locator('.flatboard button').nth(7).waitFor();
+  assert.equal(await web.locator('.flatboard button').count(), 36);
+  const bankTile = web.locator('.flatboard button').nth(7);
+  assert.match(await bankTile.innerText(), /●1/);
+  assert.equal(await bankTile.evaluate((el) => el.style.outlineStyle), 'solid');
+  await web.locator('.flatboard button').nth(1).click();
+  assert.match(await web.locator('#fieldnote').innerText(), /梁龙/);
   console.log(
     'PASS offline WebGL, map-centered three dice, zoom details, desktop and mobile viewport controls',
   );
+
+  // Nothing left to do: the turn ends by itself after 3 s unless the player holds it.
+  const idle = await boardPage(false);
+  const quiet = game();
+  quiet.player.pos = 2;
+  quiet.s.phase = 'end';
+  await restore(idle, quiet);
+  await idle.locator('#endCount').waitFor({ state: 'attached' });
+  await idle.waitForFunction(() => /[1-3] 秒/.test(document.getElementById('endCount')?.textContent));
+  await idle.locator('[data-act="holdEnd"]').dispatchEvent('click');
+  await idle.waitForTimeout(3400);
+  assert.equal((await getState(idle)).phase, 'end');
+  assert.equal(await idle.locator('#endCount').count(), 0);
+  await restore(idle, quiet);
+  await idle.waitForFunction(
+    () => JSON.parse(localStorage.getItem('rv.jurassic.v1'))?.current !== 0,
+    null,
+    { timeout: 6000 },
+  );
+  assert.deepEqual(errors, []);
+  assert.deepEqual(network, []);
+  console.log('PASS auto end after 3 s countdown, hold to keep the turn');
+}
+try {
+  await verifyBrowser();
 } finally {
   await browser.close();
 }

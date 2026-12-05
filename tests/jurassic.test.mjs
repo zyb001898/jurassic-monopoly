@@ -124,20 +124,61 @@ test('未知卡只转手一次；举盾、罚款与破产都归最终持有人',
   assert.equal(g.s.phase, 'end');
   assert.equal(g.s.players[2].alive, false);
 });
-test('奶蛋和工程队不能升级餐饮设施，卖掉一店即恢复单价', () => {
+test('餐饮最多扩建两级；咖啡馆固定收费；卖掉一店即恢复单价', () => {
   const g = make(['naidan', 'frog']);
   own(g, 5, 0);
   own(g, 21, 0);
   g.player.pos = 5;
   g.player.departures = 3;
   g.roll();
-  assert.equal(g.s.ownership[5].level, 0);
-  assert.equal(g.cardTargets('build').length, 0);
+  assert.equal(g.s.ownership[5].level, 1);
+  g.s.ownership[5].level = 2;
+  g.s.ownership[21].level = 2;
+  assert.equal(g.cardTargets('build').filter((t) => TILES[t.id].meal).length, 0);
   g.s.phase = 'end';
   g.player.buildSite = 5;
   assert.equal(g.upgrade(5), false);
+  assert.equal(g.rent(21, 0), 600);
   g.sell(21);
   assert.equal(g.rent(5, 0, g.player, 6), 900);
+  assert.equal(g.rent(5, 2, g.player, 6), 1500);
+});
+test('途经自家地可升级一次；地质馆九折；事件推动股价，休市日分红', () => {
+  const g = make(['frog', 'whale']);
+  own(g, 2, 0);
+  g.player.pos = 1;
+  g.player.forced = 3;
+  while (g.s.phase !== 'moving') g.roll();
+  while (g.s.phase === 'moving') g.step();
+  assert.equal(g.player.pos, 4);
+  while (g.s.phase !== 'end') g.aiMove();
+  assert.ok(g.upgradeSites().includes(2));
+  const before = g.player.money;
+  assert.ok(g.upgrade(2));
+  assert.equal(g.s.ownership[2].level, 1);
+  assert.ok(g.player.money < before);
+  assert.deepEqual(g.upgradeSites(), []);
+  assert.ok(g.s.market[0].news, '河谷片区建设推高河谷园艺');
+  g.end();
+  assert.deepEqual(g.s.players[0].passedOwn, []);
+  const p = g.player;
+  p.pos = 32;
+  p.forced = 1;
+  while (g.s.phase !== 'moving') g.roll();
+  while (g.s.phase === 'moving') g.step();
+  assert.equal(p.broker, true);
+  const price = g.s.market[1].price,
+    cash = p.money;
+  assert.ok(g.trade(1, 5));
+  assert.equal(cash - p.money, 5 * Math.round(price * 0.9));
+  assert.equal(g.s.market[1].price, price);
+  g.end();
+  assert.equal(p.broker, false);
+  g.s.round = 7;
+  const held = p.money,
+    rate = Math.floor(g.s.market[1].price * 0.95 * 0.06);
+  g.marketTick();
+  assert.ok(p.money - held >= 5 * rate, '休市日发放分红');
 });
 for (const count of [2, 4, 6])
   test(count + ' 席纯电脑局走到最终排名', () => {
@@ -302,4 +343,66 @@ test('多骰、反向与快慢速展示使用同一组已存点数', () => {
 test('36 个独立的地名与效果牌堆分别标注', () => {
   assert.equal(new Set(TILES.map((t) => t.name)).size, 36);
   assert.equal(TILES.filter((t) => t.kind === 'event').length, 4);
+});
+
+test('随机先手控制完整一轮，读档再来一局保留席位和难度', () => {
+  const config = { characters: ORDER.slice(0, 4), humans: [false, true, true, false],
+    rounds: 20, randomStart: true, difficulty: 'hard', seed: 187 };
+  const g = ParkGame.start(config), first = g.s.current;
+  assert.equal(first, ParkGame.start(config).s.current);
+  assert.equal(g.s.firstPlayer, first);
+  assert.deepEqual(g.s.handoff, config.humans[first] ? { playerId: first } : null);
+  for (let i = 0; i < 4; i++) {
+    g.s.handoff = null;
+    g.s.phase = 'end';
+    assert.ok(g.end());
+    assert.equal(g.s.round, i === 3 ? 2 : 1);
+  }
+  const next = clone(g).rematch();
+  assert.deepEqual(next.s.players.map((p) => p.human), config.humans);
+  assert.deepEqual(next.s.players.map((p) => p.character), config.characters);
+  assert.equal(next.s.maxRounds, 20);
+  assert.equal(next.s.randomStart, true);
+  assert.equal(next.s.difficulty, 'hard');
+  assert.equal(next.s.round, 1);
+  assert.ok(next.s.players.every((p) => p.money === 4800 && p.difficulty === 'hard'));
+});
+test('电脑难度实际改变购地决策，旧局按固定第一席复赛', () => {
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const g = ParkGame.start({ difficulty, humans: [] });
+    g.player.pos = 1;
+    g.player.money = TILES[1].price + 400;
+    g.s.phase = 'buy';
+    assert.ok(g.aiMove());
+    assert.equal(g.s.ownership[1]?.player === 0, difficulty === 'hard');
+  }
+  const g = make();
+  delete g.s.randomStart;
+  delete g.s.difficulty;
+  const newGame = clone(g).rematch();
+  assert.equal(newGame.s.difficulty, 'normal');
+  assert.equal(newGame.s.current, 0);
+  assert.ok(newGame.s.players.every((p) => !p.human));
+});
+
+test('行情或当前决策损坏时返回大厅，完整旧档补齐走势', () => {
+  const snapshot = () => structuredClone(make().s);
+  for (const damage of [
+    (s) => delete s.market,
+    (s) => { s.market[1] = null; },
+    (s) => { s.market[1].history = 'broken'; },
+    (s) => { s.players[0] = null; },
+    (s) => { s.phase = 'cardEffect'; s.draw = null; },
+    (s) => { s.phase = 'auction'; s.auction = {}; },
+  ]) {
+    const s = snapshot();
+    damage(s);
+    assert.equal(ParkGame.load(s), null);
+  }
+  const s = snapshot();
+  delete s.market[0].history;
+  delete s.market[0].previous;
+  const [first] = ParkGame.load(s).s.market;
+  assert.deepEqual(first.history, [first.price]);
+  assert.equal(first.previous, first.price);
 });

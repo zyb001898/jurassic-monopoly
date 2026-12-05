@@ -92,6 +92,17 @@ function face(p, z, y, spread = 0.25) {
     egg(p, '#fff5d2', side * spread - 0.016, y + 0.029, z + 0.035, 0.019);
   }
 }
+// Explorer hat shared by every pawn: khaki brim, crown and a leather band.
+function safariHat(p, x, y, z, size = 1, tilt = 0) {
+  const h = group(p, x, y, z);
+  h.scale.setScalar(size);
+  h.rotation.z = tilt;
+  cyl(h, '#cfae6e', 0, 0, 0, 0.4, 0.42, 0.045, 24);
+  cyl(h, '#ddc183', 0, 0.12, 0, 0.21, 0.25, 0.22, 20);
+  cyl(h, '#6b4a2e', 0, 0.06, 0, 0.255, 0.255, 0.06, 20);
+  egg(h, '#ddc183', 0, 0.23, 0, 0.21, 0.07, 0.21);
+  return h;
+}
 export function pawn(p, id, color) {
   const g = group(p),
     body = group(g);
@@ -103,6 +114,8 @@ export function pawn(p, id, color) {
     const scale = 1.68 / (bounds.max.y - bounds.min.y);
     orig.scale.setScalar(scale);
     orig.position.y = 0.13 - bounds.min.y * scale;
+    const width = Math.min(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) * scale;
+    safariHat(body, 0, 1.77, 0.02, Math.max(0.75, Math.min(1.15, width / 0.95)), 0.08);
     return {
       g,
       pose: (t, m, k) =>
@@ -134,6 +147,10 @@ export function pawn(p, id, color) {
     egg(body, cream, 0, 1.09, 0.34, 0.37, 0.23, 0.18);
     egg(body, '#3f362c', 0, 1.22, 0.53, 0.11, 0.075, 0.05);
     face(body, 0.419, 1.36);
+    safariHat(body, 0, 1.68, 0, 1.05, 0.06);
+    // Leather satchel strap and pouch.
+    rod(body, '#7a4f2c', [-0.34, 1.12, 0.3], [0.3, 0.55, 0.36], 0.035);
+    box(body, '#8a5a32', 0.36, 0.58, 0.28, 0.2, 0.18, 0.1, true);
     egg(armL, tan, -0.1, -0.14, 0.19, 0.16, 0.23, 0.17);
     egg(armR, tan, 0.1, -0.14, 0.19, 0.16, 0.23, 0.17);
     const shield = group(armL, -0.17, -0.02, 0.34);
@@ -154,6 +171,7 @@ export function pawn(p, id, color) {
     for (let i = -1; i <= 1; i++) egg(body, '#343331', i * 0.18, 1.64, 0.44, 0.14, 0.1, 0.055);
     egg(body, orange, 0, 1.81, 0.36, 0.21, 0.11, 0.18);
     face(body, 0.492, 1.43, 0.17);
+    safariHat(body, 0, 1.9, -0.02, 1.0, -0.06);
     for (const k of [-1, 1]) {
       egg(body, orange, k * 0.27, 0.22, 0.14, 0.22, 0.13, 0.28);
       egg(k < 0 ? armL : armR, ink, k * 0.11, -0.15, 0, 0.15, 0.35, 0.18).rotation.z = k * 0.3;
@@ -173,6 +191,7 @@ export function pawn(p, id, color) {
       egg(body, blue, i * 0.13, 1.55 + (0.08 * i) / 2, 0.39, 0.14, 0.12, 0.1);
     }
     face(body, 0.492, 1.34, 0.17);
+    safariHat(body, 0, 1.86, -0.04, 1.0, 0.05);
     rod(body, blue, [0, 0.4, -0.25], [0.45, 0.55, -0.82], 0.17, 0.12);
     for (const k of [-1, 1])
       egg(body, blue, 0.45 + k * 0.17, 0.59, -0.82, 0.25, 0.1, 0.13).rotation.z = k * 0.35;

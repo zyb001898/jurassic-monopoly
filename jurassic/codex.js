@@ -116,6 +116,8 @@ export function createCodex(canvas, kind) {
   canvas.onpointerup = canvas.onpointercancel = () => {
     dragging = null;
   };
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
   resize();
   show(kind);
   frame = requestAnimationFrame(tick);
@@ -123,6 +125,7 @@ export function createCodex(canvas, kind) {
     show,
     react: () => model?.react(),
     dispose() {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
       renderer.dispose();

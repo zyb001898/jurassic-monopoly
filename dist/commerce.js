@@ -6,8 +6,8 @@ const int=n=>Number.isSafeInteger(n)&&n>=0;
 export const commerceEnabled=s=>s.players.filter(p=>p.human).length<=1;
 export const auctionStart=(g,id)=>Math.max(RULES.auctionUnit,Math.ceil(g.tiles[id].price*RULES.auctionStartRatio/RULES.auctionUnit)*RULES.auctionUnit);
 export const auctionMinimum=g=>g.s.auction.leader===null?auctionStart(g,g.s.auction.tile):g.s.auction.bid+RULES.auctionIncrement;
-export function startAuction(g){
- const s=g.s;if(!commerceEnabled(s))return false;
+export function startAuction(g,allowHotseat=false){
+ const s=g.s;if(!allowHotseat&&!commerceEnabled(s))return false;
  const eligible=Array.from({length:s.players.length},(_,i)=>(s.current+i)%s.players.length).filter(i=>s.players[i].alive);
  s.auction={tile:g.player.pos,actor:eligible[0],eligible,passed:[],bid:0,leader:null};s.phase='auction';return true;
 }

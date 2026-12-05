@@ -8,62 +8,54 @@ const angles = [
   [90, 0],
   [0, 180],
 ];
-// One cube per face. `live` adds the tumble; the first die is the one that prices a meal.
+const stagger = 70;
+
+function dieFace(value, direction = '') {
+  const pips = dots[value - 1]
+    .map(
+      (slot) =>
+        '<i style="grid-area:' + (Math.floor(slot / 3) + 1) + ' / ' + ((slot % 3) + 1) + '"></i>',
+    )
+    .join('');
+  return '<span class="die-face' + direction + '">' + pips + '</span>';
+}
+
 export function diceCubes(faces, live = true) {
   return faces
     .map((n, i) => {
+      if (!live) return '<span class="die-view mini">' + dieFace(n) + '</span>';
       const [x, y] = angles[n - 1];
-      const sides = dots
-        .map(
-          (indices, side) =>
-            '<span class="die-face side-' +
-            (side + 1) +
-            '">' +
-            indices
-              .map(
-                (at) =>
-                  '<i style="grid-area:' +
-                  (Math.floor(at / 3) + 1) +
-                  ' / ' +
-                  ((at % 3) + 1) +
-                  '"></i>',
-              )
-              .join('') +
-            '</span>',
-        )
-        .join('');
+      const label = i === 0 && faces.length > 1 ? ' data-meal="计餐"' : '';
+      const sides = dots.map((_, side) => dieFace(side + 1, ' side-' + (side + 1))).join('');
       return (
-        '<span class="die-view' +
-        (live ? '' : ' mini') +
-        '"' +
-        (live && i === 0 && faces.length > 1 ? ' data-meal="计餐"' : '') +
-        '><span class="' +
-        (live ? 'die-cube' : 'die-mini') +
-        '" style="--rx:' +
+        '<span class="die-view"' +
+        label +
+        ' style="--offset:' + i * stagger + 'ms"><span class="die-cube" style="--rx:' +
         x +
         'deg;--ry:' +
         y +
-        'deg;--offset:' +
-        i * 70 +
-        'ms">' +
+        'deg">' +
         sides +
-        '<span class="die-core"></span></span></span>'
+        '</span>' + dieFace(n, ' settled-face') + '</span>'
       );
     })
     .join('');
 }
-// `speed` accepts the legacy boolean (false = slow narration, true = fast) and the 0–2 levels.
+
+// Legacy preferences used a boolean before the speed selector had three levels.
 const level = (speed) => (speed === true ? 1 : speed === false ? 0 : speed);
 export function showDice(host, faces, name, reverse, speed, opts = {}) {
-  const total = faces.reduce((sum, n) => sum + n, 0),
-    lv = level(speed);
-  host.style.setProperty('--tumble', lv === 0 ? '820ms' : lv === 1 ? '460ms' : '320ms');
+  const total = faces.reduce((sum, n) => sum + n, 0);
+  const lv = level(speed);
+  const tumble = [820, 460, 320][lv];
+  const hold = [850, 650, 500][lv];
+  host.style.setProperty('--tumble', tumble + 'ms');
   host.classList?.toggle('compact', !!opts.compact);
   host.innerHTML =
     '<div class="roll-card" title="点击跳过"><span>' +
     name +
     ' 掷骰</span><div class="roll-cubes" aria-hidden="true">' +
-    diceCubes(faces, true) +
+    diceCubes(faces) +
     '</div><strong>' +
     faces.join(' + ') +
     ' 点 · ' +
@@ -74,7 +66,9 @@ export function showDice(host, faces, name, reverse, speed, opts = {}) {
     (faces.length > 1 ? '<small>第 1 枚计餐费</small>' : '') +
     '</div>';
   host.hidden = false;
+  return tumble + stagger * (faces.length - 1) + hold;
 }
+
 export function stepDelay(human, speed) {
   const lv = level(speed);
   if (human) return lv === 0 ? 430 : lv === 1 ? 260 : 200;

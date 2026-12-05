@@ -1,4 +1,4 @@
-import { ParkGame, auctionMinimum } from './game.js';
+import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS } from './game.js';
 import {
   CAST,
   ORDER,
@@ -11,6 +11,7 @@ import {
   CARD_NAMES,
   money,
 } from './park.js';
+import { publicLog } from '../dist/hotseat.js';
 import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
@@ -66,6 +67,7 @@ function icon(k) {
 document.querySelectorAll('[data-icon]').forEach((e) => (e.innerHTML = icon(e.dataset.icon)));
 document.documentElement.style.setProperty('--pass', 'url("' + art.pass + '")');
 document.documentElement.style.setProperty('--cover', 'url("' + art.cover + '")');
+document.documentElement.style.setProperty('--backdrop', 'url("' + art.backdrop + '")');
 const BANK = 'rv.jurassic.v1',
   prefs = 'rv.jurassic.pref.v1';
 function read(k) {
@@ -85,7 +87,7 @@ function write(k, v) {
 }
 const config = read(prefs) || {};
 let sound = config.sound !== false,
-  speed = Number.isInteger(config.speed) ? config.speed : config.fast ? 1 : 0,
+  speed = [0, 1, 2].includes(config.speed) ? config.speed : config.fast ? 1 : 0,
   mode = 'lobby',
   g,
   board,
@@ -98,12 +100,25 @@ let sound = config.sound !== false,
 let chars = ORDER.slice(0, 6),
   humans = [true, false, false, false, false, false],
   count = 4,
-  rounds = 30;
-// On a phone the feed would cover the map, so it starts folded unless the player chose otherwise.
-let feedPref = config.feedOpen;
-let feedAuto = false,
-  showingDice = false,
-  feedOpen = feedPref ?? !matchMedia('(max-width: 730px)').matches;
+  rounds = 30,
+  difficulty = 'normal',
+  randomStart = false;
+const LEVEL_NAMES = { easy: '轻松', normal: '普通', hard: '进阶' };
+let autoFast = config.autoFast === true,
+  follow = config.follow !== false,
+  autoEnd = config.autoEnd !== false,
+  endHold = null,
+  endTimer = 0,
+  endAt = 0,
+  stockLot = 1,
+  seenHistory = 0,
+  billKey = '',
+  feedOpen = false,
+  lastFeedEntry,
+  nextFeedGroup = 1,
+  diceDisplayMs = 0,
+  loading = false;
+const feedGroupIds = new WeakMap();
 let bankAmount = '300',
   bankMessage = '',
   codexKind = 'long',
@@ -112,6 +127,12 @@ let bankAmount = '300',
 const audio = soundBank();
 audio.enable(sound);
 audio.prepare();
+const logNames = Object.entries(CARD_NAMES).map(([key, name]) => [CARDS[key].name, name]);
+function parkLog(line) {
+  let value = publicLog(g.s, line || '');
+  for (const [old, name] of logNames) value = value.replaceAll(old, name);
+  return value;
+}
 function displayName(p) {
   return CAST[p.character].name;
 }
@@ -149,7 +170,7 @@ function save() {
   if (mode === 'play' && !g.s.demo) saveOK = write(BANK, g.s);
 }
 function settings() {
-  write(prefs, { sound, speed, feedOpen: feedPref });
+  write(prefs, { sound, speed, autoFast, follow, autoEnd });
   audio.enable(sound);
   document.querySelectorAll('[data-act="audio"]').forEach((b) => {
     b.innerHTML = icon(sound ? 'sound' : 'mute');
@@ -160,7 +181,7 @@ const facility = {
   start: '经过起点收入 400 元、25 点券，并结算过圈技。',
   bank: '经过或停留可存取款、借还款，逢第 3、10、17… 轮休息。',
   shop: '领取点券和一张卡，可购买道具或交通工具。',
-  stock: '查看四家园区企业的股价，逢每第七轮休市。',
+  stock: '落地当回合买入股票九折。每第七轮休市并按持股分红。',
   chance: '机会牌先扣在桌上，其他持刀玩家可以抢牌。',
   fate: '翻牌后由最终持有人承担效果，可使用盾。',
   hospital: '普通探访可继续行动，受伤送医后暂停一次。',
@@ -185,13 +206,13 @@ function field() {
           fate: '抽取命运卡',
           bank: '存取与借贷',
           shop: '道具与车辆',
-          stock: '园区股市',
+          stock: '九折认购',
           hospital: '探访与休养',
           jail: '园区检查',
           cable: '免费乘索道',
         }[t.tag];
   const quote = t.meal
-    ? '点数 × 150' + (s.paired(t.id) ? ' × 2' : '')
+    ? mealFormula(t.id, o?.level || 0, '点数', s.paired(t.id))
     : t.kind === 'property'
       ? '挂牌租金 ' + money(s.rent(t.id))
       : '';
@@ -215,10 +236,10 @@ function field() {
 function lobby() {
   const stored = ParkGame.load(read(BANK)),
     people = humans.slice(0, count).filter(Boolean).length;
+  $('coverParty').innerHTML = '<strong>本局探险队</strong><div>' +
+    chars.slice(0, count).map((c) => '<span title="' + CAST[c].name + '">' + img(c) + '</span>').join('') + '</div>';
   $('lobbyActions').innerHTML =
-    '<button class="party-summary" data-act="setup"><span class="portrait-stack">' +
-    chars.slice(0, count).map(img).join('') +
-    '</span><span><b>' +
+    '<button class="party-summary" data-act="setup"><span><b>' +
     people +
     ' 位真人 · ' +
     (count - people) +
@@ -256,6 +277,181 @@ const deckOf = (card) => Object.keys(EVENTS).find((d) => EVENTS[d].includes(card
 const effectIcon = (card) =>
   ({ cash: 'cash', fine: 'fare', tickets: 'pass', teleport: 'gondola', market: 'market' })[card.effect] ||
   (card.n === 30 ? 'bars' : 'ward');
+function effectiveSpeed() {
+  return autoFast && !g.actor.human ? Math.max(1, speed) : speed;
+}
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Card illustrations generated for the park; fall back to the line icon when missing.
+function cardArt(key, fallback) {
+  const src = art.cards?.[key];
+  return src ? '<img alt="" src="' + src + '">' : icon(fallback);
+}
+const eventKey = (card) => {
+  const deck = deckOf(card);
+  return deck + '-' + EVENTS[deck].indexOf(card);
+};
+// Auto-end: a human turn with nothing left to decide ends after a short countdown.
+const endKey = () => g.s.round + ':' + g.s.current;
+function endPending() {
+  const p = g.player;
+  return !!(
+    g.upgradeSites().length ||
+    g.canShop() ||
+    (p.broker && !stockClosed(g.s.round)) ||
+    (p.pos === 7 && g.canBank())
+  );
+}
+function endCountdown() {
+  clearInterval(endTimer);
+  endTimer = 0;
+  if (
+    !autoEnd || mode !== 'play' || modal || loading || g.s.handoff || g.s.phase !== 'end' ||
+    !g.actor.human || g.actor.id !== g.s.current || endHold === endKey() || endPending()
+  )
+    return;
+  endAt = performance.now() + 3000;
+  const tick = () => {
+    const left = Math.ceil((endAt - performance.now()) / 1000),
+      el = $('endCount');
+    if (el) el.textContent = ' · ' + Math.max(0, left) + ' 秒';
+    if (left <= 0) {
+      clearInterval(endTimer);
+      endTimer = 0;
+      act('end');
+    }
+  };
+  tick();
+  endTimer = setInterval(tick, 200);
+}
+const boardInfo = {
+  rentLabel(id) {
+    const o = g?.s.ownership[id],
+      t = TILES[id];
+    if (!o) return '';
+    if (g.s.players[o.player].skip) return '停业';
+    if (t.meal && t.tag !== 'cafe') return '×' + (150 + 50 * o.level) * (g.paired(id) ? 2 : 1);
+    return money(g.rent(id));
+  },
+  tip(id) {
+    const t = TILES[id],
+      o = g?.s.ownership[id];
+    let line = facility[t.tag] || ZONES[t.group];
+    if (t.kind === 'property')
+      line = o
+        ? esc(shortName(g.s.players[o.player].character)) + ' · ' + o.level + ' 级 · ' +
+          (t.meal ? mealFormula(id, o.level, '点数', g.paired(id)) : '租金 ' + money(g.rent(id)))
+        : '无主 · 购价 ' + money(t.price);
+    return '<b>' + String(id + 1).padStart(2, '0') + ' ' + t.name + '</b><small>' + line + '</small>';
+  },
+};
+// Coins travel between the space where money changed hands and the seats involved.
+function flyCoins(before, tile) {
+  if (!board?.project || effectiveSpeed() === 2 || reducedMotion()) return;
+  const spot = board.project(tile);
+  if (!spot) return;
+  const scene = $('scene').getBoundingClientRect(),
+    sx = scene.left + spot.x,
+    sy = scene.top + spot.y;
+  g.s.players.forEach((q, i) => {
+    const d = q.money - (before[i] ?? q.money);
+    if (Math.abs(d) < 50) return;
+    const seat = $('panel').querySelector('[data-act="seat:' + i + '"]');
+    if (!seat) return;
+    const r = seat.getBoundingClientRect(),
+      tx = r.right - 40,
+      ty = r.top + r.height / 2;
+    const [ax, ay, bx, by] = d > 0 ? [sx, sy, tx, ty] : [tx, ty, sx, sy];
+    const n = Math.min(9, 3 + Math.floor(Math.abs(d) / 300));
+    for (let k = 0; k < n; k++) {
+      const c = document.createElement('i');
+      c.className = 'coin';
+      document.body.append(c);
+      const mx = (ax + bx) / 2 + (Math.random() - 0.5) * 70,
+        my = Math.min(ay, by) - 70 - Math.random() * 50;
+      const anim = c.animate(
+        [
+          { transform: 'translate(' + ax + 'px,' + ay + 'px) scale(.5)', opacity: 0 },
+          { transform: 'translate(' + mx + 'px,' + my + 'px) scale(1)', opacity: 1, offset: 0.45 },
+          { transform: 'translate(' + bx + 'px,' + by + 'px) scale(.7)', opacity: 0.9 },
+        ],
+        { duration: 760, delay: k * 60, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'backwards' },
+      );
+      anim.onfinish = anim.oncancel = () => c.remove();
+    }
+  });
+}
+let billStamp = '';
+function billStage() {
+  const el = $('billStage'),
+    s = g.s,
+    i = s.invoice;
+  const key = s.phase === 'rent' && i && !s.handoff ? [i.tile, i.owner, i.raw, s.current].join(':') : '';
+  if (key === billKey) return;
+  if (!key) {
+    const card = el.querySelector('.bill');
+    billKey = '';
+    if (card && billStamp && !el.hidden) {
+      card.insertAdjacentHTML('beforeend', '<b class="stamp">' + billStamp + '</b>');
+      billStamp = '';
+      setTimeout(() => {
+        if (!billKey) el.hidden = true;
+      }, effectiveSpeed() === 2 ? 450 : 1100);
+    } else el.hidden = true;
+    return;
+  }
+  billKey = key;
+  const t = TILES[i.tile],
+    level = s.ownership[i.tile]?.level || 0;
+  const lines = t.meal
+    ? t.tag === 'cafe'
+      ? ['咖啡馆固定 ' + money(300 + 100 * level), i.paired ? '双店 × 2' : '', '送 ' + CAFE_COUPONS + ' 点券']
+      : ['计餐骰 ' + i.die + ' 点', '× ' + (150 + 50 * level) + ' 元', i.paired ? '双店 × 2' : '']
+    : ['挂牌租金', level ? level + ' 级设施' : '空地'];
+  el.innerHTML =
+    '<div class="bill' + (t.meal ? ' meal' : '') + '"><header>' + icon(t.meal ? 'cash' : 'fare') + esc(t.name) +
+    '</header><div class="bill-lines">' +
+    lines.filter(Boolean).map((l, k) => '<span style="--k:' + k + '">' + l + '</span>').join('') +
+    '</div><strong>' + money(i.raw) + '</strong><footer>' +
+    esc(shortName(g.player.character)) + ' → ' + esc(shortName(s.players[i.owner].character)) +
+    '</footer></div>';
+  el.hidden = false;
+}
+let summaryTurn = '',
+  lastSeenEntry = null;
+// When control returns to a person, summarise what the computers did meanwhile.
+function turnSummary() {
+  const s = g.s,
+    el = $('turnSummary'),
+    turn = s.round + ':' + s.current;
+  if (s.phase !== 'roll' || !g.actor.human || s.handoff || turn === summaryTurn) return;
+  summaryTurn = turn;
+  const hist = s.aiHistory,
+    from = lastSeenEntry ? hist.indexOf(lastSeenEntry) + 1 : hist.length;
+  lastSeenEntry = hist.at(-1) || null;
+  const key = /买下|支付|租金|建成|升级|加盖|扩建|拍得|募米|破产|抢走|免去|收购|分红/;
+  const rows = [];
+  for (const e of hist.slice(Math.max(0, from)))
+    for (const line of e.lines)
+      if (key.test(line) && !/^第 \d+ 步/.test(line))
+        rows.push(esc(shortName(s.players[e.seat].character)) + '：' + esc(parkLog(line)));
+  if (!rows.length) return;
+  el.innerHTML = '<b>' + icon('list') + '他人回合</b>' + rows.slice(-4).map((r) => '<span>' + r + '</span>').join('');
+  el.hidden = false;
+  clearTimeout(el.timer);
+  el.timer = setTimeout(() => (el.hidden = true), 4500);
+}
+function stepBubble() {
+  const el = $('stepBubble'),
+    s = g.s;
+  const show = s.phase === 'moving' && s.remaining > 0 && !s.handoff && !diceDisplayMs && board?.project;
+  const at = show && board.project(null, s.current);
+  el.hidden = !at;
+  if (!at) return;
+  el.textContent = s.remaining;
+  el.style.left = at.x + 'px';
+  el.style.top = at.y - 18 + 'px';
+  el.style.setProperty('--seat', SEATS[s.current]);
+}
 function actionBox() {
   const s = g.s,
     p = g.player,
@@ -276,9 +472,7 @@ function actionBox() {
       displayName(a) +
       '</h3><p>第 ' +
       (a.id + 1) +
-      ' 席操作。</p>' +
-      btn('accept', '已经接手', 'primary') +
-      '</div>'
+      ' 席，请在地图中央确认。</p></div>'
     );
   }
   if (ph === 'finished') {
@@ -300,18 +494,22 @@ function actionBox() {
     action(
       'roll',
       icon('dice') + (p.skip ? '结算休养' : p.forced ? '掷出 ' + p.forced + ' 点' : '掷骰子'),
+      'primary roll-inline',
     );
   } else if (ph === 'moving') {
-    title = '沿园区前进';
+    title = p.reverse ? '沿园区倒退' : '沿园区前进';
     desc = t.name + ' · 还剩 ' + s.remaining + ' 步';
-    card = '<div class="dice" aria-label="骰面 ' + s.dice.join('、') + '">' + diceCubes(s.dice, false) + '</div>';
   } else if (ph === 'buy') {
     title = t.name;
     desc =
       '经营权 ' +
       money(t.price) +
       ' · ' +
-      (t.meal ? '租金按行走骰面计算' : '初始租金 ' + money(t.baseRent));
+      (t.meal
+        ? t.tag === 'cafe'
+          ? '固定收费 ' + money(300) + '，客人获赠 ' + CAFE_COUPONS + ' 点券'
+          : '按计餐骰 × 150 收费'
+        : '初始租金 ' + money(t.baseRent));
     action('buy', '购买 ' + money(t.price), 'primary', p.money < t.price);
     action('skipBuy', '放弃购买', 'secondary');
   } else if (ph === 'auction') {
@@ -340,7 +538,7 @@ function actionBox() {
     const due = g.payment(i.raw, i.owner);
     desc =
       (t.meal
-        ? i.die + ' × 150' + (i.paired ? ' × 2（双店）' : '（单店）') + ' = ' + money(i.raw)
+        ? mealFormula(i.tile, s.ownership[i.tile]?.level || 0, i.die, i.paired) + ' = ' + money(i.raw)
         : '挂牌租金 ' + money(i.raw)) +
       ' · 业主 ' +
       displayName(s.players[i.owner]);
@@ -397,8 +595,20 @@ function actionBox() {
   } else if (ph === 'end') {
     title = '本次行动完成';
     desc = t.name + ' · ' + stat(p);
-    if (g.canUpgrade(p.pos)) action('upgrade', '建设一级 ' + money(g.buildPrice(t)), 'secondary');
-    action('end', '结束回合 ' + icon('arrow'));
+    for (const id of g.upgradeSites().slice(0, 3)) {
+      const here = id === p.pos,
+        lv = s.ownership[id].level;
+      action(
+        'upgrade:' + id,
+        (here ? '' : '途经 · ' + TILES[id].name + ' ') +
+          (TILES[id].meal ? '扩建 ' : '建设 ') + (lv + 1) + ' 级 ' + money(g.buildPrice(TILES[id])),
+        'secondary',
+      );
+    }
+    if (p.broker && !stockClosed(s.round)) action('manage', icon('market') + '地质馆 · 九折认购', 'secondary');
+    const counting = h && autoEnd && !endPending() && endHold !== endKey();
+    action('end', '结束回合' + (counting ? '<span class="end-count" id="endCount"></span>' : ' ' + icon('arrow')));
+    if (counting) action('holdEnd', '再看看', 'secondary');
   }
   if (h && g.canBank()) action('bankDesk', '银行 · 存取借贷', 'secondary');
   if (!h && !['moving', 'rice'].includes(ph)) desc += '　电脑正在操作。';
@@ -442,7 +652,12 @@ function gamePanel() {
         '</b></button>',
     )
     .join('');
-  const withheld = s.handoff;
+  const withheld = s.handoff || !privateViewer();
+  const heldCount = viewer().heldEvents.length;
+  const receipt = s.moveTotal > 0
+    ? '<span class="roll-receipt"><span class="dice" aria-hidden="true">' + diceCubes(s.dice, false) +
+      '</span>最近掷骰 <b>' + s.dice.join(' + ') + (s.dice.length > 1 ? ' = ' + s.moveTotal : '') + ' 点</b></span>'
+    : '';
   $('roundInfo').textContent =
     (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮';
   $('panel').innerHTML =
@@ -461,7 +676,7 @@ function gamePanel() {
     '<div class="tools">' +
     btn(
       'inventory',
-      icon('bag') + '背包' + (p.heldEvents.length ? ' · ' + p.heldEvents.length : ''),
+      icon('bag') + '背包' + (!withheld && heldCount ? ' · ' + heldCount : ''),
       'tool',
       !!withheld,
     ) +
@@ -472,9 +687,7 @@ function gamePanel() {
     '</div>' +
     btn('log', icon('list') + '流水', 'logbtn') +
     '</div>' +
-    '<div class="tinylog" role="status">' +
-      esc(s.logs[0]?.text) +
-      '</div>';
+    '<div class="tinylog">' + receipt + '<span role="status">' + esc(s.handoff ? '等待下一位玩家接手。' : parkLog(s.logs[0]?.text)) + '</span></div>';
   for (const q of s.players) {
     const before = lastMoney[q.id];
     lastMoney[q.id] = q.money;
@@ -503,15 +716,72 @@ function feedRows(entries) {
     .reverse()
     .map(
       (e) =>
-        '<li><b>第 ' +
+        '<li' + (e.groupId ? ' data-group="' + e.groupId + '"' : '') + '><b>第 ' +
         e.round +
-        ' 轮 · ' +
+        ' 轮 · 第 ' + (e.seat + 1) + ' 席 · ' +
         esc(shortName(g.s.players[e.seat].character)) +
         '</b>' +
-        e.lines.map((line) => '<span>' + esc(line) + '</span>').join('') +
+        e.lines.map((line) => '<span>' + esc(parkLog(line)) + '</span>').join('') +
         '</li>',
     )
     .join('');
+}
+// Keep the full step log in the journal. The pinned view combines consecutive steps
+// while preserving the relative order of banking, rent and other decisions.
+function updateFeed() {
+  const history = g.s.aiHistory;
+  const host = $('aiFeed'), list = $('feedList');
+  host.hidden = !g.s.players.some((p) => !p.human);
+  host.classList.toggle('pinned', feedOpen);
+  host.firstElementChild.setAttribute('aria-expanded', String(feedOpen));
+  $('feedChevron').textContent = feedOpen ? '▴' : '▾';
+  $('feedDetails').hidden = !feedOpen;
+  if (!feedOpen || (lastFeedEntry === history.at(-1) && list.childElementCount)) return;
+  lastFeedEntry = history.at(-1);
+  const groups = [];
+  for (const entry of history) {
+    let group = groups.at(-1);
+    if (!group || group.round !== entry.round || group.seat !== entry.seat) {
+      group = { round: entry.round, seat: entry.seat, groupId: feedGroupIds.get(entry) || nextFeedGroup++, lines: [] };
+      groups.push(group);
+    }
+    feedGroupIds.set(entry, group.groupId);
+    for (const line of entry.lines) {
+      const step = /^第 (\d+) 步 · (.+?)[，,](.*)$/.exec(line);
+      const previous = group.lines.at(-1);
+      if (step && previous?.step && +step[1] === previous.step + 1) {
+        previous.step = +step[1];
+        previous.text = previous.first + ' → ' + step[2] + '（第 ' + step[1] + ' 步，' + step[3] + '）';
+      } else group.lines.push({ step: step && +step[1], first: step?.[2], text: line });
+    }
+  }
+  const top = list.getBoundingClientRect().top;
+  const anchor = list.scrollTop > 2 && Array.from(list.children).find(
+    (row) => row.getBoundingClientRect().bottom > top);
+  const anchorY = anchor && anchor.getBoundingClientRect().top;
+  list.innerHTML = groups.length
+    ? feedRows(groups.map((group) => ({ ...group, lines: group.lines.map((line) => line.text) })))
+    : '<li>等待电脑首次行动。</li>';
+  if (anchor && anchor.dataset.group) {
+    const row = list.querySelector('[data-group="' + anchor.dataset.group + '"]');
+    if (row) list.scrollTop += row.getBoundingClientRect().top - anchorY;
+    else list.scrollTop = list.scrollHeight;
+  }
+}
+function mapShow(kind) {
+  const frame = $('showFrame');
+  if (frame.dataset.kind === kind) return;
+  frame.dataset.kind = kind;
+  frame.hidden = !kind;
+  frame.firstElementChild.textContent = { dice: '行动骰', chance: '？ 机会事件', fate: '！ 命运事件' }[kind] || '';
+}
+function handoffStage() {
+  const el = $('handoffStage'), a = g.actor;
+  el.hidden = !g.s.handoff;
+  if (el.hidden) { el.replaceChildren(); return; }
+  el.innerHTML = '<div class="handoff-pass">' + img(a.character) + '<div><small>同屏交接 · 第 ' +
+    (a.id + 1) + ' 席</small><h2>请交给' + displayName(a) + '</h2>' +
+    btn('accept', '已经接手', 'primary') + '</div></div>';
 }
 function cardBack(deck, hint) {
   return (
@@ -527,20 +797,22 @@ function cardBack(deck, hint) {
 function cardStage() {
   const el = $('cardStage'),
     s = g.s,
-    d = s.draw;
+    d = s.handoff ? null : s.draw;
   let key = '',
     html = '';
   if (d && (s.phase === 'intercept' || s.phase === 'reveal')) {
-    key = 'back:' + d.deck + ':' + s.phase;
+    key = 'back:' + d.deck + ':' + s.phase + ':' + g.actor.human;
+    const flippable = s.phase === 'reveal' && g.actor.human;
     html =
       '<div class="card back ' +
       d.deck +
-      '"><div class="card-inner">' +
-      cardBack(d.deck, s.phase === 'intercept' ? '持刀人可抢牌' : '即将翻开') +
+      '"' + (flippable ? ' data-act="flip" role="button" tabindex="0" aria-label="翻开这张牌"' : '') +
+      '><div class="card-inner">' +
+      cardBack(d.deck, s.phase === 'intercept' ? '持刀人可抢牌' : flippable ? '点击翻牌' : '即将翻开') +
       '</div></div>';
   } else if (d && s.phase === 'cardEffect') {
     const e = EVENTS[d.deck][d.index];
-    key = 'face:' + d.deck + ':' + d.index;
+    key = 'face:' + d.deck + ':' + d.index + ':' + d.holder;
     html =
       '<div class="card face ' +
       d.deck +
@@ -552,8 +824,8 @@ function cardStage() {
       (e.bagId ? 'keep' : e.bad ? 'bad' : 'now') +
       '">' +
       (e.bagId ? '可留用' : '即时事件') +
-      '</span></header><div class="card-art">' +
-      icon(effectIcon(e)) +
+      '</span></header><div class="card-art' + (art.cards?.[d.deck + '-' + d.index] ? ' has-img' : '') + '">' +
+      cardArt(d.deck + '-' + d.index, effectIcon(e)) +
       '</div><h4>' +
       e.name +
       '</h4><p>' +
@@ -563,7 +835,7 @@ function cardStage() {
       ' 持有</footer></div></div></div>';
   }
   if (el.dataset.key === key) return;
-  const flip = key.startsWith('face:') && el.dataset.key === 'back:' + d?.deck + ':reveal';
+  const flip = key.startsWith('face:') && el.dataset.key?.startsWith('back:' + d?.deck + ':reveal');
   el.dataset.key = key;
   el.hidden = !html;
   el.innerHTML = html;
@@ -582,23 +854,14 @@ function overlays() {
         ? '掷出 ' + p.forced + ' 点'
         : '掷骰出发';
   }
-  const history = s.aiHistory;
-  $('aiFeed').hidden =
-    !s.players.some((q) => !q.human) || !!s.handoff || (!history.length && p.human);
-  const toggle = btn('feed', icon('list') + '电脑动态 ' + (feedOpen ? '▴' : '▾'), 'feed-toggle');
-  $('aiFeed').innerHTML =
-    toggle +
-    (feedOpen
-      ? '<div class="feed-body">' +
-        (history.length
-          ? '<ol>' + feedRows(history.slice(-3)) + '</ol>'
-          : '<p>等待首次行动。</p>') +
-        btn('aiJournal', '查看完整记录', 'text-link') +
-        '</div>'
-      : '');
-  $('aiFeed').firstElementChild.setAttribute('aria-expanded', String(feedOpen));
-  $('speedLabel').textContent = speed + 1 + '×';
+  updateFeed();
+  const pace = effectiveSpeed();
+  $('speedLabel').textContent = ['慢速', '快进', '极速'][pace] + (pace !== speed ? '·自动' : '');
+  $('speedLabel').parentElement.setAttribute('aria-label', '切换行动速度，当前' + SPEEDS[pace]);
+  handoffStage();
   cardStage();
+  mapShow(s.handoff ? '' : diceDisplayMs ? 'dice' : !$('cardStage').hidden ? s.draw.deck : '');
+
 }
 function render() {
   const playing = mode === 'play';
@@ -608,74 +871,98 @@ function render() {
     lobby();
     return;
   }
-  board.sync(g.s, stepDelay(g.player.human, speed));
+  board.sync(g.s, stepDelay(g.player.human, effectiveSpeed()));
+  if (follow) {
+    if (g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
+    else board.release(1100);
+  }
   gamePanel();
   field();
   overlays();
+  billStage();
+  stepBubble();
+  turnSummary();
 }
 function onSelect(id) {
   selected = id;
   board.select(id);
   field();
 }
-// Build the 3D board while the lobby is idle so that starting a game is instant.
-function prewarm() {
-  if (mode !== 'lobby' || board) return;
-  board = createBoard($('scene'), onSelect);
-  board.pause(true);
-  board.select(null);
-  board.warm();
+// Give the browser a paint before constructing the WebGL scene on a cold start.
+function enterPark(game, intro = false) {
+  if (loading) return;
+  close();
+  clearTimeout(timer);
+  loading = true;
+  $('loadingPark').hidden = false;
+  $('entry').inert = $('table').inert = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try {
+      setGame(game);
+      if (intro) board.intro();
+    } finally {
+      $('loadingPark').hidden = true;
+      $('entry').inert = $('table').inert = false;
+      loading = false;
+    }
+    if (g.s.phase === 'finished') show('results');
+    else schedule();
+  }));
 }
 function setGame(game) {
   mode = 'play';
   g = game;
-  showingDice = g.s.phase === 'moving' && g.s.moveSteps === 0 && g.s.remaining > 0;
-  $('rollStage').hidden = !showingDice;
-  if (showingDice)
-    showDice($('rollStage'), g.s.dice, displayName(g.player), g.player.reverse, speed, {
-      compact: !g.player.human,
-    });
+  feedOpen = false;
+  lastFeedEntry = null;
+  $('feedList').replaceChildren();
+  diceDisplayMs = 0;
+  $('rollStage').hidden = true;
+  if (!g.s.handoff && g.s.phase === 'moving' && g.s.moveSteps === 0 && g.s.remaining > 0) presentRoll();
   modal = '';
   lastMoney = [];
   lastCue = g.s.cue?.id || 0;
   selected = g.player.pos;
   $('entry').hidden = true;
   $('table').hidden = false;
-  board ??= createBoard($('scene'), onSelect);
+  board ??= createBoard($('scene'), onSelect, boardInfo);
   board.pause(false);
+  board.home();
   board.select(selected);
+  summaryTurn = '';
+  lastSeenEntry = g.s.aiHistory.at(-1) || null;
+  billKey = '';
+  $('billStage').hidden = $('turnSummary').hidden = true;
   save();
   render();
   schedule();
 }
 function schedule() {
   clearTimeout(timer);
-  if (mode !== 'play' || modal || document.hidden || g.s.phase === 'finished' || g.s.handoff)
+  clearInterval(endTimer);
+  endTimer = 0;
+  if (loading || mode !== 'play' || modal || document.hidden || g.s.phase === 'finished' || g.s.handoff)
     return;
-  if (showingDice) {
-    timer = setTimeout(
-      () => {
-        showingDice = false;
-        $('rollStage').hidden = true;
-        schedule();
-      },
-      speed === 0 ? 1650 : speed === 1 ? 1000 : 620,
-    );
+  if (diceDisplayMs) {
+    timer = setTimeout(skipDice, diceDisplayMs);
     return;
   }
   const ph = g.s.phase,
     auto = ['moving', 'departure', 'rice'].includes(ph) || !g.actor.human;
+  endCountdown();
   if (!auto) return;
-  const delay =
+  const pace = effectiveSpeed();
+  let delay =
     ph === 'moving'
-      ? stepDelay(g.player.human, speed)
+      ? stepDelay(g.player.human, pace)
       : ph === 'departure'
         ? 180
-        : speed === 0
+        : pace === 0
           ? 1250
-          : speed === 1
+          : pace === 1
             ? 580
             : 320;
+  if (ph === 'reveal' || ph === 'intercept') delay = Math.max(delay, 850);
+  if (ph === 'cardEffect') delay = Math.max(delay, 1750);
   timer = setTimeout(() => change(() => g.aiMove()), delay);
 }
 document.addEventListener('visibilitychange', schedule);
@@ -684,7 +971,9 @@ function change(fn) {
     before = s.phase,
     pos = g.player.pos,
     actor = g.actor.id,
-    oldCurrent = s.current;
+    oldCurrent = s.current,
+    cash = s.players.map((p) => p.money),
+    cueBefore = s.cue?.id;
   const ok = fn();
   if (ok === false) {
     toast('当前条件不满足，请检查余额或使用时机。');
@@ -692,12 +981,11 @@ function change(fn) {
   }
   const rolled = ['roll', 'departure'].includes(before) && s.phase === 'moving';
   if (rolled) {
-    showingDice = true;
-    showDice($('rollStage'), s.dice, displayName(g.player), g.player.reverse, speed, {
-      compact: !g.player.human,
-    });
+    presentRoll();
     audio.play('roll');
   }
+  if (before === 'rent' && s.phase !== 'rent')
+    billStamp = s.cue && s.cue.id !== cueBefore && s.cue.kind === 'laugh' ? '免单' : '已付';
   if (s.cue && s.cue.id !== lastCue) {
     lastCue = s.cue.id;
     audio.play(s.cue.kind);
@@ -711,7 +999,7 @@ function change(fn) {
     (before === 'end' && s.phase === 'roll')
   ) {
     selected = g.player.pos;
-    board.select(selected);
+    board.select(selected, false);
   }
   if (
     s.players.filter((p) => p.human).length > 1 &&
@@ -723,7 +1011,10 @@ function change(fn) {
     s.handoff = { playerId: g.actor.id };
   save();
   render();
-  if (modal) fillModal();
+  flyCoins(cash, g.player.pos);
+  if (s.handoff && modal) close();
+  if (s.phase === 'finished') show('results');
+  else if (modal) fillModal();
   schedule();
   return true;
 }
@@ -734,16 +1025,26 @@ function disposeCodex() {
 function mountCodex() {
   disposeCodex();
   const canvas = $('codexCanvas');
-  if (canvas) codex = createCodex(canvas, codexKind);
+  if (!canvas) return;
+  codex = createCodex(canvas, codexKind);
+  if (!codex) canvas.closest('.codex-stage').hidden = true;
+}
+function presentRoll() {
+  diceDisplayMs = showDice($('rollStage'), g.s.dice, displayName(g.player), g.player.reverse, effectiveSpeed(), {
+    compact: !g.player.human,
+  });
 }
 function skipDice() {
-  if (!showingDice) return;
-  showingDice = false;
+  if (!diceDisplayMs) return;
+  diceDisplayMs = 0;
   $('rollStage').hidden = true;
+  mapShow('');
   schedule();
 }
 function show(name) {
   clearTimeout(timer);
+  clearInterval(endTimer);
+  endTimer = 0;
   disposeCodex();
   if (mode === 'play') board.pause(true);
   modal = name;
@@ -761,7 +1062,7 @@ function lobbyMode() {
   close();
   clearTimeout(timer);
   mode = 'lobby';
-  showingDice = false;
+  diceDisplayMs = 0;
   $('rollStage').hidden = true;
   g = null;
   selected = 1;
@@ -844,12 +1145,29 @@ function updateBankButtons() {
 function viewer() {
   const a = g.actor;
   if (a.human) return a;
-  const n = g.s.players.length;
-  for (let i = 1; i < n; i++) {
-    const q = g.s.players[(a.id + i) % n];
-    if (q.human) return q;
-  }
-  return a;
+  return privateViewer() || a;
+}
+function privateViewer() {
+  if (g.s.handoff) return null;
+  if (g.actor.human) return g.actor;
+  const humans = g.s.players.filter((p) => p.human && p.alive);
+  return humans.length === 1 ? humans[0] : null;
+}
+function marketQuote(m, shares) {
+  const values = m.history.slice(-12);
+  const min = Math.min(...values), max = Math.max(...values);
+  const delta = m.price - m.previous;
+  const label = delta > 0 ? '涨 ' + delta : delta < 0 ? '跌 ' + -delta : '持平';
+  const bars = values.map((n) => '<i style="height:' +
+    (max === min ? 50 : 15 + 85 * (n - min) / (max - min)) + '%"></i>').join('');
+  const news = m.news && m.news.round >= g.s.round - 1
+    ? '<em class="' + (m.news.pct > 0 ? 'up' : 'down') + '">' + esc(m.news.text) + '</em>'
+    : '';
+  return '<div class="stock-quote"><b>' + esc(m.name) + ' ' + money(m.price) +
+    '</b><small class="' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">' + label +
+    ' · 持有 ' + shares + ' 股' + (shares ? ' · 市值 ' + money(shares * m.price) : '') + '</small>' + news + '</div>' +
+    '<span class="spark" role="img" aria-label="近期价格 ' + values.join('、') +
+    '" title="近期价格 ' + values.join(' → ') + '">' + bars + '</span>';
 }
 function management() {
   const p = viewer(),
@@ -872,23 +1190,25 @@ function management() {
     '</p></div>' +
     bankDesk() +
     '<div class="item"><b>园区股市</b><p>' +
-    (stockClosed(g.s.round) ? '本轮休市。' : '每轮更新股价。') +
-    ' 每次操作 1 股。</p>' +
+    (stockClosed(g.s.round) ? '本轮休市，持股按股价 6% 分红。' : '股价随园区事件涨跌，每第七轮休市分红。') +
+    '</p>' +
+    (p.broker && stock ? '<p class="broker-note">' + icon('market') + '地质馆认购：本回合买入九折。</p>' : '') +
+    '<div class="lot-switch" role="group" aria-label="每次交易股数">' +
+    [1, 5, 10]
+      .map((n) => btn('lot:' + n, n + ' 股', 'minor' + (stockLot === n ? ' on' : '')))
+      .join('') +
+    '</div>' +
     g.s.market
-      .map(
-        (m, i) =>
-          '<div class="row"><span>' +
-          m.name +
+      .map((m, i) => {
+        const unit = p.broker ? Math.round(m.price * 0.9) : m.price;
+        return (
+          '<div class="row quote-row">' + marketQuote(m, p.stocks[i]) + '<span>' +
+          btn('trade:' + i + ':buy', '买', 'minor', !stock || debt || p.money < unit * stockLot) +
           ' ' +
-          money(m.price) +
-          ' · ' +
-          p.stocks[i] +
-          ' 股</span><span>' +
-          btn('trade:' + i + ':1', '买', 'minor', !stock || debt || p.money < m.price) +
-          ' ' +
-          btn('trade:' + i + ':-1', '卖', 'minor', !stock || !p.stocks[i]) +
-          '</span></div>',
-      )
+          btn('trade:' + i + ':sell', '卖', 'minor', !stock || !p.stocks[i]) +
+          '</span></div>'
+        );
+      })
       .join('') +
     '</div>' +
     '<div class="item"><b>名下地产</b>' +
@@ -971,7 +1291,7 @@ function inventory() {
         '<div class="mini-card ' +
         deckOf(card) +
         '"><div class="mini-art">' +
-        icon(effectIcon(card)) +
+        cardArt(eventKey(card), effectIcon(card)) +
         '</div><div class="mini-text"><b>' +
         card.name +
         '</b><p>' +
@@ -986,7 +1306,7 @@ function inventory() {
     .map(
       (k, i) =>
         '<div class="mini-card item"><div class="mini-art">' +
-        CARDS[k].icon +
+        (art.cards?.['item-' + k] ? cardArt('item-' + k) : CARDS[k].icon) +
         '</div><div class="mini-text"><b>' +
         cardName(k) +
         '</b><p>' +
@@ -1002,7 +1322,7 @@ function inventory() {
       btn(
         'shop:' + k,
         '<span class="mini-art">' +
-          CARDS[k].icon +
+          (art.cards?.['item-' + k] ? cardArt('item-' + k) : CARDS[k].icon) +
           '</span><b>' +
           cardName(k) +
           '</b><small>' +
@@ -1078,7 +1398,12 @@ function fillModal() {
       '<label>轮数 <select id="rounds" class="field">' +
       [10, 20, 30, 50].map((n) => option(n, n + ' 轮', rounds)).join('') +
       '</select></label></div>' +
-      btn('close', '完成设置', 'primary');
+      '<div class="row"><label>电脑难度 <select id="difficulty" class="field">' +
+      Object.entries(LEVEL_NAMES).map(([key, name]) => option(key, name, difficulty)).join('') +
+      '</select></label><label>先手 <select id="firstSeat" class="field">' +
+      option('fixed', '第一席', randomStart ? 'random' : 'fixed') +
+      option('random', '随机抽取', randomStart ? 'random' : 'fixed') +
+      '</select></label></div>' + btn('close', '完成设置', 'primary');
   } else if (modal === 'pause') {
     title = '对局菜单';
     body =
@@ -1087,6 +1412,9 @@ function fillModal() {
       '</p>' +
       btn('close', '继续游园', 'primary') +
       btn('speed', '行动速度 · ' + SPEEDS[speed]) +
+      btn('autoFast', '电脑自动快进 · ' + (autoFast ? '开' : '关')) +
+      btn('follow', '镜头跟随棋子 · ' + (follow ? '开' : '关')) +
+      btn('autoEnd', '无事可做时自动结束回合 · ' + (autoEnd ? '开' : '关')) +
       btn('toggleSound', sound ? '关闭音效' : '开启音效') +
       btn('guide', '游园手册') +
       btn('lobby', '返回开始界面');
@@ -1140,7 +1468,7 @@ function fillModal() {
           CAST[c].rules +
           '</p></div>',
       ).join('') +
-      '<p class="hint">拖动棋盘旋转，滚轮缩放，点地格查看地价。音效为本地合成。基于 taoyuchen74/naiwa-monopoly（MIT）及 Three.js；角色造型参考与制作来源见项目书。</p>';
+      '<p class="hint">拖动棋盘旋转，滚轮缩放，点地格查看地价。键盘聚焦棋盘后，用方向键选格、回车打开索引。对局菜单可开启镜头跟随或电脑自动快进，涉及真人的选择会停下等待。音效为本地合成。基于 taoyuchen74/naiwa-monopoly（MIT）及 Three.js；角色造型参考与制作来源见项目书。</p>';
   } else if (modal === 'replace') {
     title = '重新入园';
     body =
@@ -1164,33 +1492,29 @@ function fillModal() {
   } else if (modal === 'log') {
     title = '园区流水';
     body = g.s.logs
-      .map((l) => '<div class="item"><p>第 ' + l.round + ' 轮</p><b>' + esc(l.text) + '</b></div>')
+      .map((l) => '<div class="item"><p>第 ' + l.round + ' 轮</p><b>' + esc(parkLog(l.text)) + '</b></div>')
       .join('');
   } else if (modal === 'results') {
     title = '本局结算';
     const ranked = g.ranking();
+    const leaders = g.leaders();
+    const podium = '<div class="podium"><div class="podium-portraits">' +
+      leaders.map((p) => img(p.character)).join('') + '</div><small>河谷游园社 · 本局冠军</small><h3>' +
+      leaders.map((p) => displayName(p) + '（' + (p.id + 1) + ' 席）').join('、') +
+      (leaders.length > 1 ? ' 并列第一' : ' 获胜') + '</h3></div>';
     let rank = 1;
-    body = ranked
-      .map((p, i) => {
-        if (i && (g.worth(p) !== g.worth(ranked[i - 1]) || p.alive !== ranked[i - 1].alive))
-          rank = i + 1;
-        return (
-          '<div class="item"><b>第 ' +
-          rank +
-          ' 名 · ' +
-          displayName(p) +
-          ' · ' +
-          money(g.worth(p)) +
-          '</b><p>过圈 ' +
-          p.laps +
-          ' 次 · 名下 ' +
-          g.owned(p).length +
-          ' 处地产' +
-          (p.alive ? '' : ' · 已退场') +
-          '</p></div>'
-        );
-      })
-      .join('');
+    body = podium + ranked.map((p, i) => {
+      if (i && (g.worth(p) !== g.worth(ranked[i - 1]) || p.alive !== ranked[i - 1].alive)) rank = i + 1;
+      const a = g.assets(p);
+      const parts = [['现金', a.cash], ['存款', a.deposit], ['地产', a.property],
+        ['股票', a.stocks], ['车辆', a.vehicle], ['贷款', -a.loan]];
+      return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
+        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
+        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
+        (p.alive ? '' : ' · 已退场') + '</p><dl>' +
+        parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
+        '</dl></div>';
+    }).join('') + btn('rematch', '按本局设置再来一局', 'primary') + btn('lobby', '返回入口');
   } else if (modal === 'bankruptcy') {
     title = '破产清算';
     body =
@@ -1230,7 +1554,7 @@ function fillModal() {
   } else if (modal.startsWith('seat:')) {
     const p = g.s.players[+modal.split(':')[1]],
       a = g.assets(p),
-      self = p.id === viewer().id,
+      self = p.id === privateViewer()?.id,
       owned = g.owned(p);
     title = displayName(p) + ' 的资产';
     body =
@@ -1250,11 +1574,11 @@ function fillModal() {
       money(a.deposit) +
       '</b></span><span>贷款<b>' +
       money(a.loan) +
-      '</b></span><span>净资产<b>' +
+      '</b></span><span class="net">净资产<b>' +
       money(a.total) +
       '</b></span></div><div class="item"><b>园区股市</b>' +
       g.s.market
-        .map((m, i) => '<div class="row"><span>' + m.name + ' ' + money(m.price) + '</span><span>' + p.stocks[i] + ' 股</span></div>')
+        .map((m, i) => '<div class="row quote-row">' + marketQuote(m, p.stocks[i]) + '</div>')
         .join('') +
       '</div><div class="item"><b>名下地产 · ' +
       owned.length +
@@ -1296,7 +1620,6 @@ function fillModal() {
   else disposeCodex();
 }
 function start(demo) {
-  close();
   const game = ['rice', 'bonus'].includes(demo)
     ? ParkGame.start({
         characters: demo === 'rice' ? ['whale', 'penguin', 'dog', 'frog'] : ['penguin', 'frog'],
@@ -1307,19 +1630,32 @@ function start(demo) {
       ? ParkGame.start({ characters: ['frog', 'whale'], humans: [true, false], demo })
       : demo === 'card'
         ? ParkGame.start({ characters: ['frog', 'dog'], humans: [false, true], demo })
-        : ParkGame.start({ characters: chars.slice(0, count), humans, rounds });
-  setGame(game);
-  board.intro();
+        : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart });
+  enterPark(game, true);
 }
 function act(action) {
+  if (loading) return;
   audio.unlock();
   const [key, v, w] = action.split(':');
   if (key === 'feed') {
     feedOpen = !feedOpen;
-    feedPref = feedOpen;
-    feedAuto = false;
+    updateFeed();
+    return;
+  }
+  if (key === 'inventory' && !privateViewer()) return;
+  if (key === 'rematch' && g?.s.phase === 'finished') {
+    enterPark(g.rematch(), true);
+    return;
+  }
+  if (key === 'autoFast' || key === 'follow') {
+    if (key === 'autoFast') autoFast = !autoFast;
+    else {
+      follow = !follow;
+      if (!follow) board.release(0);
+    }
     settings();
-    overlays();
+    render();
+    fillModal();
     return;
   }
   if (key === 'bankDesk' || key === 'manage') {
@@ -1347,6 +1683,24 @@ function act(action) {
     key === 'seat'
   ) {
     show(action);
+    return;
+  }
+  if (key === 'lot') {
+    stockLot = +v;
+    fillModal();
+    return;
+  }
+  if (key === 'holdEnd') {
+    endHold = endKey();
+    clearTimeout(endTimer);
+    render();
+    return;
+  }
+  if (key === 'autoEnd') {
+    autoEnd = !autoEnd;
+    settings();
+    fillModal();
+    schedule();
     return;
   }
   if (key === 'codexKind') {
@@ -1405,8 +1759,10 @@ function act(action) {
   if (key === 'resume') {
     const stored = ParkGame.load(read(BANK));
     if (stored) {
-      close();
-      setGame(stored);
+      if (stored.s.phase !== 'finished' && stored.actor.human &&
+          stored.s.players.filter((p) => p.human).length > 1)
+        stored.s.handoff = { playerId: stored.actor.id };
+      enterPark(stored);
     }
     return;
   }
@@ -1424,8 +1780,9 @@ function act(action) {
     return;
   }
   if (!g || !g.actor.human) return;
-  if (key === 'accept') {
+  if (key === 'accept' && g.s.handoff?.playerId === g.actor.id) {
     g.s.handoff = null;
+    if (g.s.phase === 'moving' && g.s.moveSteps === 0 && g.s.remaining > 0) presentRoll();
     save();
     render();
     schedule();
@@ -1454,7 +1811,7 @@ function act(action) {
     ride: () => g.cable(true),
     stay: () => g.cable(false),
     end: () => g.end(),
-    upgrade: () => g.upgrade(p.pos),
+    upgrade: () => g.upgrade(v === undefined ? p.pos : +v),
     settle: () => g.settle(),
     bankrupt: () => g.bankrupt(),
     bank: () => {
@@ -1469,7 +1826,8 @@ function act(action) {
       return ok;
     },
 
-    trade: () => g.trade(+v, +w),
+    trade: () =>
+      g.trade(+v, w === 'buy' ? stockLot : w === 'sell' ? -Math.min(stockLot, p.stocks[+v]) : +w),
     sell: () => g.sell(+v),
     shop: () => g.shop(v),
     vehicle: () => g.vehicle(+v),
@@ -1503,6 +1861,8 @@ document.addEventListener('change', (e) => {
   const d = e.target.dataset;
   if (d.seat !== undefined) chars[+d.seat] = e.target.value;
   else if (d.human !== undefined) humans[+d.human] = e.target.value === 'human';
+  else if (e.target.id === 'difficulty') difficulty = e.target.value;
+  else if (e.target.id === 'firstSeat') randomStart = e.target.value === 'random';
   else if (e.target.id === 'rounds') rounds = +e.target.value;
   else return;
   lobby();
@@ -1510,6 +1870,7 @@ document.addEventListener('change', (e) => {
     e.target.closest('.setting').querySelector('img').src = art[chars[+d.seat]];
 });
 $('close').onclick = close;
+$('turnSummary').onclick = () => ($('turnSummary').hidden = true);
 $('dialog').addEventListener('cancel', (e) => {
   e.preventDefault();
   close();
@@ -1518,35 +1879,39 @@ document.querySelectorAll('[data-cam]').forEach(
   (b) =>
     (b.onclick = () => {
       const k = b.dataset.cam;
-      if (k === 'home') board.home();
+      if (k === 'home') {
+        board.home();
+        if (follow) {
+          follow = false;
+          settings();
+          toast('已复位，镜头跟随已关闭。');
+        }
+      }
       else if (k === 'labels') board.labels();
       else board.zoom(k === 'plus' ? 1.16 : 1 / 1.16);
     }),
 );
-// The feed would cover the tiles while the map is zoomed in, so fold it away there.
-new MutationObserver(() => {
-  if (mode !== 'play' || modal) return;
-  const near = $('scene').dataset.detail === 'near';
-  if (near && feedOpen) {
-    feedAuto = true;
-    feedOpen = false;
-    overlays();
-  } else if (!near && feedAuto) {
-    feedAuto = false;
-    feedOpen = true;
-    overlays();
+$('scene').addEventListener('keydown', (e) => {
+  if (e.target !== $('scene') || g?.s.handoff || modal) return;
+  const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (direction) {
+    e.preventDefault();
+    onSelect((selected + direction + TILES.length) % TILES.length);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    show('tiles');
+    $('modalBody').querySelector('[data-act="tile:' + selected + '"]')?.focus();
   }
-}).observe($('scene'), { attributes: true, attributeFilter: ['data-detail'] });
+});
 $('rollStage').addEventListener('click', (e) => {
   if (e.target.closest('.roll-card')) skipDice();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || $('dialog').open || e.target.closest('input, select, textarea, button'))
+  if (e.code !== 'Space' || e.repeat || $('dialog').open || e.target.closest('input, select, textarea, button'))
     return;
   e.preventDefault();
-  if (showingDice) skipDice();
+  if (diceDisplayMs) skipDice();
   else if (mode === 'play' && !$('rollPrompt').hidden) act('roll');
 });
 settings();
 render();
-setTimeout(prewarm, 250);

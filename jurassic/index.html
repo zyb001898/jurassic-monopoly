@@ -4,18 +4,27 @@
 <body>
 <section id="entry" aria-label="游戏入口">
  <header class="lobby-nav"><span class="brand"><i data-icon="foot"></i>河谷游园社</span><nav><button data-act="codex"><i data-icon="foot"></i>园区图鉴</button><button data-act="guide"><i data-icon="book"></i>游园手册</button><button class="sound-btn" data-act="audio" aria-label="关闭音效"></button></nav></header>
- <main class="entry-cover"><div class="cover-copy"><div class="cover-title"><span class="overline">JURASSIC JOURNEY</span><h1>侏罗纪之旅</h1><p>河谷大富翁</p></div><div id="lobbyActions"></div></div><div class="cover-art" role="img" aria-label="奶蛙与刀盾狗站在梁龙栖息地前的立体棋格上"></div></main>
+ <main class="entry-cover"><div class="cover-copy"><div class="cover-title"><span class="overline">JURASSIC JOURNEY</span><h1>侏罗纪之旅</h1><p>河谷大富翁</p></div><div id="lobbyActions"></div></div><div class="cover-art" aria-label="河谷探险队"><div id="coverParty"></div></div></main>
 </section>
 <main id="table" aria-label="游戏对局" hidden>
- <section class="mapframe" aria-label="河谷园区地图"><div id="scene"></div>
+ <div class="map-layout"><section class="mapframe" aria-label="河谷园区地图"><div id="scene" tabindex="0" aria-label="河谷棋盘，方向键查看相邻地格，回车查看地格索引"></div>
  <div class="tabletop"><div class="park-name"><i data-icon="foot"></i><b>河谷园区</b><span id="roundInfo"></span></div>
- <div class="mapnav"><button data-act="tiles"><i data-icon="list"></i><span>地格索引</span></button><button data-act="codex"><i data-icon="foot"></i><span>图鉴</span></button><button data-act="speed" class="speed-btn" aria-label="行动速度"><i data-icon="gauge"></i><span id="speedLabel">1×</span></button><button data-act="pause"><i data-icon="menu"></i><span>菜单</span></button></div></div>
- <aside id="aiFeed" aria-label="电脑行动详情"></aside>
+ <div class="mapnav"><button data-act="tiles" aria-label="地格索引"><i data-icon="list"></i><span>地格索引</span></button><button data-act="codex" aria-label="园区图鉴"><i data-icon="foot"></i><span>图鉴</span></button><button data-act="speed" class="speed-btn" aria-label="行动速度"><i data-icon="gauge"></i><span id="speedLabel">慢速</span></button><button data-act="pause" aria-label="菜单"><i data-icon="menu"></i><span>菜单</span></button></div></div>
+ <div id="showFrame" aria-hidden="true" hidden><span></span></div>
+ <div id="handoffStage" hidden></div>
  <div id="rollPrompt" hidden><button data-act="roll" class="roll-cta"><i data-icon="dice"></i><span><small id="rollActor"></small><strong id="rollLabel">掷骰出发</strong></span></button></div>
  <div id="rollStage" role="status" aria-live="polite" hidden></div>
  <div id="cardStage" aria-hidden="true" hidden></div>
+ <div id="billStage" role="status" aria-live="polite" hidden></div>
+ <div id="turnSummary" role="status" aria-live="polite" hidden></div>
+ <div id="stepBubble" aria-hidden="true" hidden></div>
  <div id="fieldnote"></div><div class="maptools"><button data-cam="plus" aria-label="放大地图">+</button><button data-cam="minus" aria-label="缩小地图">−</button><button data-cam="home" aria-label="复位视角"><i data-icon="focus"></i></button><button data-cam="labels" aria-label="切换地标标牌"><i data-icon="tag"></i></button></div><div id="feedback" role="status"></div></section>
+ <aside id="aiFeed" aria-label="电脑行动详情" hidden>
+ <button class="feed-toggle" data-act="feed" aria-controls="feedDetails" aria-expanded="false"><i data-icon="list"></i>电脑动态<span id="feedChevron" aria-hidden="true">▾</span></button>
+ <div id="feedDetails" class="feed-body" hidden><ol id="feedList" tabindex="0" aria-label="最近的电脑行动"></ol><button class="text-link" data-act="aiJournal">查看完整记录</button></div>
+ </aside></div>
  <section id="panel" aria-label="玩家操作栏"></section>
 </main>
+<div id="loadingPark" role="status" hidden><div><i data-icon="foot"></i><strong>正在搭建园区…</strong></div></div>
 <dialog id="dialog"><div class="modalhead"><h2 id="modalTitle"></h2><button id="close" class="iconbtn" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog>
 <script>/*__BUNDLE__*/</script></body></html>

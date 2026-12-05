@@ -1,0 +1,8 @@
+A single image laid out as a precise 2 columns x 2 rows grid of 4 square card illustrations of equal size, separated by thin uniform cream (#fffbee) gutters, with a cream outer margin. Each cell is a self-contained small illustration centered in its square on a soft cream-to-pale background, no borders drawn inside cells. Consistent style across all 4: cute soft 3D clay / vinyl-toy render, rounded shapes, warm pastel palette (moss green, amber, coral, teal, sand), gentle studio lighting, like item icons for a family board game. No text, no letters, no numbers anywhere.
+Row 1, left to right:
+1. A wish die: a glowing cream six-sided die with plain rounded dots (no numbers) floating above a little nest with soft sparkles, a baby sauropod looking up at it hopefully.
+2. A rent-free pass: a cheerful ticket stub with a leaf stamp resting on a cosy dinosaur-park cabin doorstep, a small smiling protoceratops beside it.
+Row 2:
+3. Rent insurance: a small wooden lockbox with a green leaf seal under a translucent umbrella in light rain, a calm ankylosaurus sheltering next to it.
+4. Walk slowly: a tortoise-paced stroll, a tiny baby stegosaurus walking on a stepping-stone path with three footprints behind it, a snail companion.
+Match the style, lighting and palette of the reference image exactly, but do not copy its subjects.
