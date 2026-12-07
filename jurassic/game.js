@@ -104,6 +104,7 @@ export class ParkGame extends Game {
       }),
     );
     ['河谷园艺', '翼龙索道', '化石工坊', '古海航运'].forEach((n, i) => (s.market[i].name = n));
+    for (const id in s.ownership) if (s.ownership[id]) s.ownership[id].mortgaged ??= false;
     const g = new ParkGame(s);
     g.log('园区开门，每位游客带着 4,800 元和 60 点券出发。');
     if (randomStart) g.log('随机先手：第 ' + (s.current + 1) + ' 席' + g.char().name + '先出发。');
@@ -177,6 +178,9 @@ export class ParkGame extends Game {
     for (const m of s.market) {
       m.previous ??= m.price;
       m.history ??= [m.price];
+    }
+    for (const id in s.ownership) {
+      if (s.ownership[id]) s.ownership[id].mortgaged ??= false;
     }
     s.aiHistory ??= [];
     if (!Array.isArray(s.aiHistory)) return null;
@@ -386,6 +390,14 @@ export class ParkGame extends Game {
       }
     if (e.id === 'airdrop') for (const p of alive) this.giveCard(p);
     if (e.id === 'craze') for (let i = 0; i < 4; i++) this.nudge(i, 0.1, e.name);
+    if (e.id === 'audit') {
+      const alive = s.players.filter((p) => p.alive);
+      const richest = alive.reduce((best, p) => (!best || this.assets(p).total > this.assets(best).total ? p : best), null);
+      if (richest) {
+        const fee = Math.min(Math.max(0, richest.money), e.n);
+        if (fee > 0) { richest.money -= fee; this.log(this.char(richest).name + '补缴园区税 ' + money(fee) + '。'); }
+      }
+    }
     return true;
   }
   rushActive() {
@@ -480,6 +492,32 @@ export class ParkGame extends Game {
     if (!this.collectLoans()) this.drawPending();
     return true;
   }
+  mortgage(id) {
+    if (id === undefined) {
+      const o = this.owned(this.player).find((x) => !x.mortgaged);
+      if (!o) return false;
+      id = o.tile.id;
+    }
+    const s = this.s, p = this.player, t = TILES[id], o = s.ownership[id];
+    if (!o || o.player !== p.id || o.mortgaged) return false;
+    if (!this.manageable()) return false;
+    const value = Math.round(this.cost(t, o.level, o.buildingType || 'residence') * 0.5);
+    o.mortgaged = true;
+    p.money += value;
+    this.log(this.char(p).name + '抵押「' + t.name + '」+' + money(value) + '，租金减半。');
+    return true;
+  }
+  unmortgage(id) {
+    const s = this.s, p = this.player, t = TILES[id], o = s.ownership[id];
+    if (!o || o.player !== p.id || !o.mortgaged) return false;
+    if (!this.manageable()) return false;
+    const value = Math.round(this.cost(t, o.level, o.buildingType || 'residence') * 0.5 * 1.1);
+    if (p.money < value) return false;
+    p.money -= value;
+    o.mortgaged = false;
+    this.log(this.char(p).name + '赎回「' + t.name + '」-' + money(value) + '。');
+    return true;
+  }
   baseRent(id, level = 0) {
     return Math.round(TILES[id].baseRent * [1, 2, 3, 4.2, 5.5, 7][level]);
   }
@@ -496,14 +534,18 @@ export class ParkGame extends Game {
     const o = this.s.ownership[id];
     if (o && this.s.players[o.player].skip) return 0;
     const rush = this.rushActive() ? RUSH_RATE : 1;
-    if (TILES[id].meal) return Math.round(mealFee(id, level, die, this.paired(id)) * rush);
+    if (TILES[id].meal) {
+      const fee = Math.round(mealFee(id, level, die, this.paired(id)) * rush);
+      return o?.mortgaged ? Math.round(fee * 0.5) : fee;
+    }
     const base = this.baseRent(id, level);
     const support = o
       ? this.owned(this.s.players[o.player])
           .filter((e) => e.tile.id !== id && !e.tile.meal && e.tile.group === TILES[id].group)
           .reduce((n, e) => n + this.baseRent(e.tile.id, e.level), 0)
       : 0;
-    return Math.round((base + Math.min(base, Math.round(support * 0.35))) * rush);
+    const rent = Math.round((base + Math.min(base, Math.round(support * 0.35))) * rush);
+    return o?.mortgaged ? Math.round(rent * 0.5) : rent;
   }
   rent(id, level, visitor = this.player, die = this.s.dice[0] || 1) {
     return this.facilityFee(id, this.nominalRent(id, level, visitor, die));
@@ -1000,6 +1042,8 @@ export class ParkGame extends Game {
       if (this.settle()) return true;
       const stock = p.stocks.findIndex((n) => n > 0);
       if (stock >= 0 && this.trade(stock, -p.stocks[stock])) return true;
+      const unmortgaged = this.owned(p).filter((o) => !o.mortgaged);
+      if (unmortgaged.length && this.mortgage(unmortgaged[0].tile.id)) return true;
       const own = this.owned(p).sort((a, b) => a.tile.price - b.tile.price);
       if (own.length) return this.sell(own[0].tile.id);
       return this.bankrupt();

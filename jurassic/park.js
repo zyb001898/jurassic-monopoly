@@ -214,6 +214,7 @@ export const PARK_EVENTS = [
   { id: 'storm', name: '暴雨冲刷', text: '每位游客按名下建筑每级 30 元缴纳维修费，现金不够就付光为止，不会因此欠款。', n: 30 },
   { id: 'airdrop', name: '补给空投', text: '巡护直升机空投补给，每位游客获得一张随机道具卡。' },
   { id: 'craze', name: '恐龙纪录片热播', text: '园区成了热门话题，四支股票全部上涨 10%。' },
+  { id: 'audit', name: '园区稽查', text: '稽查组清点账目：净资产最高的游客补缴 200 元园区税。', n: 200 },
 ];
 export const BAG_EVENTS = new Map(
   Object.values(EVENTS)

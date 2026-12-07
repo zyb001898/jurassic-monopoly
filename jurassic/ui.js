@@ -632,6 +632,7 @@ function actionBox() {
       money(p.money) +
       '。可在经营面板变卖地产或股票。';
     action('settle', '清偿账单', 'primary', p.money < s.debt.amount);
+    action('mortgage', '抵押地产', 'secondary', !g.owned(p).some((o) => !o.mortgaged));
     action('bankruptcy', '申请破产', 'secondary');
   } else if (ph === 'end') {
     title = '本次行动完成';
@@ -2087,6 +2088,7 @@ function act(action) {
     end: () => g.end(),
     upgrade: () => g.upgrade(v === undefined ? p.pos : +v),
     settle: () => g.settle(),
+    mortgage: () => g.mortgage(),
     bankrupt: () => g.bankrupt(),
     bank: () => {
       const amount = Number(bankAmount);

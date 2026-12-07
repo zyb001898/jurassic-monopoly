@@ -9,7 +9,7 @@ const make = (characters = ['frog', 'whale', 'dog', 'penguin']) =>
   ParkGame.start({ characters, humans: [], seed: 187, rounds: 30 });
 const clone = (g) => ParkGame.load(JSON.parse(JSON.stringify(g.s)));
 const own = (g, id, owner = 1) =>
-  (g.s.ownership[id] = { player: owner, level: 0, buildingType: 'residence' });
+  (g.s.ownership[id] = { player: owner, level: 0, buildingType: 'residence', mortgaged: false });
 test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店账单', () => {
   const g = make();
   assert.equal(TILES.length, 36);
