@@ -55,6 +55,7 @@ export class ParkGame extends Game {
     rounds = 30,
     difficulty = 'normal',
     randomStart = false,
+    startMoney = 4800,
     seed = Date.now(),
     demo = null,
   } = {}) {
@@ -72,6 +73,7 @@ export class ParkGame extends Game {
       parkVersion: 1,
       maxRounds: rounds,
       randomStart,
+      startMoney,
       demo,
       logs: [],
       aiHistory: [],
@@ -89,7 +91,7 @@ export class ParkGame extends Game {
     s.players.forEach((p, i) =>
       Object.assign(p, {
         character: characters[i],
-        money: 4800,
+        money: startMoney,
         laps: 0,
         backtracks: 0,
         rentReceived: 0,
@@ -106,7 +108,7 @@ export class ParkGame extends Game {
     ['河谷园艺', '翼龙索道', '化石工坊', '古海航运'].forEach((n, i) => (s.market[i].name = n));
     for (const id in s.ownership) if (s.ownership[id]) s.ownership[id].mortgaged ??= false;
     const g = new ParkGame(s);
-    g.log('园区开门，每位游客带着 4,800 元和 60 点券出发。');
+    g.log('园区开门，每位游客带着 ' + money(startMoney) + ' 和 60 点券出发。');
     if (randomStart) g.log('随机先手：第 ' + (s.current + 1) + ' 席' + g.char().name + '先出发。');
     if (demo === 'meal') {
       g.player.pos = 35;
@@ -162,6 +164,7 @@ export class ParkGame extends Game {
     }
     s.difficulty ??= 'normal';
     s.randomStart ??= false;
+    s.startMoney ??= 4800;
     s.diners ??= {};
     s.parkEvent ??= null;
     s.parkEventSeq ??= 0;
@@ -198,11 +201,11 @@ export class ParkGame extends Game {
     return new ParkGame(s);
   }
   rematch() {
-    const { players, maxRounds, randomStart, difficulty, demo } = this.s;
+    const { players, maxRounds, randomStart, difficulty, demo, startMoney } = this.s;
     return ParkGame.start({
       characters: players.map((p) => p.character),
       humans: players.map((p) => p.human),
-      rounds: maxRounds, randomStart, difficulty, demo,
+      rounds: maxRounds, randomStart, difficulty, demo, startMoney,
     });
   }
   // 出发结算之后再发放本作角色的出发奖励。

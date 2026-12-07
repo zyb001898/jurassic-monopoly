@@ -108,7 +108,8 @@ let chars = ORDER.slice(0, 6),
   count = 4,
   rounds = 30,
   difficulty = 'normal',
-  randomStart = false;
+  randomStart = false,
+  startMoney = 4800;
 const LEVEL_NAMES = { easy: '轻松', normal: '普通', hard: '进阶' };
 let autoFast = config.autoFast === true,
   follow = config.follow !== false,
@@ -1649,7 +1650,11 @@ function fillModal() {
       '</select></label><label>先手 <select id="firstSeat" class="field">' +
       option('fixed', '第一席', randomStart ? 'random' : 'fixed') +
       option('random', '随机抽取', randomStart ? 'random' : 'fixed') +
-      '</select></label></div>' + btn('close', '完成设置', 'primary');
+      '</select></label></div>' +
+      '<div class="row"><label>起始现金 <select id="startMoney" class="field">' +
+      [3600, 4800, 6400, 8000].map((n) => option(n, n + ' 元', startMoney)).join('') +
+      '</select></label></div>' +
+      btn('close', '完成设置', 'primary');
   } else if (modal === 'pause') {
     title = '对局菜单';
     body =
@@ -1884,7 +1889,7 @@ function start(demo) {
       ? ParkGame.start({ characters: ['frog', 'whale'], humans: [true, false], demo })
       : demo === 'card'
         ? ParkGame.start({ characters: ['frog', 'dog'], humans: [false, true], demo })
-        : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart });
+         : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart, startMoney });
   enterPark(game, true);
 }
 function act(action) {
@@ -2144,6 +2149,7 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'difficulty') difficulty = e.target.value;
   else if (e.target.id === 'firstSeat') randomStart = e.target.value === 'random';
   else if (e.target.id === 'rounds') rounds = +e.target.value;
+  else if (e.target.id === 'startMoney') startMoney = +e.target.value;
   else return;
   lobby();
   if (d.seat !== undefined)
