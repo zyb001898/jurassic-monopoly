@@ -778,6 +778,13 @@ function feedRows(entries) {
 function updateFeed() {
   const history = g.s.aiHistory;
   const host = $('aiFeed'), list = $('feedList');
+  const parkList = $('parkFeedList');
+  if (parkList) {
+    const feed = g.s.parkFeed || [];
+    parkList.innerHTML = feed.length
+      ? feed.slice().reverse().map((e) => '<li><b>第 ' + e.round + ' 轮</b> ' + esc(e.text) + '</li>').join('')
+      : '<li>暂无园区动态。</li>';
+  }
   host.hidden = !g.s.players.some((p) => !p.human);
   host.classList.toggle('pinned', feedOpen);
   host.firstElementChild.setAttribute('aria-expanded', String(feedOpen));
@@ -1766,12 +1773,17 @@ function fillModal() {
       const a = g.assets(p);
       const parts = [['现金', a.cash], ['存款', a.deposit], ['地产', a.property],
         ['股票', a.stocks], ['车辆', a.vehicle], ['贷款', -a.loan]];
+      const st = p.stats || {};
+      const breakdown = [['起始现金', g.s.startMoney || 4800], ['收租所得', st.rentReceived || 0],
+        ['房租支出', -(st.rentPaid || 0)], ['卡牌收入', st.cardIncome || 0]];
       return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
-        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
-        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
-        (p.alive ? '' : ' · 已退场') + '</p><dl>' +
-        parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
-        '</dl></div>';
+       '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
+       '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
+       (p.alive ? '' : ' · 已退场') + '</p><dl>' +
+       parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
+       '</dl><details class="breakdown"><summary>收支明细</summary><dl>' +
+       breakdown.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
+       '</dl></details></div>';
     }).join('') + btn('rematch', '按本局设置再来一局', 'primary') + btn('lobby', '返回入口');
   } else if (modal === 'bankruptcy') {
     title = '破产清算';

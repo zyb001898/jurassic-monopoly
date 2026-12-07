@@ -96,6 +96,7 @@ export class ParkGame extends Game {
       diners: {},
       parkEvent: null,
       parkEventSeq: 0,
+      parkFeed: [],
     });
     s.mode.rounds = rounds;
     s.players.forEach((p, i) =>
@@ -111,6 +112,7 @@ export class ParkGame extends Game {
         heldEvents: [],
         passedOwn: [],
         broker: false,
+        stats: { rentReceived: 0, rentPaid: 0, cardIncome: 0, stockGain: 0 },
         loans: [],
         pendingDraw: null,
       }),
@@ -178,11 +180,13 @@ export class ParkGame extends Game {
     s.diners ??= {};
     s.parkEvent ??= null;
     s.parkEventSeq ??= 0;
+    s.parkFeed ??= [];
     for (const p of s.players) {
       p.difficulty ??= s.difficulty;
       p.passedOwn ??= [];
       p.broker ??= false;
       p.pendingDraw ??= null;
+      p.stats ??= { rentReceived: 0, rentPaid: 0, cardIncome: 0, stockGain: 0 };
       p.loans ??= p.loan > 0 ? [{ principal: p.loan, rate: 0, from: s.round, until: s.round + 10 }] : [];
       if (!Array.isArray(p.loans) || !p.loans.every((l) => l && Number.isSafeInteger(l.principal) &&
         l.principal > 0 && Number.isFinite(l.rate) && Number.isInteger(l.from) && Number.isInteger(l.until)))
@@ -369,6 +373,25 @@ export class ParkGame extends Game {
     this.log('第 ' + s.round + ' 轮开始，园区股市行情已更新。');
   }
   // 园区突发事件在开盘时结算，只涉及银行进出，不会让任何人进入欠款。
+  parkFeed(text, type = 'info') {
+    const s = this.s;
+    s.parkFeed = [...(s.parkFeed || []), { round: s.round, text, type }].slice(-40);
+  }
+  buy(yes) {
+    const ok = super.buy(yes);
+    if (ok && yes) this.parkFeed(this.char().name + '购入「' + TILES[this.player.pos].name + '」', 'trade');
+    return ok;
+  }
+  sell(id) {
+    const ok = super.sell(id);
+    if (ok) this.parkFeed(this.char().name + '变卖「' + TILES[id].name + '」', 'trade');
+    return ok;
+  }
+  bankrupt() {
+    const ok = super.bankrupt();
+    if (ok) this.parkFeed(this.char().name + '破产退出', 'bad');
+    return ok;
+  }
   parkEvent(index) {
     const s = this.s,
       e = PARK_EVENTS[index],
@@ -376,6 +399,7 @@ export class ParkGame extends Game {
       owner = (id) => s.players[s.ownership[id]?.player];
     if (!e) return false;
     s.parkEvent = { id: e.id, round: s.round, seq: ++s.parkEventSeq };
+    s.parkFeed = [...(s.parkFeed || []), { round: s.round, text: e.name + '：' + e.text, type: 'event' }].slice(-40);
     this.log('园区突发事件「' + e.name + '」：' + e.text);
     if (e.id === 'meteor') for (const p of alive) p.pendingDraw = 'fate';
     if (e.id === 'sunspot')
@@ -733,6 +757,7 @@ export class ParkGame extends Game {
       this.cue('shieldRent', p.id, '我的盾！租金减半');
     }
     this.bill(p.id, raw, i.owner, 'rent', TILES[i.tile].name + '租金', 'end');
+    if (p.stats) p.stats.rentPaid += raw;
     return true;
   }
   canGuardRent() {
@@ -745,8 +770,10 @@ export class ParkGame extends Game {
   recordTransfer(to, amount, kind) {
     const k = this.s.billing?.kind || kind;
     super.recordTransfer(to, amount, k);
-    if (k === 'rent' && Number.isInteger(to) && amount > 0)
+    if (k === 'rent' && Number.isInteger(to) && amount > 0) {
       this.s.players[to].rentReceived += amount;
+      if (this.s.players[to].stats) this.s.players[to].stats.rentReceived += amount;
+    }
     if (k === 'rice' && Number.isInteger(to))
       this.log(
         this.char(this.s.players[to]).name +
@@ -882,7 +909,7 @@ export class ParkGame extends Game {
   applyEvent(p, e) {
     const s = this.s,
       name = this.char(p).name;
-    if (e.effect === 'cash') this.income(p, e.n, '领取奖励');
+    if (e.effect === 'cash') { this.income(p, e.n, '领取奖励'); if (p.stats) p.stats.cardIncome += e.n; }
     if (e.card) this.giveCard(p, e.card);
     if (e.effect === 'item') this.giveCard(p);
     if (e.effect === 'tickets') {
