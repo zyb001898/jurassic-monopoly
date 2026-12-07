@@ -1,6 +1,6 @@
 import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee, LOAN_TERMS, LOAN_LIMIT,
   loanDue, loanPayoff } from './game.js';
-import { stockPosition } from '../dist/portfolio.js';
+import { stockPosition, portfolio } from '../dist/portfolio.js';
 import {
   CAST,
   ORDER,
@@ -108,7 +108,9 @@ let chars = ORDER.slice(0, 6),
   count = 4,
   rounds = 30,
   difficulty = 'normal',
-  randomStart = false;
+  randomStart = false,
+  startMoney = 4800,
+  goal = 0;
 const LEVEL_NAMES = { easy: '轻松', normal: '普通', hard: '进阶' };
 let autoFast = config.autoFast === true,
   follow = config.follow !== false,
@@ -632,6 +634,7 @@ function actionBox() {
       money(p.money) +
       '。可在经营面板变卖地产或股票。';
     action('settle', '清偿账单', 'primary', p.money < s.debt.amount);
+    action('mortgage', '抵押地产', 'secondary', !g.owned(p).some((o) => !o.mortgaged));
     action('bankruptcy', '申请破产', 'secondary');
   } else if (ph === 'end') {
     title = '本次行动完成';
@@ -775,6 +778,13 @@ function feedRows(entries) {
 function updateFeed() {
   const history = g.s.aiHistory;
   const host = $('aiFeed'), list = $('feedList');
+  const parkList = $('parkFeedList');
+  if (parkList) {
+    const feed = g.s.parkFeed || [];
+    parkList.innerHTML = feed.length
+      ? feed.slice().reverse().map((e) => '<li><b>第 ' + e.round + ' 轮</b> ' + esc(e.text) + '</li>').join('')
+      : '<li>暂无园区动态。</li>';
+  }
   host.hidden = !g.s.players.some((p) => !p.human);
   host.classList.toggle('pinned', feedOpen);
   host.firstElementChild.setAttribute('aria-expanded', String(feedOpen));
@@ -1648,7 +1658,14 @@ function fillModal() {
       '</select></label><label>先手 <select id="firstSeat" class="field">' +
       option('fixed', '第一席', randomStart ? 'random' : 'fixed') +
       option('random', '随机抽取', randomStart ? 'random' : 'fixed') +
-      '</select></label></div>' + btn('close', '完成设置', 'primary');
+      '</select></label></div>' +
+      '<div class="row"><label>起始现金 <select id="startMoney" class="field">' +
+      [3600, 4800, 6400, 8000].map((n) => option(n, n + ' 元', startMoney)).join('') +
+      '</select></label></div>' +
+      '<div class="row"><label>目标净资产 <input id="goal" class="field" type="number" min="0" step="1000" value="' +
+      goal +
+      '" placeholder="0=轮数模式" style="width:120px"></label><span class="hint" style="margin-left:8px">0 为轮数模式</span></div>' +
+      btn('close', '完成设置', 'primary');
   } else if (modal === 'pause') {
     title = '对局菜单';
     body =
@@ -1756,12 +1773,20 @@ function fillModal() {
       const a = g.assets(p);
       const parts = [['现金', a.cash], ['存款', a.deposit], ['地产', a.property],
         ['股票', a.stocks], ['车辆', a.vehicle], ['贷款', -a.loan]];
+      const st = p.stats || {};
+      const pf = portfolio(g, p);
+      const stockGain = (pf.realized || 0) + (st.stockIncome || 0);
+      const breakdown = [['起始现金', g.s.startMoney || 4800], ['收租所得', st.rentReceived || 0],
+        ['房租支出', -(st.rentPaid || 0)], ['卡牌收入', st.cardIncome || 0],
+        ['股票收益', stockGain], ['技能收益', st.skillIncome || 0]];
       return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
-        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
-        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
-        (p.alive ? '' : ' · 已退场') + '</p><dl>' +
-        parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
-        '</dl></div>';
+       '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
+       '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
+       (p.alive ? '' : ' · 已退场') + '</p><dl>' +
+       parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
+       '</dl><details class="breakdown"><summary>收支明细</summary><dl>' +
+       breakdown.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
+       '</dl></details></div>';
     }).join('') + btn('rematch', '按本局设置再来一局', 'primary') + btn('lobby', '返回入口');
   } else if (modal === 'bankruptcy') {
     title = '破产清算';
@@ -1883,7 +1908,7 @@ function start(demo) {
       ? ParkGame.start({ characters: ['frog', 'whale'], humans: [true, false], demo })
       : demo === 'card'
         ? ParkGame.start({ characters: ['frog', 'dog'], humans: [false, true], demo })
-        : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart });
+         : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart, startMoney, goal });
   enterPark(game, true);
 }
 function act(action) {
@@ -2087,6 +2112,7 @@ function act(action) {
     end: () => g.end(),
     upgrade: () => g.upgrade(v === undefined ? p.pos : +v),
     settle: () => g.settle(),
+    mortgage: () => g.mortgage(),
     bankrupt: () => g.bankrupt(),
     bank: () => {
       const amount = Number(bankAmount);
@@ -2142,6 +2168,8 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'difficulty') difficulty = e.target.value;
   else if (e.target.id === 'firstSeat') randomStart = e.target.value === 'random';
   else if (e.target.id === 'rounds') rounds = +e.target.value;
+  else if (e.target.id === 'startMoney') startMoney = +e.target.value;
+  else if (e.target.id === 'goal') goal = Math.max(0, +e.target.value || 0);
   else return;
   lobby();
   if (d.seat !== undefined)

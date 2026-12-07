@@ -1000,6 +1000,8 @@ dialog::backdrop {
   display: grid;
   gap: 12px;
   padding: 15px 20px 20px;
+  max-height: calc(85dvh - 60px);
+  overflow-y: auto;
 }
 #modalBody h3 {
   font-size: 15px;
@@ -2111,10 +2113,12 @@ dialog[open]::backdrop {
 }
 #aiFeed .feed-toggle { min-height: 40px; font-size: 15px; padding: 6px 12px; }
 #aiFeed.pinned .feed-toggle { border-radius: 0; background: #ecf0df; }
-#feedDetails { flex: 1; min-height: 0; width: auto; max-height: none; padding: 0;
-  overflow: hidden; display: flex; flex-direction: column; }
-#feedList { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-gutter: stable; overflow-anchor: none; padding: 12px; }
+#feedDetails { flex: 1; min-height: 0; width: auto; padding: 0;
+  display: flex; flex-direction: column; overflow-y: auto; }
+#aiFeed.pinned #feedDetails { max-height: none; }
+#parkFeedList { flex: 0 0 auto; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); }
+#feedList { flex: 1 0 auto; min-height: 0; padding: 12px; }
 #feedList, .ai-journal { font-size: 16px; line-height: 1.55; }
 #feedList li, .ai-journal li { margin-bottom: 13px; }
 #feedList li b, .ai-journal li b { color: #4a624a; font-size: 15px; }

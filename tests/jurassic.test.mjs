@@ -9,7 +9,7 @@ const make = (characters = ['frog', 'whale', 'dog', 'penguin']) =>
   ParkGame.start({ characters, humans: [], seed: 187, rounds: 30 });
 const clone = (g) => ParkGame.load(JSON.parse(JSON.stringify(g.s)));
 const own = (g, id, owner = 1) =>
-  (g.s.ownership[id] = { player: owner, level: 0, buildingType: 'residence' });
+  (g.s.ownership[id] = { player: owner, level: 0, buildingType: 'residence', mortgaged: false });
 test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店账单', () => {
   const g = make();
   assert.equal(TILES.length, 36);
@@ -22,7 +22,7 @@ test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店�
   while (g.s.phase !== 'moving') g.roll();
   while (g.s.phase === 'moving') g.step();
   assert.equal(g.s.phase, 'rent');
-  assert.equal(g.s.invoice.raw, 1800);
+  assert.equal(g.s.invoice.raw, 1200);
   assert.equal(g.player.laugh, 2);
   const restored = clone(g);
   restored.payRent(true);
@@ -31,11 +31,11 @@ test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店�
   assert.equal(restored.s.players[1].rentReceived, 0);
   assert.equal(restored.payRent(true), false);
   g.s.dice = [3, 6];
-  assert.equal(g.rent(5), 900);
+  assert.equal(g.rent(5), 600);
   g.s.ownership[21].player = 2;
-  assert.equal(g.rent(5), 450);
+  assert.equal(g.rent(5), 300);
   g.payRent();
-  assert.equal(g.s.players[1].rentReceived, 1800);
+  assert.equal(g.s.players[1].rentReceived, 1200);
 });
 test('索道与反向跨线；奖励骰独立且读档可复现', () => {
   const g = make(['penguin', 'whale']);
@@ -55,7 +55,7 @@ test('索道与反向跨线；奖励骰独立且读档可复现', () => {
   g.step();
   assert.equal(g.player.laps, 0);
   for (const face of [1, 6]) {
-    g.int = () => face - 1;
+    g.s.dice = [face];
     const before = g.player.money;
     g.completeLap();
     assert.equal(g.player.money - before, 400 + face * BALANCE.penguinUnit);
@@ -72,24 +72,24 @@ test('募米：有实收按单价、整圈零实收翻倍；价格锁定、欠�
   const s = g.s;
   own(g, 5, 0);
   own(g, 21, 0);
-  assert.equal(g.minimumRent(), 300);
+  assert.equal(g.minimumRent(), 200);
   s.players[0].skip = 1;
   assert.equal(g.minimumRent(), 100);
   s.players[0].skip = 0;
   g.player.rentReceived = 1;
   g.completeLap();
-  assert.equal(s.rice.rate, 300);
+  assert.equal(s.rice.rate, 200);
   assert.equal(g.player.rentReceived, 0);
   s.rice = null;
   s.players[0].skip = 1;
   assert.equal(g.minimumRent(), 100);
   s.players[0].skip = 0;
   g.completeLap();
-  assert.equal(s.rice.rate, 600);
+  assert.equal(s.rice.rate, 300);
   const before = g.player.money;
   s.players[1].money = 3;
   g.nextRice();
-  assert.equal(s.debt.amount, 600);
+  assert.equal(s.debt.amount, 300);
   assert.equal(s.current, 1);
   g = clone(g);
   g.player.money = 600;
@@ -97,10 +97,10 @@ test('募米：有实收按单价、整圈零实收翻倍；价格锁定、欠�
   assert.equal(g.s.current, 0);
   delete g.s.ownership[21];
   while (g.s.phase === 'rice') g.nextRice();
-  assert.equal(g.player.money - before, 1800);
+  assert.equal(g.player.money - before, 900);
   assert.equal(g.player.rentReceived, 0);
   assert.equal(g.s.phase, 'moving');
-  assert.equal(g.s.players[2].money, 4200);
+  assert.equal(g.s.players[2].money, 4500);
 });
 test('未知卡只转手一次；举盾、罚款与破产都归最终持有人', () => {
   let g = make(['frog', 'dog', 'dog', 'whale']);
@@ -138,16 +138,16 @@ test('餐饮最多扩建两级；咖啡馆固定收费；卖掉一店即恢复�
   g.player.departures = 6;
   g.roll();
   assert.equal(g.s.ownership[5].level, 1);
-  g.s.ownership[5].level = 2;
-  g.s.ownership[21].level = 2;
+  g.s.ownership[5].level = 3;
+  g.s.ownership[21].level = 3;
   assert.equal(g.cardTargets('build').filter((t) => TILES[t.id].meal).length, 0);
   g.s.phase = 'end';
   g.player.buildSite = 5;
   assert.equal(g.upgrade(5), false);
   assert.equal(g.rent(21, 0), 600);
   g.sell(21);
-  assert.equal(g.rent(5, 0, g.player, 6), 900);
-  assert.equal(g.rent(5, 2, g.player, 6), 1500);
+  assert.equal(g.rent(5, 0, g.player, 6), 600);
+  assert.equal(g.rent(5, 2, g.player, 6), 1200);
 });
 test('途经自家地可升级一次；地质馆九折；事件推动股价，休市日分红', () => {
   const g = make(['frog', 'whale']);
@@ -179,7 +179,7 @@ test('途经自家地可升级一次；地质馆九折；事件推动股价，�
   assert.equal(cash - p.money, 5 * Math.round(price * 0.9));
   assert.equal(g.s.market[1].price, price);
   g.end();
-  assert.equal(p.broker, false);
+  assert.equal(p.broker, true);
   g.s.round = 7;
   const held = p.money,
     rate = Math.floor(g.s.market[1].price * 0.95 * 0.06);
@@ -461,7 +461,7 @@ test('新增效果卡：每张都能结算，读档后状态可复现', () => {
 });
 test('刀盾狗出发攒刀盾，盾可在交租时挡掉一半', () => {
   const g = make(['dog', 'frog']);
-  assert.equal(g.player.blade, 1);
+  assert.equal(g.player.blade, 0);
   assert.equal(g.player.guard, 1);
   assert.equal(g.s.players[1].laugh, 1);
   own(g, 4, 1);
