@@ -173,7 +173,13 @@ async function verifyHotseatAndResults(p) {
   assert.equal(match.s.phase, 'finished');
   await restore(p, match);
   assert.equal(await p.locator('.result-seat').count(), 3);
-  assert.equal(await p.locator('.result-seat dl div').count(), 18);
+  assert.equal(await p.locator('.result-seat > dl div').count(), 18);
+  // 收支明细逐项相加等于净资产。
+  const sums = await p.locator('.result-seat').evaluateAll((seats) => seats.map((seat) => {
+    const num = (el) => Number(el.textContent.replace(/[^\d-]/g, ''));
+    return [num(seat.querySelector('strong')), [...seat.querySelectorAll('.breakdown dd')].reduce((n, d) => n + num(d), 0)];
+  }));
+  for (const [total, sum] of sums) assert.equal(sum, total);
   assert.match(await p.locator('.podium h3').innerText(), new RegExp(match.char(match.leaders()[0]).name));
   await shot(p, 'results');
   await enter(p, 'rematch');
@@ -329,8 +335,22 @@ async function verifyBrowser() {
   await p.locator('#fieldnote [data-act="bankDesk"]').click();
   assert.match(await p.locator('.bank-desk').innerText(), /第 4 轮恢复营业/);
   assert.ok(await p.locator('[data-act="bank:deposit"]').isDisabled());
+  await p.locator('#close').click();
+  // 经营面板：挑一块地抵押，标出「已抵押」，再赎回。
+  g.s.ownership[4] = { player: 0, level: 1, buildingType: 'residence', mortgaged: false };
+  Object.assign(g.player, { pos: 4, money: 3000 });
+  await restore(p, g);
+  await act(p, 'manage');
+  await act(p, 'mortgageAsk:4');
+  assert.equal(await p.locator('#modalTitle').innerText(), '抵押地产');
+  await act(p, 'mortgage:4');
+  assert.match(await p.locator('#modalBody').innerText(), /已抵押 · 租金减半/);
+  assert.equal((await getState(p)).ownership[4].mortgaged, true);
+  await act(p, 'redeem:4');
+  assert.equal((await getState(p)).ownership[4].mortgaged, false);
+  await p.locator('#close').click();
   console.log(
-    'PASS bank entry, deposit/withdraw, termed loan and early repayment, limits, closing day, pause/resume dice, flat board signs',
+    'PASS bank entry, deposit/withdraw, termed loan and early repayment, limits, closing day, mortgage and redeem, pause/resume dice, flat board signs',
   );
 
   // Restore before the first hop and inspect both the large and the compact computer tray.

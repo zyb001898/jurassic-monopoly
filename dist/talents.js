@@ -14,7 +14,7 @@ export const TALENTS={
 export const hasTalent=(g,p,id=p.character)=>g.s.talents===true&&p.character===id;
 export function departureTalent(g){const p=g.player;if(!g.s.talents||p.talentReady)return false;p.talentReady=true;p.departures=(p.departures||0)+1;const id=p.character;
  if(id==='naichong')g.income(p,V.naichong,'【细水长流】');
- if(id==='naigou'){if(g.int(2)===0)g.income(p,V.naigouWin,'【傻狗有傻福】捡到钱包');else{const loss=Math.min(V.naigouLoss,p.money);p.money-=loss;g.log(`奶狗【傻狗有傻福】摔丢 ${loss} 奶币，拍拍肚子继续走。`);}}
+ if(id==='naigou'){if(g.int(2)===0)g.income(p,V.naigouWin,'【傻狗有傻福】捡到钱包');else{const loss=Math.min(V.naigouLoss,p.money);p.money-=loss;if(p.stats)p.stats.skillIncome-=loss;g.log(`奶狗【傻狗有傻福】摔丢 ${loss} 奶币，拍拍肚子继续走。`);}}
  if(id==='naidan'){if(V.naidanCash)g.income(p,V.naidanCash,'【躺着也能赢】');const own=p.departures%V.naidanEvery===0&&g.owned(p).filter(o=>o.level<g.buildingLimit(o)).sort((a,b)=>a.level-b.level||a.tile.id-b.tile.id)[0];if(own){const o=g.s.ownership[own.tile.id];if(o.level===0)o.buildingType='residence';o.level++;g.log(`奶蛋【躺着也能赢】「${own.tile.name}」免费加盖至 ${o.level} 级。`);}}
  if(id==='naicha'&&p.departures%V.naichaEvery===0){const before=p.tickets;if(V.naichaCash)g.income(p,V.naichaCash,'【暖心补给】');g.coupons(p,20);g.log(`奶茶【暖心补给】获得 ${p.tickets-before} 点券${p.tickets-before<20?'（已达上限）':''}。`);g.giveCard(p,'recover');}return true;
 }

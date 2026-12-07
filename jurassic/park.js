@@ -21,19 +21,19 @@ Object.assign(CAST, {
     rules: '开局自带一次大笑，之后每过一圈再攒一次。交租前可以发动，本笔租金或餐费全免。',
   },
   whale: {
-    name: '蓝色大肥鱼女仆',
+    name: '大肥鱼',
     skill: '敲盆收米',
-    rules: '每次过起点敲盆，向每位对手收取 170 元或园内最低租金（取高者）；这一圈没收到租金时翻倍。',
+    rules: '每次过起点敲盆，向每位对手收取 170 元或园内最低租金（取高者），这一圈没收到租金时按 1.5 倍收；同时随机获得 1 股股票。',
   },
   dog: {
     name: '刀盾狗',
     skill: '我的刀盾',
-    rules: '开局和之后每 5 次出发各得一刀一盾。刀能在翻牌前抢走别人的牌；盾能挡住一次卡牌惩罚，或在交租时挡掉一半租金。',
+    rules: '开局自带一面盾，之后每 5 次出发各得一刀一盾。刀能在翻牌前抢走别人的牌；盾能挡住一次卡牌惩罚，或在交租时挡掉一半租金。',
   },
   penguin: {
     name: '咕咕嘎嘎',
     skill: '过圈奖励骰',
-    rules: '每过一圈，银行付给你一枚独立奖励骰的点数 × 240 元。',
+    rules: '每次走过起点，按本回合移动骰的点数之和 × 200 元领奖，最多按 6 点算（1,200 元）；卡牌直达起点时另掷一枚骰子。',
   },
 });
 export const ORDER = [
@@ -214,7 +214,7 @@ export const PARK_EVENTS = [
   { id: 'storm', name: '暴雨冲刷', text: '每位游客按名下建筑每级 30 元缴纳维修费，现金不够就付光为止，不会因此欠款。', n: 30 },
   { id: 'airdrop', name: '补给空投', text: '巡护直升机空投补给，每位游客获得一张随机道具卡。' },
   { id: 'craze', name: '恐龙纪录片热播', text: '园区成了热门话题，四支股票全部上涨 10%。' },
-  { id: 'audit', name: '园区稽查', text: '稽查组清点账目：净资产最高的游客补缴 200 元园区税。', n: 200 },
+  { id: 'audit', name: '园区稽查', text: '稽查组清点账目：净资产最高的游客补缴 200 元或净资产的 3%（取高者），并列时都要缴；现金不够就付光为止，不会因此欠款。', n: 200 },
 ];
 export const BAG_EVENTS = new Map(
   Object.values(EVENTS)
@@ -235,4 +235,4 @@ export const CARD_NAMES = {
 };
 // Park names for the upstream vehicles (prices and dice counts unchanged).
 export const VEHICLE_NAMES = ['步行', '探险自行车', '丛林吉普'];
-export const money = (n) => '¥' + Math.round(n).toLocaleString('en-US');
+export const money = (n) => '¥' + (Math.round(n) || 0).toLocaleString('en-US'); // 避免显示 ¥-0

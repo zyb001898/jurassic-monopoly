@@ -2773,3 +2773,15 @@ dialog[open]::backdrop {
 }
 @media (prefers-reduced-motion: reduce) { #parkEventCard { animation: none; } }
 @container (max-height: 420px) { #parkEventCard img { display: none; } }
+/* 经营面板：地产行的抵押 / 赎回 / 变卖 */
+.lot-row { align-items: center; gap: 8px; }
+.lot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pledged {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
+  background: #f6e3d3; color: #8a4a1f; font-size: 12px; font-style: normal;
+}
+/* 结算页：目标净资产与收支明细 */
+.goal-line { margin: 6px 0 0; font-size: 14px; color: #4a624a; }
+.result-seat .breakdown { margin-top: 8px; }
+.result-seat .breakdown summary { cursor: pointer; font-size: 14px; color: #4a624a; }
+.result-seat .breakdown .hint { margin: 6px 0 0; font-size: 12px; }
