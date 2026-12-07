@@ -109,7 +109,8 @@ let chars = ORDER.slice(0, 6),
   rounds = 30,
   difficulty = 'normal',
   randomStart = false,
-  startMoney = 4800;
+  startMoney = 4800,
+  goal = 0;
 const LEVEL_NAMES = { easy: '轻松', normal: '普通', hard: '进阶' };
 let autoFast = config.autoFast === true,
   follow = config.follow !== false,
@@ -1654,6 +1655,9 @@ function fillModal() {
       '<div class="row"><label>起始现金 <select id="startMoney" class="field">' +
       [3600, 4800, 6400, 8000].map((n) => option(n, n + ' 元', startMoney)).join('') +
       '</select></label></div>' +
+      '<div class="row"><label>目标净资产 <input id="goal" class="field" type="number" min="0" step="1000" value="' +
+      goal +
+      '" placeholder="0=轮数模式" style="width:120px"></label><span class="hint" style="margin-left:8px">0 为轮数模式</span></div>' +
       btn('close', '完成设置', 'primary');
   } else if (modal === 'pause') {
     title = '对局菜单';
@@ -1889,7 +1893,7 @@ function start(demo) {
       ? ParkGame.start({ characters: ['frog', 'whale'], humans: [true, false], demo })
       : demo === 'card'
         ? ParkGame.start({ characters: ['frog', 'dog'], humans: [false, true], demo })
-         : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart, startMoney });
+         : ParkGame.start({ characters: chars.slice(0, count), humans, rounds, difficulty, randomStart, startMoney, goal });
   enterPark(game, true);
 }
 function act(action) {
@@ -2150,6 +2154,7 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'firstSeat') randomStart = e.target.value === 'random';
   else if (e.target.id === 'rounds') rounds = +e.target.value;
   else if (e.target.id === 'startMoney') startMoney = +e.target.value;
+  else if (e.target.id === 'goal') goal = Math.max(0, +e.target.value || 0);
   else return;
   lobby();
   if (d.seat !== undefined)

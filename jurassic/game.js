@@ -1,5 +1,6 @@
 import { Game } from '../dist/engine.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
+import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
 import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
@@ -56,11 +57,17 @@ export class ParkGame extends Game {
     difficulty = 'normal',
     randomStart = false,
     startMoney = 4800,
+    goal = 0,
     seed = Date.now(),
     demo = null,
   } = {}) {
     if (characters.length < 2 || characters.length > 6 || characters.some((c) => !CAST[c]))
       throw Error('角色设置有误');
+    const goalMode = goal > 0;
+    const mode = goalMode
+      ? modeConfig({ id: 'standard', rounds, cash: startMoney, tickets: 60 })
+      : undefined;
+    if (mode && goalMode) mode.goal = { type: 'netWorth', target: goal };
     const s = Game.create({
       playerCount: characters.length,
       seatTypes: characters.map((_, i) => (humans[i] ? 'human' : 'ai')),
@@ -68,6 +75,9 @@ export class ParkGame extends Game {
       randomStart,
       difficulty,
       seed,
+      startingCash: startMoney,
+      startingTickets: 60,
+      mode,
     }).s;
     Object.assign(s, {
       parkVersion: 1,
@@ -202,10 +212,11 @@ export class ParkGame extends Game {
   }
   rematch() {
     const { players, maxRounds, randomStart, difficulty, demo, startMoney } = this.s;
+    const goal = this.s.mode?.goal?.type === 'netWorth' ? this.s.mode.goal.target : 0;
     return ParkGame.start({
       characters: players.map((p) => p.character),
       humans: players.map((p) => p.human),
-      rounds: maxRounds, randomStart, difficulty, demo, startMoney,
+      rounds: maxRounds, randomStart, difficulty, demo, startMoney, goal,
     });
   }
   // 出发结算之后再发放本作角色的出发奖励。
@@ -493,6 +504,10 @@ export class ParkGame extends Game {
     p.broker = false;
     p.passedOwn = [];
     if (!this.collectLoans()) this.drawPending();
+    if (this.s.phase !== 'finished' && this.s.mode?.goal?.type === 'netWorth') {
+      const target = this.s.mode.goal.target;
+      if (this.s.players.some((q) => q.alive && this.worth(q) >= target)) this.finish();
+    }
     return true;
   }
   mortgage(id) {
