@@ -1,5 +1,5 @@
 import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee, LOAN_TERMS, LOAN_LIMIT,
-  loanDue, loanPayoff } from './game.js';
+  loanDue, loanPayoff, GOAL_OPTIONS, goalFloor, REDEEM_RATE } from './game.js';
 import { stockPosition, portfolio } from '../dist/portfolio.js';
 import {
   CAST,
@@ -150,7 +150,7 @@ function displayName(p) {
   return CAST[p.character].name;
 }
 function shortName(c) {
-  return c === 'whale' ? '肥鱼女仆' : CAST[c].name;
+  return CAST[c].name;
 }
 function img(c) {
   return '<img alt="" src="' + art[c] + '">';
@@ -191,7 +191,7 @@ function settings() {
   });
 }
 const facility = {
-  start: '经过起点收入 400 元、25 点券，并结算过圈技。',
+  start: '经过起点收入 ' + RULES.startIncome + ' 元、' + RULES.startCoupons + ' 点券，并结算过圈技。',
   bank: '经过或停留可存取款、借还款，逢第 3、10、17… 轮休息。',
   shop: '领取点券和一张卡，可购买道具或交通工具。',
   stock: '落地当回合买入股票九折。每第七轮休市并按持股分红。',
@@ -632,9 +632,9 @@ function actionBox() {
       money(s.debt.amount) +
       '，现金 ' +
       money(p.money) +
-      '。可在经营面板变卖地产或股票。';
+      '。可在经营面板抵押或变卖地产、卖出股票。';
     action('settle', '清偿账单', 'primary', p.money < s.debt.amount);
-    action('mortgage', '抵押地产', 'secondary', !g.owned(p).some((o) => !o.mortgaged));
+    action('manage', '抵押或变卖', 'secondary');
     action('bankruptcy', '申请破产', 'secondary');
   } else if (ph === 'end') {
     title = '本次行动完成';
@@ -704,9 +704,13 @@ function gamePanel() {
       '</span>最近掷骰 <b>' + s.dice.join(' + ') + (s.dice.length > 1 ? ' = ' + s.moveTotal : '') + ' 点</b></span>'
     : '';
   const ev = s.parkEvent?.round === s.round && PARK_EVENTS.find((x) => x.id === s.parkEvent.id);
+  const target = g.goal(),
+    top = target ? Math.max(...s.players.filter((q) => q.alive).map((q) => g.worth(q))) : 0;
   $('roundInfo').textContent =
-    (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' + (ev ? ' · ' + ev.name : '');
-  $('roundInfo').title = ev ? ev.name + '：' + ev.text : '';
+    (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' +
+    (target ? ' · 目标 ' + money(target) + '（最高 ' + money(top) + '）' : '') + (ev ? ' · ' + ev.name : '');
+  $('roundInfo').title = [target ? '先到达目标净资产 ' + money(target) + ' 的回合结束时收局' : '', ev ? ev.name + '：' + ev.text : '']
+    .filter(Boolean).join('\n');
   $('panel').innerHTML =
     '<div class="turnbar"><div class="turnhead"><div class="profile">' +
     img(p.character) +
@@ -785,7 +789,10 @@ function updateFeed() {
       ? feed.slice().reverse().map((e) => '<li><b>第 ' + e.round + ' 轮</b> ' + esc(e.text) + '</li>').join('')
       : '<li>暂无园区动态。</li>';
   }
-  host.hidden = !g.s.players.some((p) => !p.human);
+  const hasAi = g.s.players.some((p) => !p.human);
+  host.hidden = !hasAi && !(g.s.parkFeed || []).length;
+  list.hidden = !hasAi;
+  host.querySelector('[data-act="aiJournal"]').hidden = !hasAi;
   host.classList.toggle('pinned', feedOpen);
   host.firstElementChild.setAttribute('aria-expanded', String(feedOpen));
   $('feedChevron').textContent = feedOpen ? '▴' : '▾';
@@ -1351,6 +1358,29 @@ function codexRent(id) {
 }
 const LEVEL_LABELS = ['空地', '1 级', '2 级', '3 级', '4 级', '5 级'];
 // Land price, building costs and rent by level for one tile.
+// 结算页收支明细：已记账的几类收支，加上补齐差额的「其他收支」，合计等于净资产。
+function incomeBreakdown(p, total) {
+  const st = p.stats || {},
+    pf = portfolio(g, p),
+    start = g.s.startMoney || 4800;
+  const rows = [
+    ['过圈收入', st.lapIncome || 0],
+    ['收租所得', st.rentReceived || 0],
+    ['房租支出', -(st.rentPaid || 0)],
+    ['卡牌收入', st.cardIncome || 0],
+    ['股票收益', (pf.realized || 0) + (pf.unrealized || 0) + (st.stockIncome || 0)],
+    ['技能收益', st.skillIncome || 0],
+  ];
+  const other = total - start - rows.reduce((n, [, v]) => n + v, 0);
+  return [['起始现金', start], ...rows, ['其他收支', other]];
+}
+function goalLine() {
+  const target = g.goal();
+  if (!target) return '';
+  const reached = g.ranking().filter((p) => p.alive && g.worth(p) >= target);
+  return '<p class="goal-line">目标净资产 ' + money(target) + ' · ' +
+    (reached.length ? reached.map((p) => displayName(p)).join('、') + ' 达成' : '本局无人达成，按净资产排名') + '</p>';
+}
 function plotDetail(id) {
   const t = TILES[id],
     o = g.s.ownership[id],
@@ -1360,7 +1390,7 @@ function plotDetail(id) {
     '<div class="plot-head" style="--zone:' + t.color + '"><span class="plot-no">' + String(id + 1).padStart(2, '0') +
     '</span><div><b>' + t.name + '</b><small>' + ZONES[t.group] + (LANDMARKS[id] ? ' · ' + LANDMARKS[id][0] + '栖息地' : '') +
     '</small></div><span class="plot-owner">' +
-    (t.kind !== 'property' ? '公共设施' : owner ? shortName(owner.character) + ' · ' + (t.meal ? '扩建 ' + o.level + ' 级' : LEVEL_LABELS[o.level]) : '无主 · 可购买') +
+    (t.kind !== 'property' ? '公共设施' : owner ? shortName(owner.character) + ' · ' + (t.meal ? '扩建 ' + o.level + ' 级' : LEVEL_LABELS[o.level]) + (o.mortgaged ? ' · 已抵押' : '') : '无主 · 可购买') +
     '</span></div>';
   if (t.kind !== 'property')
     return head + '<div class="item"><p>' + (facility[t.tag] || t.name) + '</p></div>';
@@ -1373,7 +1403,7 @@ function plotDetail(id) {
     const fee = t.meal
       ? t.tag === 'cafe'
         ? money(mealFee(id, L)) + ' + 5 点券'
-        : '骰点 × ' + (150 + 50 * L) + '<small>（' + money(mealFee(id, L, 1)) + '–' + money(mealFee(id, L, 6)) + '）</small>'
+        : '骰点 × ' + (100 + 50 * L) + '<small>（' + money(mealFee(id, L, 1)) + '–' + money(mealFee(id, L, 6)) + '）</small>'
       : money(rent);
     const avg = t.meal ? mealFee(id, L, 3.5) : rent;
     rows.push(
@@ -1387,11 +1417,12 @@ function plotDetail(id) {
     '</th><th>回本约需</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
   const now = o
     ? '<p class="plot-now">当前挂牌 <b>' + (t.meal ? mealFormula(id, o.level, '骰点', g.paired(id)) : money(g.rent(id))) + '</b>' +
-      (!t.meal && g.rent(id) > g.baseRent(id, o.level) ? '（含同区联营加成）' : '') + '</p>'
+      (!t.meal && !o.mortgaged && g.rent(id) > g.baseRent(id, o.level) ? '（含同区联营加成）' : '') +
+      (o.mortgaged ? '（已抵押，租金减半）' : '') + '</p>'
     : '';
   const facts =
     '<dl class="plot-facts"><div><dt>购地价</dt><dd>' + money(t.price) + '</dd></div><div><dt>每级' + (t.meal ? '扩建' : '加盖') +
-    '</dt><dd>' + money(up) + '</dd></div><div><dt>变卖回收</dt><dd>' + money(Math.round(g.cost(t, o?.level || 0) * RULES.propertySaleRatio)) +
+    '</dt><dd>' + money(up) + '</dd></div><div><dt>变卖回收</dt><dd>' + money(o ? g.saleValue(id) : Math.round(g.cost(t, 0) * RULES.propertySaleRatio)) +
     '</dd></div>' + (o ? '<div><dt>收购作价</dt><dd>' + money(g.takeoverPrice(id)) + '</dd></div>' : '') + '</dl>';
   const zone = t.meal
     ? '<p class="hint">餐厅和咖啡馆归同一人时收费翻倍；最多扩建 ' + MEAL_LEVELS + ' 级。</p>'
@@ -1425,7 +1456,7 @@ function management() {
     '<div class="item"><b>园区股市</b><p>' +
     (stockClosed(g.s.round) ? '本轮休市，持股按股价 6% 分红。' : '股价随园区事件涨跌，每第七轮休市分红。') +
     '</p>' +
-    (p.broker && stock ? '<p class="broker-note">' + icon('market') + '地质馆认购：本回合买入九折。</p>' : '') +
+    (p.broker && stock ? '<p class="broker-note">' + icon('market') + '地质馆认购：本回合和下回合买入九折。</p>' : '') +
     '<div class="lot-switch" role="group" aria-label="每次交易股数">' +
     [1, 5, 10]
       .map((n) => btn('lot:' + n, n + ' 股', 'minor' + (stockLot === n ? ' on' : '')))
@@ -1449,18 +1480,20 @@ function management() {
       .owned(p)
       .map(
         (o) =>
-          '<div class="row"><span>' +
+          '<div class="row lot-row"><span>' +
           o.tile.name +
           ' · ' +
           o.level +
-          ' 级</span>' +
-          btn(
-            'sellAsk:' + o.tile.id,
-            '变卖 ' + money(Math.round(g.cost(o.tile, o.level) * RULES.propertySaleRatio)),
-            'minor',
-            !active,
-          ) +
-          '</div>',
+          ' 级' +
+          (o.mortgaged ? '<em class="pledged">已抵押 · 租金减半</em>' : '') +
+          '</span><span class="lot-actions">' +
+          (o.mortgaged
+            ? btn('redeem:' + o.tile.id, '赎回 ' + money(g.redeemPrice(o.tile.id)), 'minor',
+              !(active && g.canRedeem(o.tile.id)))
+            : btn('mortgageAsk:' + o.tile.id, '抵押 +' + money(g.mortgageValue(o.tile.id)), 'minor',
+              !(active && g.canMortgage(o.tile.id)))) +
+          btn('sellAsk:' + o.tile.id, '变卖 ' + money(g.saleValue(o.tile.id)), 'minor', !active) +
+          '</span></div>',
       )
       .join('') || '<p>尚未购得地产。</p>') +
     '</div>' +
@@ -1662,9 +1695,10 @@ function fillModal() {
       '<div class="row"><label>起始现金 <select id="startMoney" class="field">' +
       [3600, 4800, 6400, 8000].map((n) => option(n, n + ' 元', startMoney)).join('') +
       '</select></label></div>' +
-      '<div class="row"><label>目标净资产 <input id="goal" class="field" type="number" min="0" step="1000" value="' +
-      goal +
-      '" placeholder="0=轮数模式" style="width:120px"></label><span class="hint" style="margin-left:8px">0 为轮数模式</span></div>' +
+      '<div class="row"><label>目标净资产 <select id="goal" class="field">' +
+      option(0, '不设目标（按轮数结束）', goal) +
+      GOAL_OPTIONS.filter((n) => n >= goalFloor(startMoney)).map((n) => option(n, money(n), goal)).join('') +
+      '</select></label></div>' +
       btn('close', '完成设置', 'primary');
   } else if (modal === 'pause') {
     title = '对局菜单';
@@ -1683,10 +1717,10 @@ function fillModal() {
   } else if (modal === 'demos') {
     title = '技能试玩';
     body = [
-      ['meal', '奶蛙 · 双店免租', '掷 6 走到双店餐厅，决定是否免去 1,800 元。'],
-      ['rice', '蓝色大肥鱼女仆 · 敲盆收米', '这一圈没收到租金，敲盆向三位游客逐人收取双倍饭钱。'],
+      ['meal', '奶蛙 · 双店免租', '掷 6 走到双店餐厅，决定是否免去 1,200 元。'],
+      ['rice', '大肥鱼 · 敲盆收米', '过起点敲盆向每位游客收饭钱（这一圈没收到租金时按 1.5 倍），再随机拿到 1 股股票。'],
       ['card', '刀盾狗 · 抢牌与举盾', '在翻牌前决定是否出刀，再看是否值得用盾。'],
-      ['bonus', '咕咕嘎嘎 · 奖励骰', '跨过入口，独立再掷一骰，每点得 ' + BALANCE.penguinUnit + ' 元。'],
+      ['bonus', '咕咕嘎嘎 · 奖励骰', '跨过入口，按这次移动骰点数之和领奖，每点 ' + BALANCE.penguinUnit + ' 元，最多按 ' + BALANCE.penguinCap + ' 点算。'],
     ]
       .map(
         ([key, title, txt]) =>
@@ -1719,7 +1753,7 @@ function fillModal() {
   } else if (modal === 'guide') {
     title = '游园手册';
     body =
-      '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>36 格 · 24 块地产 · 9 位游客</span></div><div class="item"><b>怎么赢</b><p>每人带 4,800 元和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 25 点券，并结算角色技能。餐厅、咖啡馆按第一枚移动骰 × 150 元收费，同主双店翻倍。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
+      '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>36 格 · 24 块地产 · 9 位游客</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
       ORDER.map(
         (c) =>
           '<div class="item"><b>' +
@@ -1766,25 +1800,20 @@ function fillModal() {
     const podium = '<div class="podium"><div class="podium-portraits">' +
       leaders.map((p) => img(p.character)).join('') + '</div><small>河谷游园社 · 本局冠军</small><h3>' +
       leaders.map((p) => displayName(p) + '（' + (p.id + 1) + ' 席）').join('、') +
-      (leaders.length > 1 ? ' 并列第一' : ' 获胜') + '</h3></div>';
+      (leaders.length > 1 ? ' 并列第一' : ' 获胜') + '</h3>' + goalLine() + '</div>';
     let rank = 1;
     body = podium + ranked.map((p, i) => {
       if (i && (g.worth(p) !== g.worth(ranked[i - 1]) || p.alive !== ranked[i - 1].alive)) rank = i + 1;
       const a = g.assets(p);
       const parts = [['现金', a.cash], ['存款', a.deposit], ['地产', a.property],
         ['股票', a.stocks], ['车辆', a.vehicle], ['贷款', -a.loan]];
-      const st = p.stats || {};
-      const pf = portfolio(g, p);
-      const stockGain = (pf.realized || 0) + (st.stockIncome || 0);
-      const breakdown = [['起始现金', g.s.startMoney || 4800], ['收租所得', st.rentReceived || 0],
-        ['房租支出', -(st.rentPaid || 0)], ['卡牌收入', st.cardIncome || 0],
-        ['股票收益', stockGain], ['技能收益', st.skillIncome || 0]];
+      const breakdown = incomeBreakdown(p, a.total);
       return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
        (p.alive ? '' : ' · 已退场') + '</p><dl>' +
        parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
-       '</dl><details class="breakdown"><summary>收支明细</summary><dl>' +
+       '</dl><details class="breakdown"><summary>收支明细</summary><p class="hint">各项加起来正好等于净资产；其他收支包括罚款、利息、变卖折价等。</p><dl>' +
        breakdown.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
        '</dl></details></div>';
     }).join('') + btn('rematch', '按本局设置再来一局', 'primary') + btn('lobby', '返回入口');
@@ -1800,8 +1829,19 @@ function fillModal() {
     body =
       '<p>将「' +
       TILES[id].name +
-      '」按资产价值的 65% 卖回银行。</p>' +
+      '」按资产价值的 65% 卖回银行' +
+      (g.lien(id) ? '，先还抵押款 ' + money(g.lien(id)) + '，实得 ' + money(g.saleValue(id)) : '，得 ' + money(g.saleValue(id))) +
+      '。</p>' +
       btn('sell:' + id, '确认变卖', 'primary') +
+      btn('manage', '返回经营面板');
+  } else if (modal.startsWith('mortgageAsk:')) {
+    const id = Number(modal.split(':')[1]);
+    title = '抵押地产';
+    body =
+      '<p>把「' + TILES[id].name + '」抵押给银行，立即获得 ' + money(g.mortgageValue(id)) + '。</p>' +
+      '<p class="hint">抵押期间地产仍归你，但租金减半，也不能加盖或拆除。之后可付 ' +
+      money(Math.round(g.mortgageValue(id) * REDEEM_RATE)) + ' 赎回；变卖、破产或被收购时先还抵押款。</p>' +
+      btn('mortgage:' + id, '确认抵押', 'primary', !g.canMortgage(id)) +
       btn('manage', '返回经营面板');
   } else if (modal.startsWith('plot:')) {
     const id = Number(modal.split(':')[1]);
@@ -1960,6 +2000,7 @@ function act(action) {
       'store',
     ].includes(key) ||
     key === 'sellAsk' ||
+    key === 'mortgageAsk' ||
     key === 'seat'
   ) {
     show(action);
@@ -2112,7 +2153,8 @@ function act(action) {
     end: () => g.end(),
     upgrade: () => g.upgrade(v === undefined ? p.pos : +v),
     settle: () => g.settle(),
-    mortgage: () => g.mortgage(),
+    mortgage: () => g.mortgage(+v),
+    redeem: () => g.unmortgage(+v),
     bankrupt: () => g.bankrupt(),
     bank: () => {
       const amount = Number(bankAmount);
@@ -2140,7 +2182,7 @@ function act(action) {
   };
   if (ops[key]) {
     if (key === 'bankrupt') close();
-    if (key === 'sell') modal = 'manage';
+    if (key === 'sell' || key === 'mortgage') modal = 'manage';
     const ok = change(() => ops[key](v, w));
     if (['use', 'playHeld'].includes(key) && ok) {
       close();
@@ -2168,8 +2210,10 @@ document.addEventListener('change', (e) => {
   else if (e.target.id === 'difficulty') difficulty = e.target.value;
   else if (e.target.id === 'firstSeat') randomStart = e.target.value === 'random';
   else if (e.target.id === 'rounds') rounds = +e.target.value;
-  else if (e.target.id === 'startMoney') startMoney = +e.target.value;
-  else if (e.target.id === 'goal') goal = Math.max(0, +e.target.value || 0);
+  else if (e.target.id === 'startMoney') {
+    startMoney = +e.target.value;
+    if (goal && goal < goalFloor(startMoney)) goal = GOAL_OPTIONS.find((n) => n >= goalFloor(startMoney)) || 0;
+  } else if (e.target.id === 'goal') goal = +e.target.value || 0;
   else return;
   lobby();
   if (d.seat !== undefined)

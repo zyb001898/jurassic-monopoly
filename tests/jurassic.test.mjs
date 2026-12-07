@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ParkGame, BALANCE, LOAN_TERMS, LOAN_LIMIT, loanDue, loanPayoff } from '../jurassic/game.js';
+import { ParkGame, BALANCE, LOAN_TERMS, LOAN_LIMIT, loanDue, loanPayoff, goalFloor } from '../jurassic/game.js';
 import { EVENTS, ORDER, TILES, PARK_EVENTS } from '../jurassic/park.js';
 import { RULES } from '../dist/rules-config.js';
 import { showDice, stepDelay } from '../jurassic/dice.js';
+import { existsSync } from 'node:fs';
 
 const make = (characters = ['frog', 'whale', 'dog', 'penguin']) =>
   ParkGame.start({ characters, humans: [], seed: 187, rounds: 30 });
@@ -37,7 +38,7 @@ test('36 格和 24 张地契；过圈先得笑，再按第一颗骰子开双店�
   g.payRent();
   assert.equal(g.s.players[1].rentReceived, 1200);
 });
-test('索道与反向跨线；奖励骰独立且读档可复现', () => {
+test('索道与反向跨线；咕咕嘎嘎按本回合移动骰之和领奖、封顶 6 点，读档可复现', () => {
   const g = make(['penguin', 'whale']);
   g.player.pos = 9;
   g.land();
@@ -54,20 +55,33 @@ test('索道与反向跨线；奖励骰独立且读档可复现', () => {
   g.s.remaining = 1;
   g.step();
   assert.equal(g.player.laps, 0);
-  for (const face of [1, 6]) {
-    g.s.dice = [face];
+  assert.equal(BALANCE.penguinUnit, 200);
+  assert.equal(BALANCE.penguinCap, 6);
+  g.s.rolledBy = g.player.id;
+  for (const [dice, pts] of [[[1], 1], [[6], 6], [[3, 2], 5], [[4, 5, 6], 6]]) {
+    g.s.dice = dice;
     const before = g.player.money;
     g.completeLap();
-    assert.equal(g.player.money - before, 400 + face * BALANCE.penguinUnit);
+    assert.equal(g.player.money - before, 400 + pts * BALANCE.penguinUnit);
     assert.equal(g.player.pos, 0);
   }
+  // 别人留下的骰子、或卡牌直达起点，都另掷一枚独立奖励骰。
+  for (const teleport of [false, true]) {
+    g.s.rolledBy = teleport ? g.player.id : 1;
+    g.s.dice = [6, 6, 6];
+    const before = g.player.money;
+    g.completeLap({ teleport });
+    const bonus = g.player.money - before - 400;
+    assert.ok(bonus >= 200 && bonus <= 1200 && bonus % 200 === 0, String(bonus));
+  }
+  g.s.rolledBy = null;
   const a = clone(g),
     b = clone(g);
   a.completeLap();
   b.completeLap();
   assert.deepEqual(a.s, b.s);
 });
-test('募米：有实收按单价、整圈零实收翻倍；价格锁定、欠债读档', () => {
+test('募米：有实收按单价、整圈零实收按 1.5 倍；价格锁定、欠债读档', () => {
   let g = make(['whale', 'naishu', 'frog', 'dog']);
   const s = g.s;
   own(g, 5, 0);
@@ -130,7 +144,7 @@ test('未知卡只转手一次；举盾、罚款与破产都归最终持有人',
   assert.equal(g.s.phase, 'end');
   assert.equal(g.s.players[2].alive, false);
 });
-test('餐饮最多扩建两级；咖啡馆固定收费；卖掉一店即恢复单价', () => {
+test('餐饮最多扩建三级；咖啡馆固定收费；卖掉一店即恢复单价', () => {
   const g = make(['naidan', 'frog']);
   own(g, 5, 0);
   own(g, 21, 0);
@@ -562,7 +576,7 @@ test('影响股价的效果卡同时赠送 1 股', () => {
     assert.match(card.text, /1 股/);
   }
 });
-test('园区突发事件：九种都能结算且不会造成欠款，读档可复现', () => {
+test('园区突发事件：十种都能结算且不会造成欠款，读档可复现', () => {
   PARK_EVENTS.forEach((e, k) => {
     const g = make(['frog', 'whale', 'dog']);
     own(g, 1, 0);
@@ -617,4 +631,149 @@ test('游客高峰周租金上涨 50%；流星雨让每人回合开始先翻命�
   while (!['roll', 'debt'].includes(g.s.phase) && g.s.current === 1) assert.ok(g.aiMove());
   assert.equal(g.s.players[1].pendingDraw, null);
   assert.ok(reload.s.draw.resume === 'roll');
+});
+test('抵押：借一半造价、租金减半、净资产不变；不能加盖拆除，可按 110% 赎回，变卖先还银行', () => {
+  const g = make(['frog', 'whale']);
+  own(g, 4, 0).level = 3;
+  g.s.phase = 'end';
+  const cost = g.cost(TILES[4], 3),
+    lien = Math.round(cost * 0.5),
+    rent = g.nominalRent(4),
+    worth = g.worth(g.player),
+    cash = g.player.money;
+  assert.equal(g.mortgage(4), true);
+  assert.equal(g.mortgage(4), false);
+  assert.equal(g.player.money - cash, lien);
+  assert.equal(g.worth(g.player), worth, '抵押只是借钱，净资产不变');
+  assert.equal(g.nominalRent(4), Math.round(rent * 0.5));
+  assert.ok(g.s.parkFeed.some((e) => e.text.includes('抵押')));
+  Object.assign(g.player, { pos: 4, buildSite: 4, buildsUsed: 0, money: 99999 });
+  assert.equal(g.canUpgrade(4), false);
+  assert.equal(g.upgrade(4), false);
+  assert.equal(g.demolish(4), false);
+  assert.equal(g.cardTargets('build').some((t) => t.id === 4), false);
+  assert.equal(g.buildingLimit({ ...g.s.ownership[4], tile: TILES[4] }), 3, '奶蛋免费加盖也跳过抵押地');
+  assert.equal(g.redeemPrice(4), Math.round(lien * 1.1));
+  assert.equal(g.unmortgage(4), true);
+  assert.equal(g.player.money, 99999 - Math.round(lien * 1.1));
+  assert.equal(g.s.ownership[4].mortgaged, false);
+  assert.equal(g.nominalRent(4), rent);
+  g.mortgage(4);
+  const before = g.player.money;
+  assert.equal(g.saleValue(4), Math.round(cost * RULES.propertySaleRatio) - lien);
+  g.sell(4);
+  assert.equal(g.player.money - before, Math.round(cost * RULES.propertySaleRatio) - lien, '不会再拿 115%');
+  // 欠款时能抵押但不能赎回。
+  own(g, 8, 0);
+  g.s.phase = 'debt';
+  g.s.debt = { amount: 999999, to: 1, label: '测试' };
+  assert.equal(g.mortgage(8), true);
+  assert.equal(g.canRedeem(8), false);
+});
+test('抵押地产在破产清算和被收购时先还银行；电脑有余钱会赎回', () => {
+  let g = make(['frog', 'whale']);
+  own(g, 4, 0).level = 3;
+  const cost = g.cost(TILES[4], 3),
+    lien = Math.round(cost * 0.5);
+  g.player.money = 0;
+  g.s.phase = 'debt';
+  g.s.debt = { amount: 999999, to: 1, label: '测试' };
+  g.mortgage(4);
+  const creditor = g.s.players[1].money;
+  assert.equal(g.bankrupt(), true);
+  assert.equal(g.s.players[1].money - creditor, lien + Math.round(cost * RULES.propertySaleRatio) - lien);
+  assert.ok(g.s.parkFeed.some((e) => e.text.includes('破产退出')));
+
+  g = make(['frog', 'whale']);
+  own(g, 4, 1).level = 2;
+  g.s.current = 1;
+  g.s.phase = 'end';
+  assert.equal(g.mortgage(4), true);
+  g.s.current = 0;
+  const price = g.takeoverPrice(4),
+    owed = g.lien(4),
+    seller = g.s.players[1].money;
+  Object.assign(g.player, { pos: 4, money: 99999 });
+  g.player.cards.push('steal');
+  g.s.phase = 'estate';
+  assert.equal(g.resolveEstate(true), true);
+  assert.equal(g.s.ownership[4].player, 0);
+  assert.equal(g.s.ownership[4].mortgaged, false);
+  assert.equal(g.s.players[1].money - seller, price - owed);
+
+  g = make(['frog', 'whale']);
+  own(g, 4, 0);
+  g.s.phase = 'end';
+  g.mortgage(4);
+  g.player.money = 9000;
+  g.aiMove();
+  assert.equal(g.s.ownership[4].mortgaged, false);
+});
+test('开局 60 点券，每过一圈 30 点券', () => {
+  const g = make(['frog', 'whale']);
+  assert.equal(g.player.tickets, 60);
+  g.completeLap();
+  assert.equal(g.player.tickets, 90);
+});
+test('园区稽查：净资产最高者按 200 元与 3% 取高补缴，并列都缴，不会欠款', () => {
+  const g = make(['frog', 'whale', 'dog']);
+  const audit = PARK_EVENTS.findIndex((e) => e.id === 'audit');
+  g.s.players.forEach((p) => (p.money = 5000));
+  g.parkEvent(audit);
+  assert.deepEqual(g.s.players.map((p) => p.money), [4800, 4800, 4800]);
+  g.s.players[2].money = 20000;
+  g.parkEvent(audit);
+  assert.deepEqual(g.s.players.map((p) => p.money), [4800, 4800, 19400]);
+  own(g, 4, 2).level = 5;
+  g.s.players[2].money = 50;
+  g.parkEvent(audit);
+  assert.equal(g.s.players[2].money, 0);
+});
+test('目标净资产：至少为起始现金的 1.5 倍；有人达标的回合结束即收局，再来一局沿用设置', () => {
+  assert.equal(make().goal(), 0);
+  const g = ParkGame.start({ characters: ['frog', 'whale'], humans: [], seed: 3, startMoney: 6400, goal: 3000 });
+  assert.equal(goalFloor(6400), 10000);
+  assert.equal(g.goal(), 10000);
+  assert.equal(g.player.money, 6400);
+  g.player.money = 12000;
+  g.s.phase = 'end';
+  assert.equal(g.end(), true);
+  assert.equal(g.s.phase, 'finished');
+  assert.equal(g.s.winner, 0);
+  const next = g.rematch();
+  assert.equal(next.goal(), 10000);
+  assert.equal(next.s.startMoney, 6400);
+});
+test('收支统计：房租按实付记账；出发技能现金计入技能收益；真实掷骰才记作本回合骰子', () => {
+  let g = make(['naishu', 'whale']);
+  own(g, 4, 1).level = 2;
+  g.player.pos = 4;
+  g.land();
+  const cash = g.player.money;
+  g.payRent();
+  const paid = cash - g.player.money;
+  assert.ok(paid > 0 && paid < g.nominalRent(4), '奶鼠按折后价付租');
+  assert.equal(g.player.stats.rentPaid, paid);
+  assert.equal(g.s.players[1].stats.rentReceived, paid);
+
+  g = make(['naichong', 'frog']);
+  while (g.s.phase !== 'moving') g.roll();
+  assert.equal(g.s.rolledBy, 0);
+  assert.equal(g.player.stats.skillIncome, 75);
+  while (g.s.phase === 'moving') g.step();
+  while (g.s.phase !== 'end') g.aiMove();
+  g.end();
+  assert.equal(g.s.rolledBy, null);
+});
+test('大肥鱼每次过圈敲盆时随机获得 1 股股票；园区稽查有插画', () => {
+  const g = make(['whale', 'frog', 'dog']);
+  assert.equal(g.char().name, '大肥鱼');
+  assert.deepEqual([BALANCE.riceStocks, BALANCE.riceShares], [1, 1]);
+  for (let lap = 1; lap <= 3; lap++) {
+    g.s.rice = null;
+    g.completeLap();
+    assert.equal(g.player.stocks.reduce((a, b) => a + b, 0), lap);
+    assert.equal(g.s.phase, 'rice');
+  }
+  assert.ok(existsSync(new URL('../jurassic/cards/park-audit.webp', import.meta.url)));
 });
