@@ -370,7 +370,7 @@ export class ParkGame extends Game {
           (n, q, i) => n + q * Math.floor(s.market[i].price * DIVIDEND_RATE),
           0,
         );
-        if (total > 0) this.income(p, total, '股票分红');
+        if (total > 0) { this.income(p, total, '股票分红'); if (p.stats) p.stats.stockIncome = (p.stats.stockIncome || 0) + total; }
       }
     this.log('第 ' + s.round + ' 轮开始，园区股市行情已更新。');
   }
@@ -647,6 +647,7 @@ export class ParkGame extends Game {
       const die = dice.reduce((a, b) => a + b, 0);
       const unit = BALANCE.penguinUnit;
       p.money += die * unit;
+      if (p.stats) p.stats.skillIncome = (p.stats.skillIncome || 0) + die * unit;
       const msg = '奖励骰 ' + dice.join('+') + ' = ' + die + ' × ' + unit + ' = ' + money(die * unit);
       this.log('咕咕嘎嘎！' + msg);
       this.cue('chirp', p.id, msg);
@@ -657,6 +658,7 @@ export class ParkGame extends Game {
         (_, i) => (p.id + i + 1) % s.players.length,
       ).filter((i) => s.players[i].alive);
       const rate = Math.round(Math.max(BALANCE.riceFloor, this.minimumRent()) * (received || !BALANCE.riceDouble ? 1 : 1.5));
+      if (p.stats) p.stats.skillIncome = (p.stats.skillIncome || 0) + rate * payers.length;
       s.rice = { owner: p.id, payers, rate };
       s.phase = 'rice';
       this.log('敲盆收大米饭' + (received ? '' : '（整圈没收到租金，翻倍）') + '，每位游客支付 ' +
@@ -736,6 +738,7 @@ export class ParkGame extends Game {
     if (useLaugh || p.shield) {
       if (useLaugh) {
         p.laugh--;
+        if (p.stats) p.stats.skillIncome = (p.stats.skillIncome || 0) + i.raw;
         this.cue('laugh', p.id, '哈哈哈！省下 ' + money(this.payment(i.raw, i.owner)));
       } else p.shield = false;
       this.log(
@@ -756,7 +759,9 @@ export class ParkGame extends Game {
     let raw = i.raw;
     if (useGuard) {
       p.guard--;
+      const saved = raw - Math.ceil(raw / 2);
       raw = Math.ceil(raw / 2);
+      if (p.stats) p.stats.skillIncome = (p.stats.skillIncome || 0) + saved;
       this.log(this.char().name + '举盾挡下一半租金，挂牌 ' + money(i.raw) + ' 按 ' + money(raw) + ' 结算。');
       this.cue('shieldRent', p.id, '我的盾！租金减半');
     }
@@ -942,21 +947,24 @@ export class ParkGame extends Game {
         this.log('工程队把「' + site.tile.name + '」加盖到 ' + o.level + ' 级。');
       } else this.income(p, e.n, '没有可加盖的地');
     }
-    if (e.effect === 'collect')
+    if (e.effect === 'collect') {
+      let total = 0;
       for (const q of s.players) {
         if (q === p || !q.alive) continue;
         const gift = Math.min(e.n, Math.max(0, q.money));
         q.money -= gift;
         p.money += gift;
-        if (gift) this.log(this.char(q).name + '送上贺礼 ' + money(gift) + '。');
+        if (gift) { this.log(this.char(q).name + '送上贺礼 ' + money(gift) + '。'); total += gift; }
       }
+      if (p.stats) p.stats.cardIncome = (p.stats.cardIncome || 0) + total;
+    }
     if (e.effect === 'shares') {
       p.stocks[e.stock] += e.n;
       this.log(name + '获赠 ' + e.n + ' 股「' + s.market[e.stock].name + '」。');
     }
     if (e.effect === 'season') {
       const lots = this.owned(p).length;
-      if (lots) this.income(p, lots * e.n, '旅游旺季（' + lots + ' 块地）');
+      if (lots) { this.income(p, lots * e.n, '旅游旺季（' + lots + ' 块地）'); if (p.stats) p.stats.cardIncome = (p.stats.cardIncome || 0) + lots * e.n; }
       else this.log(name + '名下还没有地产，这次旺季没赶上。');
     }
     if (e.effect === 'repair') {

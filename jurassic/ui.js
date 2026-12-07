@@ -1,6 +1,6 @@
 import { ParkGame, auctionMinimum, mealFormula, MEAL_LEVELS, CAFE_COUPONS, BALANCE, mealFee, LOAN_TERMS, LOAN_LIMIT,
   loanDue, loanPayoff } from './game.js';
-import { stockPosition } from '../dist/portfolio.js';
+import { stockPosition, portfolio } from '../dist/portfolio.js';
 import {
   CAST,
   ORDER,
@@ -1774,8 +1774,11 @@ function fillModal() {
       const parts = [['现金', a.cash], ['存款', a.deposit], ['地产', a.property],
         ['股票', a.stocks], ['车辆', a.vehicle], ['贷款', -a.loan]];
       const st = p.stats || {};
+      const pf = portfolio(g, p);
+      const stockGain = (pf.realized || 0) + (st.stockIncome || 0);
       const breakdown = [['起始现金', g.s.startMoney || 4800], ['收租所得', st.rentReceived || 0],
-        ['房租支出', -(st.rentPaid || 0)], ['卡牌收入', st.cardIncome || 0]];
+        ['房租支出', -(st.rentPaid || 0)], ['卡牌收入', st.cardIncome || 0],
+        ['股票收益', stockGain], ['技能收益', st.skillIncome || 0]];
       return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
