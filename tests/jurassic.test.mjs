@@ -179,7 +179,7 @@ test('途经自家地可升级一次；地质馆九折；事件推动股价，�
   assert.equal(cash - p.money, 5 * Math.round(price * 0.9));
   assert.equal(g.s.market[1].price, price);
   g.end();
-  assert.equal(p.broker, false);
+  assert.equal(p.broker, true);
   g.s.round = 7;
   const held = p.money,
     rate = Math.floor(g.s.market[1].price * 0.95 * 0.06);

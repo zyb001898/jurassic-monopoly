@@ -112,6 +112,7 @@ export class ParkGame extends Game {
         heldEvents: [],
         passedOwn: [],
         broker: false,
+        brokerTurns: 0,
         stats: { rentReceived: 0, rentPaid: 0, cardIncome: 0, stockGain: 0 },
         loans: [],
         pendingDraw: null,
@@ -184,7 +185,8 @@ export class ParkGame extends Game {
     for (const p of s.players) {
       p.difficulty ??= s.difficulty;
       p.passedOwn ??= [];
-      p.broker ??= false;
+      p.brokerTurns ??= (p.broker ? 1 : 0);
+      p.broker = (p.brokerTurns || 0) > 0;
       p.pendingDraw ??= null;
       p.stats ??= { rentReceived: 0, rentPaid: 0, cardIncome: 0, stockGain: 0 };
       p.loans ??= p.loan > 0 ? [{ principal: p.loan, rate: 0, from: s.round, until: s.round + 10 }] : [];
@@ -525,7 +527,8 @@ export class ParkGame extends Game {
   end() {
     const p = this.player;
     if (!super.end()) return false;
-    p.broker = false;
+    if (p.brokerTurns > 0) p.brokerTurns--;
+    p.broker = p.brokerTurns > 0;
     p.passedOwn = [];
     if (!this.collectLoans()) this.drawPending();
     if (this.s.phase !== 'finished' && this.s.mode?.goal?.type === 'netWorth') {
@@ -678,8 +681,9 @@ export class ParkGame extends Game {
       return;
     }
     if (t.tag === 'stock') {
+      p.brokerTurns = 2;
       p.broker = true;
-      this.log('来到地质馆，本回合买入股票享九折。');
+      this.log('来到地质馆，本回合及下回合买入股票享九折。');
       return;
     }
     if (t.tag === 'cable') {
