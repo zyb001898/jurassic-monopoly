@@ -3,7 +3,7 @@ import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
 import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
-export const MEAL_LEVELS = 2,
+export const MEAL_LEVELS = 3,
   DIVIDEND_RATE = 0.06,
   CAFE_COUPONS = 5;
 // 银行贷款：借款时选定期限，到期在本人回合开始时自动扣还；期限越长总利息越高。
@@ -35,7 +35,7 @@ const MARKET_NEWS = [
 export const BALANCE = { riceFloor: 170, riceDouble: true, penguinUnit: 240, dogEvery: 5 };
 // 餐厅按计餐骰收费，咖啡馆收固定费并送咖啡券；两店同主时翻倍。
 export function mealFee(id, level = 0, die = 1, paired = false) {
-  const fee = TILES[id].tag === 'cafe' ? 300 + 100 * level : die * (150 + 50 * level);
+  const fee = TILES[id].tag === 'cafe' ? 300 + 100 * level : die * (100 + 50 * level);
   return fee * (paired ? 2 : 1);
 }
 export function mealFormula(id, level, die, paired) {
@@ -94,7 +94,7 @@ export class ParkGame extends Game {
         backtracks: 0,
         rentReceived: 0,
         laugh: characters[i] === 'frog' ? 1 : 0,
-        blade: characters[i] === 'dog' ? 1 : 0,
+        blade: characters[i] === 'dog' ? 0 : 0,
         guard: characters[i] === 'dog' ? 1 : 0,
         heldEvents: [],
         passedOwn: [],
@@ -556,10 +556,11 @@ export class ParkGame extends Game {
       this.log('奶蛙获得一次「捧腹大笑」。');
     }
     if (p.character === 'penguin') {
-      const die = this.int(6) + 1;
+      const dice = Array.isArray(this.s.dice) && this.s.dice.length ? this.s.dice : [this.int(6) + 1];
+      const die = dice.reduce((a, b) => a + b, 0);
       const unit = BALANCE.penguinUnit;
       p.money += die * unit;
-      const msg = '奖励骰 ' + die + ' × ' + unit + ' = ' + money(die * unit);
+      const msg = '奖励骰 ' + dice.join('+') + ' = ' + die + ' × ' + unit + ' = ' + money(die * unit);
       this.log('咕咕嘎嘎！' + msg);
       this.cue('chirp', p.id, msg);
     }
@@ -568,7 +569,7 @@ export class ParkGame extends Game {
         { length: s.players.length - 1 },
         (_, i) => (p.id + i + 1) % s.players.length,
       ).filter((i) => s.players[i].alive);
-      const rate = Math.max(BALANCE.riceFloor, this.minimumRent()) * (received || !BALANCE.riceDouble ? 1 : 2);
+      const rate = Math.round(Math.max(BALANCE.riceFloor, this.minimumRent()) * (received || !BALANCE.riceDouble ? 1 : 1.5));
       s.rice = { owner: p.id, payers, rate };
       s.phase = 'rice';
       this.log('敲盆收大米饭' + (received ? '' : '（整圈没收到租金，翻倍）') + '，每位游客支付 ' +

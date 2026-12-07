@@ -101,7 +101,7 @@ export const TILES = names.map((name, id) => {
     tag,
     meal,
     kind,
-    price: meal ? 1600 : [500, 700, 900, 1200][tier],
+    price: meal ? 1200 : [500, 700, 900, 1200][tier],
     baseRent: [100, 150, 210, 300][tier],
     x: x + (endX - x) * t,
     z: z + (endZ - z) * t,
