@@ -5,7 +5,7 @@ import {
   CAST,
   ORDER,
   SEATS,
-  TILES,
+  PLACES as TILES,
   EVENTS,
   BAG_EVENTS,
   LANDMARKS,
@@ -23,6 +23,9 @@ import { startRoam } from './isle/roam.js';
 import { createCodex, CODEX } from './codex.js';
 import { showDice, stepDelay, diceCubes } from './dice.js';
 import { soundBank } from './audio.js';
+import { installFauna } from './isle/fauna.js';
+import collection from './models/fauna.glb';
+installFauna(collection);
 const art = __ART__;
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
@@ -1862,7 +1865,7 @@ function fillModal() {
       '落地表演</button></div><div class="item"><b>' +
       info.name +
       ' · ' +
-      info.tag +
+      info.group +
       '</b><p>' +
       info.era +
       '。' +
@@ -1870,7 +1873,7 @@ function fillModal() {
       '</p><p>' +
       info.show +
       '</p></div>' +
-      codexRent(info.tile - 1);
+      codexRent(info.tile);
   } else if (modal.startsWith('seat:')) {
     const p = g.s.players[+modal.split(':')[1]],
       a = g.assets(p),

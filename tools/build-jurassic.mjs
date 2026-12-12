@@ -26,7 +26,7 @@ const result = await build({
   entryPoints: [join(src, 'ui.js')],
   bundle: true,
   minify: true,
-  loader: { '.css': 'text', '.html': 'text' },
+  loader: { '.css': 'text', '.html': 'text', '.glb': 'binary' },
   format: 'iife',
   platform: 'browser',
   target: 'es2021',
