@@ -91,3 +91,33 @@ test('肉食恐龙与沧龙的牙根均位于真实颌面内，牙尖朝向口�
   }
   assert.ok(roots >= 90);
 });
+
+import { homes, venues, nearestPath } from '../jurassic/isle/landscape.js';
+import { places } from '../jurassic/isle/route.js';
+
+test('陆栖动物的静息轮廓与道路、站台和建筑基座分离', () => {
+  for (const h of homes) {
+    if (h.sea || h.air || h.species.id === 'raptor') continue; // the pack has three local transforms
+    const pts = creature(new T.Group(), h.species.id).body.geometry.attributes.position;
+    const c = Math.cos(h.a) * h.size,
+      s = Math.sin(h.a) * h.size;
+    const plots = places.filter((q) => Math.hypot(q.x - h.x, q.z - h.z) < 6.5);
+    for (let i = 0; i < pts.count; i++) {
+      const x = h.x + c * pts.getX(i) + s * pts.getZ(i),
+        z = h.z + c * pts.getZ(i) - s * pts.getX(i);
+      const distance = nearestPath(x, z).distance;
+      assert.ok(distance > 1, h.species.name + ' 与通道重叠');
+      for (const q of plots) {
+        const dx = x - q.x,
+          dz = z - q.z;
+        const margin = Math.max(
+          Math.abs(dx * Math.cos(q.a) - dz * Math.sin(q.a)) - q.width / 2,
+          Math.abs(dx * Math.sin(q.a) + dz * Math.cos(q.a)) - 1.06,
+        );
+        assert.ok(margin > 0.08, h.species.name + ' 与 ' + q.name + ' 重叠');
+      }
+      for (const f of venues)
+        assert.ok((x - f.x) ** 2 + (z - f.z) ** 2 > f.radius ** 2, h.species.name + ' 与建筑重叠');
+    }
+  }
+});

@@ -25,475 +25,618 @@ import {
   glow,
   luminous,
   motions,
+  ao,
+  clamp,
 } from './kit.js';
-import { water, falls, fireflies } from './weather.js';
-import { route, radial, angleOf, elevation, diff } from './route.js';
+import { water, falls, fireflies, tide } from './weather.js';
+import { radial, angleOf, radius, diff } from './route.js';
+import {
+  coastline,
+  ground,
+  nearestPath,
+  margin,
+  lagoon,
+  pond,
+  riverX,
+  riverWidth,
+  foundations,
+} from './landscape.js';
+import { stone, tree, flowers, fronds } from './flora.js';
+export { ground, stone, tree, fronds, flowers };
 
-const cliff = new T.DodecahedronGeometry(1, 0),
-  basalt = new T.IcosahedronGeometry(1, 0);
-export function stone(g, col, x, y, z, w, h, d, n = 0) {
-  let m = mesh(g, n ? basalt : cliff, col, x, y, z, w, h, d);
-  m.rotation.set(rand(-0.16, 0.16), rand(-0.31, 0.31), rand(-0.18, 0.18));
-  return m;
-}
-const greens = ['#459e56', '#91c442', '#239569', '#408948', '#b0d446'];
-export function fronds(g, x, y, z, r, c = greens, n = 7, droop = 0) {
-  let vs = [],
-    cols = [],
-    ix = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i * TAU) / n,
-      co = new T.Color(pick(c)),
-      l = rand(0.75, 1.14) * r,
-      tilt = rand(0.64, 1.32),
-      base = vs.length / 3;
-    for (let j = 0; j <= 5; j++)
-      for (let k = -1; k <= 1; k++) {
-        let t = j / 5,
-          width = (0.018 + 0.16 * sin(t * pi)) * k,
-          h = 0.52 * sin(pi * t * 0.82) * tilt - 0.068 * abs(k) * sin(pi * t) - droop * t * t;
-        vs.push(x + (cos(a) * t + sin(a) * width) * l, y + h * l, z + (sin(a) * t - cos(a) * width) * l);
-        let bright = 0.62 + 0.52 * t;
-        cols.push(co.r * bright, co.g * bright, co.b * bright);
-        if (j && k > -1) {
-          let f = base + 3 * j + k + 1;
-          ix.push(f - 4, f - 1, f, f - 4, f, f - 3);
-        }
-      }
+const sand = new T.Color('#f7d88c'),
+  wet = new T.Color('#d8a46e'),
+  turf = new T.Color('#8cc149');
+const zones = ['#93c84b', '#51a150', '#ebac59', '#aa6951', '#68b575', '#94b84b'].map((c) => new T.Color(c));
+
+function shadeGround(x, z) {
+  let shade = 1;
+  for (const h of foundations) {
+    const dx = (x - h.x) / h.radius,
+      dz = (z - h.z) / h.radius;
+    if (dx * dx + dz * dz > 1.62) continue;
+    const d = Math.hypot(dx, dz);
+    shade *= 0.513 + 0.487 * smooth((d - 0.19) / 0.986);
   }
-  let geom = surface(vs, ix, null, cols);
-  let leaf = mesh(g, geom, '#ffffff');
-  return leaf;
-}
-export function tree(g, x, y, z, s, k = 0) {
-  const a = group(g, x, y, z);
-  a.scale.setScalar(s);
-  if (k === 1) {
-    cyl(a, '#82442b', 0, 1.16, 0, 0.12, 0.23, 2.37, 8).rotation.z = -0.12;
-    for (let j = 0; j < 8; j++)
-      cyl(
-        a,
-        '#bd7a48',
-        -0.11 + j * 0.035,
-        0.19 + j * 0.279,
-        0,
-        0.236 - 0.012 * j,
-        0.246 - 0.012 * j,
-        0.093,
-        8,
-      ).rotation.z = -0.12;
-    fronds(a, 0.138, 2.31, 0, 1.68, ['#58ae3e', '#079669', '#47bd5c', '#3a8d4e'], 9, 0.55);
-    fronds(a, 0.13, 2.42, 0, 1.12, greens, 6, 0.06);
-    for (let j = -1; j <= 1; j++) ball(a, '#d38939', 0.13 + 0.2 * j, 2.17, 0.148, 0.142, 0.161, 0.14, 8);
-  } else if (k === 2) {
-    cyl(a, '#7d4736', 0, 0.81, 0, 0.113, 0.19, 1.68, 8);
-    for (let j = 0; j < 3; j++)
-      cyl(
-        a,
-        ['#146a56', '#218658', '#51a754'][j],
-        0,
-        1.33 + j * 0.65,
-        0,
-        0.08,
-        0.964 - j * 0.19,
-        1.44,
-        8,
-      ).rotation.y = j;
-  } else {
-    cyl(a, '#874933', 0, 0.91, 0, 0.14, 0.232, 1.82, 8);
-    for (let j = 0; j < 3; j++) {
-      let x = 0.552 * cos(2.094 * j),
-        z = 0.544 * sin(2.094 * j);
-      rod(a, '#914b30', [0, 0.92, 0], [x, 1.797, z], 0.084, 0.15, 7);
-      ball(
-        a,
-        k === 3 ? ['#f79237', '#f5b63c', '#e46927'][j] : ['#47a84c', '#278754', '#7bbe41'][j],
-        x,
-        1.84 + j * 0.157,
-        z,
-        0.96,
-        0.646,
-        0.87,
-        8,
-      );
-    }
-    ball(a, k === 3 ? '#ffcf5f' : '#83cc4e', 0, 2.438, 0, 0.86, 0.531, 0.886, 9);
-  }
-}
-export function flowers(g, x, y, z, c = '#ffc13e') {
-  for (let i = 0; i < 4; i++) {
-    let u = x + 0.18 * cos(i * 1.8),
-      v = z + 0.184 * sin(i * 1.8),
-      h = rand(0.17, 0.43);
-    cyl(g, '#60832d', u, y + h * 0.48, v, 0.016, 0.021, h, 4);
-    ball(g, c, u, y + h, v, 0.11, 0.091, 0.106, 7);
-    ball(g, '#ffed7a', u, y + h + 0.075, v, 0.055, 0.043, 0.055, 6);
-  }
-}
-const zoneColor = ['#8fc54c', '#609e48', '#df9949', '#a56955', '#93ce70', '#e3bf72'].map(
-  (c) => new T.Color(c),
-);
-const gulf = (id, r) =>
-  Math.max(
-    ...[24, 32].map(
-      (k) => smooth((1.72 - abs(diff(k, id))) * 1.5) * smooth((r - 8.4) / 3.1) * smooth((18.556 - r) / 1.12),
-    ),
-  );
-function coast(i) {
-  return 22.45 + 0.463 * cos(i * 1.913) + 0.24 * sin(i * 4.72) + 0.234 * sin(i * 1.14);
-}
-function height(i, r) {
-  const cur = elevation(i),
-    base = mix(1.166, cur, smooth((r - 3.5) / 8));
-  const land = base + 0.14 * sin(r * 1.35 + sin((i * TAU) / 9)) * (1 - smooth((r - 9) / 5)) * smooth(r / 3);
-  return mix(land, -0.43, gulf(i, r)) - 0.31 * smooth(r - 20.42);
-}
-export function ground(x, z) {
-  return height(angleOf(x, z), Math.hypot(x / 1.095, z / 0.925));
+  return shade;
 }
 function island() {
-  const verts = [],
-    cols = [],
-    idx = [],
-    N = 216,
-    rows = 39;
-  for (let j = 0; j <= rows + 2; j++) {
-    for (let k = 0; k <= N; k++) {
-      const i = (k / N) * 36,
-        r = coast(i) * Math.min(1, j / rows) + (j === rows + 1 ? 0.17 : 0),
-        [x, z] = radial(i, r);
-      let y = j <= rows ? height(i, r) : j === rows + 1 ? height(i, r) - 0.26 : -1.58;
-      const t = (i + 0.5) / 6,
-        base = Math.floor(t) % 6,
-        frac = t % 1;
-      let c = zoneColor[base].clone().lerp(zoneColor[(base + 1) % 6], smooth((frac - 0.73) * 3.7));
-      c.lerp(new T.Color('#87b654'), 1 - smooth(r / 10));
-      if (j > rows) c.set(j === rows + 1 ? '#b17a4f' : '#73432c');
-      else if (j > rows - 3) c.lerp(new T.Color('#f5d689'), (0.699 * (j - rows + 3)) / 3);
-      if (gulf(i, r) > 0.18) c.set('#ffdb8c');
-      c.multiplyScalar(0.97 + 0.04 * cos(2 * x + cos(z * 3)) + 0.05 * sin(z * 1.3 + sin(x * 2.7)));
-      verts.push(x, y, z);
-      cols.push(c.r, c.g, c.b);
-      const m = j * (N + 1) + k;
-      if (j && k) idx.push(m - N - 2, m - 1, m, m - N - 2, m, m - N - 1);
+  const v = [],
+    c = [],
+    ix = [],
+    count = 296,
+    layers = 104;
+  const map = new Uint8Array(512);
+  for (let i = 0; i < map.length; i++)
+    map[i] = Math.round((coastline(((i + 0.5) * 36) / map.length) * 255) / 36);
+  const tex = new T.DataTexture(map, map.length, 1, T.RedFormat);
+  tex.minFilter = tex.magFilter = T.LinearFilter;
+  tex.wrapS = T.RepeatWrapping;
+  tex.needsUpdate = true;
+  tide.coastMap.value = tex;
+  for (let k = 0; k < count; k++) {
+    const i = (k / count) * 36;
+    const coast = coastline(i);
+    for (let j = 0; j <= layers; j++) {
+      const u = j / layers,
+        r = 0.01 + u * coast + max(0, u - 0.968) * 24.57,
+        [x, z] = radial(i, r),
+        y = ground(x, z),
+        a = (i + 0.473) / 6,
+        zone = Math.floor(a) % 6;
+      const paint = zones[zone].clone().lerp(zones[(zone + 1) % 6], smooth(((a % 1) - 0.663) * 3.142));
+      const heat = smooth((-z - 2) / 6) * smooth((5 - x) / 10);
+      paint.lerp(turf, 1 - smooth((r - 4) / 9));
+      paint.lerp(new T.Color('#a85745'), 0.577 * heat);
+      if (x > 1 && z < 4)
+        paint.lerp(new T.Color('#eaac62'), smooth((x - 2) / 6) * smooth((4 - z) / 4) * 0.634);
+      if (z > 1 && x > 0 && r < 15) paint.lerp(new T.Color('#208661'), smooth((x - 1.225) / 6) * 0.759);
+      if (r > coast - 2.604) paint.lerp(sand, smooth((r - coast + 2.604) / 1.565));
+      if (lagoon(x, z) < 1.43) paint.lerp(sand, smooth((1.43 - lagoon(x, z)) / 0.362));
+      if (z > 7.56 && abs(x - riverX(z)) < riverWidth(z) + 0.877) paint.lerp(sand, 0.678);
+      if (y < 0.54) paint.lerp(wet, smooth((0.51 - y) / 0.576));
+      const n = nearestPath(x, z);
+      const scuff = smooth((1.724 - n.distance) / 0.937);
+      paint.multiplyScalar(
+        (0.976 +
+          0.066 * cos(2 * x + cos(z * 2.7)) +
+          0.074 * sin(z * 1.29 + sin(x * 1.53)) +
+          0.039 * sin(z * 4.33 - x * 1.087)) *
+          (1 - 0.425 * scuff) *
+          shadeGround(x, z),
+      );
+      v.push(x, y, z);
+      c.push(paint.r, paint.g, paint.b);
+      const m = k * (layers + 1) + j,
+        b = ((k + 1) % count) * (layers + 1) + j;
+      if (j) ix.push(m - 1, m, b, b, b - 1, m - 1);
     }
   }
-  mesh(world, surface(verts, idx, null, cols), '#ffffff').material = new T.MeshPhongMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    shininess: 6,
-    specular: 0x0b1007,
-  });
-  const waterMat = water(true),
-    ocean = mesh(world, new T.CircleGeometry(620, 100), waterMat, 0, 0, 0);
+  const model = surface(v, ix, null, c);
+  // Round the sedimentary shoulders, darken steep cuts and bring out thin strata.
+  const col = model.attributes.color,
+    norm = model.attributes.normal;
+  for (let i = 0; i < norm.count; i++) {
+    const steep = 1 - Math.abs(norm.getY(i)),
+      y = v[i * 3 + 1];
+    const layer = 0.83 + 0.097 * sin(y * 22) + 0.153 * cos(y * 11);
+    const shade = new T.Color()
+      .fromBufferAttribute(col, i)
+      .lerp(new T.Color('#a16747').multiplyScalar(layer), 0.857 * smooth((steep - 0.091) * 2.97));
+    col.setXYZ(i, shade.r, shade.g, shade.b);
+  }
+  const mound = mesh(
+    world,
+    model,
+    new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 6, specular: 0x0a130a }),
+  );
+  mound.castShadow = true;
+  const ocean = mesh(world, new T.CircleGeometry(724, 96), water(true));
   ocean.rotation.x = -pi / 2;
-  ocean.receiveShadow = ocean.castShadow = false;
+  ocean.castShadow = ocean.receiveShadow = false;
+}
+
+// Loft stone strata over a single, scalloped cross-section; adjacent rings share their normals.
+function formation(parent, x, y, z, r, profile, { n = 18, seed = 1, stretch = 1, tilt = 0 } = {}) {
+  const v = [],
+    c = [],
+    ix = [];
+  const bands = profile.map(([w, h, col]) => [w, h, new T.Color(col)]);
+  for (let j = 0; j < bands.length; j++) {
+    const [w, h, col] = bands[j];
+    for (let i = 0; i < n; i++) {
+      const a = (i * TAU) / n,
+        fold = 0.093 * sin(4 * a + seed) + 0.059 * sin(7 * a + seed * 3) + 0.048 * sin(3 * a + 0.67 * h),
+        radius = r * w * (1 + fold + 0.039 * sin(h * 2.566 + a * 8)),
+        color = col.clone().multiplyScalar(0.936 + fold + 0.058 * sin(i * 17 + j * 0.6));
+      v.push(
+        x + radius * sin(a) + tilt * h,
+        y + h + 0.036 * r * sin(4 * a + seed) + 0.028 * r * cos(2 * a - j * 0.12),
+        z + radius * stretch * cos(a),
+      );
+      c.push(color.r, color.g, color.b);
+      const f = j * n + i,
+        b = j * n + ((i + 1) % n);
+      if (j) ix.push(f - n, b - n, f, f, b - n, b);
+    }
+  }
+  return mesh(parent, surface(v, ix, null, c), '#ffffff');
 }
 function volcano() {
-  const mountain = group(world, -2.9, 0.896, -5.91),
-    V = [],
-    C = [],
-    I = [],
-    K = 37;
-  mountain.scale.set(0.886, 1, 0.824);
-  const shape = [
-    [7.45, -0.3, '#815443'],
-    [6.09, 1.22, '#9e6254'],
-    [4.546, 2.515, '#6b555d'],
-    [3.03, 4.63, '#543e47'],
-    [2.06, 6.374, '#85493a'],
-    [1.61, 6.58, '#ff7c23'],
-    [1.405, 6.02, '#ef4322'],
+  const base = group(world, -3.376, 1.208, -5.692);
+  const lava = luminous('#ff5713', '#fd4110', 0.86),
+    heart = luminous('#ffbe29', '#ff9e14', 1.03);
+  const outline = [
+    [6.04, -0.578, '#704742'],
+    [5.638, 0.681, '#af7050'],
+    [5.01, 1.369, '#ac5e42'],
+    [4.18, 2.296, '#8b4940'],
+    [3.812, 2.657, '#6c4140'],
+    [3.21, 3.446, '#86453a'],
+    [2.593, 4.682, '#603d43'],
+    [2.234, 5.324, '#48333e'],
+    [2.022, 6.043, '#633e45'],
+    [1.934, 6.441, '#985140'],
+    [1.82, 6.502, '#ffad31'],
+    [1.67, 6.462, '#ff6128'],
+    [1.46, 5.872, '#8e2e29'],
   ];
-  const rays = Array.from({ length: K }, () => [rand(0.89, 1.18), rand(-0.253, 0.32)]);
-  for (let j = 0; j < shape.length; j++)
-    for (let k = 0; k < K; k++) {
-      const a = (k / K) * TAU,
-        [w, h, tint] = shape[j],
-        [l, d] = rays[k],
-        r = w * l;
-      V.push(r * sin(a), h + d, r * cos(a));
-      let c = new T.Color(tint).multiplyScalar(0.93 + 0.26 * cos(4.4 * k));
-      C.push(c.r, c.g, c.b);
-      if (j) {
-        let p = j * K + k,
-          q = j * K + ((k + 1) % K);
-        I.push(p - K, q - K, p, p, q - K, q);
-      }
+  const n = 64;
+  const cone = formation(base, 0, 0, 0, 1, outline, { n, seed: 1.7, stretch: 0.826 });
+  const p = cone.geometry.attributes.position;
+  for (let j = 0; j < outline.length; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i,
+        theta = (i * TAU) / n;
+      p.setY(
+        k,
+        p.getY(k) +
+          0.183 * sin(4 * theta + 2.5) +
+          0.081 * sin(9 * theta - 0.5) +
+          0.078 * cos(5 * theta + 0.47 * j),
+      );
     }
-  let geom = surface(V, I, null, C);
-  let m = mesh(
-    mountain,
-    geom,
-    new T.MeshPhongMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, shininess: 2 }),
-  );
-  m.castShadow = true;
-  const lava = luminous('#ff671f', '#ff5210', 1),
-    heart = luminous('#ffc422', '#ff9414', 1);
-  cyl(mountain, lava, 0, 5.93, 0, 1.96, 1.8, 0.3, 30);
-  for (let i of [0, 5, 11, 18, 26, 32]) {
-    const a = (i * TAU) / K,
-      pts = shape.slice(0, 6).map(([w, h], j) => {
-        let r = w * rays[i][0] + 0.136;
-        return [r * sin(a) + 0.091 * sin(j * 2), h + rays[i][1] + 0.08, r * cos(a) + 0.12 * cos(j * 2)];
-      });
-    pipe(mountain, lava, pts, 0.171, 17, 7);
+  cone.geometry.computeVertexNormals();
+  const terrain = group(base);
+  terrain.add(cone);
+  for (const [start, len] of [
+    [2, 7],
+    [9, 8],
+    [18, 5],
+    [23, 8],
+    [33, 6],
+    [44, 8],
+    [52, 6],
+    [61, 5],
+  ]) {
+    const points = [];
+    for (let j = 10; j >= 10 - len; j--) {
+      const i = (start + Math.round(1.21 * sin((10 - j) * 0.94 + start))) % n;
+      const k = j * n + i;
+      points.push([p.getX(k) * 1.034, p.getY(k) + 0.066, p.getZ(k) * 1.039]);
+    }
+    const widths = points.map((_, j) => 0.206 - (0.142 * j) / len + 0.037 * cos(j * 2.37));
+    pipe(base, lava, points, widths, 19, 7);
     pipe(
-      mountain,
+      base,
       heart,
-      pts.map(([x, y, z]) => [x, y + 0.131, z]),
-      0.069,
-      17,
+      points.map(([x, y, z]) => [x * 1.018, y + 0.089, z * 1.021]),
+      widths.map((w) => w * 0.436),
+      19,
       6,
     );
   }
-  glow(mountain, 0, 6.71, 0, 7.5, '#ff7927', 1.26);
-  for (let k = 0; k < 14; k++) {
+  cyl(base, lava, 0, 6.005, 0, 1.782, 1.569, 0.218, 40).scale.z = 0.86;
+  cyl(base, heart, 0, 6.098, 0, 1.323, 1.487, 0.112, 39).scale.z = 0.827;
+  glow(base, 0, 6.757, 0, 8.2, '#ff7335', 1.14);
+  for (let i = 0; i < 26; i++) {
     const a = rand(0, TAU),
-      r = rand(0.39, 1.49),
-      s = rand(0.033, 0.121);
-    const o = ball(mountain, heart, r * sin(a), 6.41, r * cos(a), s, s * 1.58, s, 7);
+      r = rand(0.381, 1.46),
+      s = rand(0.026, 0.097);
+    const o = ball(base, heart, r * sin(a), 6.108, r * cos(a), s, s, s, 6);
+    o.castShadow = false;
     motions.push((t) => {
-      let u = (0.6 * t + k * 0.163) % 1;
-      o.position.y = 6.23 + u * 2.595;
+      const u = (0.635 * t + i * 0.277) % 1;
+      o.position.y = 6.11 + 4 * u * (1 - u) * (1.58 + 0.495 * sin(i * 4.6));
       o.scale.setScalar(s * (1 - u * u));
     });
   }
-  for (let j = 0; j < 9; j++) {
-    let puff = ball(mountain, '#ffe1be', 0, 7, 0, 0.5, 0.5, 0.5, 9);
+  for (let j = 0; j < 8; j++) {
+    const puff = ball(base, '#fedec0', 0, 7, 0, 0.5, 0.5, 0.5, 11);
     const mat = (puff.material = new T.MeshBasicMaterial({
-      color: '#ffeed2',
+      color: '#fbede1',
       transparent: true,
       depthWrite: false,
-      opacity: 0.26,
     }));
     puff.castShadow = false;
     motions.push((t) => {
-      let u = (0.136 * t + j / 9) % 1;
-      puff.position.set(0.67 * sin(11 * u) + u * 1.98, 6.49 + u * 4.54, 0.184 * cos(8 * u));
-      puff.scale.setScalar(0.44 + u * 0.94);
-      mat.opacity = 0.339 * (1 - u);
+      const u = (0.12 * t + j / 8) % 1;
+      puff.position.set(0.46 * sin(11 * u) + u * 2.33, 6.38 + u * 5.55, 0.47 * cos(8 * u));
+      puff.scale.setScalar(0.25 + u * 1.266);
+      mat.opacity = 0.252 * (1 - u);
     });
   }
-}
-function cascades() {
-  const g = group(world, -1, 0.38, 10.23);
-  // Local origin of the waterfall template lies at the lip of the cliff.
-  g.position.set(2.54, 0.38, 11.68);
-  falls(g);
-  const b = group();
-  for (let i = -4; i <= 4; i++) {
-    const x = -1.72 + i * 0.862,
-      h = i === 0 || abs(i) === 1 ? 3.34 : rand(2.2, 4.31);
-    stone(b, pick(['#915f46', '#aa795b', '#b58357']), x, 1.77, 6.16, 0.995, h * 0.68, 1.55);
-    for (let j = 0; j < 2; j++) stone(b, '#a27959', x + 0.2 * j, 1 + j * 0.69, 6.93, 0.73, 0.77, 0.72);
-    if (abs(i) > 1) fronds(b, x, 3.42, 6.82, 0.78);
-  }
-  for (let s of [-1, 1])
-    for (let k = 0; k < 4; k++)
-      stone(b, k % 2 ? '#be9268' : '#ac7455', -1.7 + s * 1.46, 0.91 + 0.92 * k, 7.37, 0.56, 0.734, 0.63);
-  stone(b, '#9bab45', -1.73, 3.678, 6.82, 1.5, 0.26, 1.05);
-  bake(b);
-  const river = water(),
-    path = new T.CatmullRomCurve3(
-      [
-        [-1.72, 8, 1.16],
-        [-1.7, 9.49, 1.99],
-        [-0.96, 10.85, 1.42],
-        [0.5, 12.65, 1.39],
-        [0.18, 15.19, 0.93],
-        [0, 17.5, 1],
-        [0.3, 20.86, 1.39],
-        [0, 22.55, 1.86],
-      ].map((p) => vec(...p)),
+  for (let j = 0; j < 77; j++) {
+    const a = rand(-pi, pi),
+      r = rand(3.707, 6.062),
+      x = r * sin(a),
+      z = r * 0.826 * cos(a);
+    const ax = x + base.position.x,
+      az = z + base.position.z;
+    if (margin(ax, az) < 0.319) continue;
+    const sh = rand(0.266, 0.78);
+    stone(
+      terrain,
+      pick(['#78514c', '#955046', '#cf7852', '#82493f']),
+      x,
+      ground(ax, az) - base.position.y,
+      z,
+      sh,
+      sh * rand(0.966, 1.798),
+      sh * 0.888,
+      2,
     );
-  let v = [],
-    uv = [],
-    ix = [];
-  const bank = group();
-  for (let k = 0; k <= 80; k++) {
-    let u = k / 80,
-      p = path.getPoint(u),
-      d = path.getTangent(u),
-      l = Math.hypot(d.x, d.y);
-    for (let s of [-1, 1]) {
-      const x = p.x + (s * p.z * d.y) / l,
-        z = p.y - (s * p.z * d.x) / l;
-      v.push(x, k < 70 ? 0.76 : mix(0.76, 0.01, (k - 70) / 10), z);
-      uv.push(u, 0.5 + 0.5 * s);
-      if (k % 3 === 0 && z < 16)
-        stone(bank, pick(['#ede0bf', '#b89c75', '#cfbe90']), x, 0.751, z, 0.241, 0.135, 0.203);
-    }
-    let i = k * 2;
-    if (i) ix.push(i - 2, i - 1, i, i - 1, i + 1, i);
   }
-  mesh(world, surface(v, ix, uv), river).castShadow = false;
-  bake(bank);
+  bake(terrain);
+}
+
+function cascades() {
+  const shore = group();
+  // Pool, rapids, falls, lagoon. All levels meet the terrain field at the bank.
+  const waterLevel = 2.349;
+  const lake = mesh(world, new T.CircleGeometry(1, 80), water(), 1.413, waterLevel, 2.226, 4.19, 3.474, 1);
+  lake.rotation.x = -pi / 2;
+  lake.castShadow = false;
+  for (let i = 0; i < 56; i++) {
+    const a = (TAU * i) / 56,
+      x = 1.413 + 4.153 * sin(a),
+      z = 2.226 + 3.471 * cos(a);
+    const y = ground(x, z);
+    const s = rand(0.527, 0.81),
+      top = max(waterLevel + 0.13, y + 0.12) + 0.19 * cos(a * 6.57);
+    stone(shore, pick(['#a27557', '#865950', '#b28869']), x, top - 0.695, z, s, 0.94, s * 0.973);
+    if (i % 3 !== 0) stone(shore, '#82bc49', x, top + 0.007, z, s, 0.317, s);
+    if (i % 4 === 2) fronds(shore, x, top + 0.21, z, rand(0.638, 0.906));
+  }
+  for (let i = 0; i < 21; i++) {
+    const a = (TAU * i) / 21,
+      r = rand(0.51, 0.848),
+      x = 1.413 + 4.113 * r * sin(a),
+      z = 2.226 + 3.407 * r * cos(a);
+    const lily = cyl(
+      shore,
+      i % 2 ? '#5db454' : '#83c953',
+      x,
+      waterLevel + 0.019,
+      z,
+      0.236,
+      0.183,
+      0.028,
+      9,
+    );
+    lily.rotation.y = a;
+    if (i % 3) continue;
+    for (let j = 0; j < 5; j++)
+      ball(
+        shore,
+        '#ff96a0',
+        x + 0.067 * cos(j * 1.257),
+        waterLevel + 0.083,
+        z + 0.067 * sin(j * 1.257),
+        0.058,
+        0.088,
+        0.055,
+        6,
+      );
+    ball(shore, '#fff4c5', x, waterLevel + 0.148, z, 0.047, 0.052, 0.046, 6);
+  }
+  const stream = group(world, 2.54, 0.348, 11.673);
+  falls(stream);
+  for (let i = -5; i <= 5; i++) {
+    const x = -1.706 + i * 0.666;
+    const h = abs(i) < 2 ? 3.892 : rand(3.247, 4.256);
+    formation(
+      shore,
+      x,
+      0.753,
+      6.399,
+      0.819,
+      [
+        [1.2, 0, '#6b503e'],
+        [1, 0.86, '#975f44'],
+        [0.932, h - 1.134, '#a5724b'],
+        [0.963, h - 0.876, '#8b6046'],
+        [0.933, h - 0.699, '#74a340'],
+        [0.062, h - 0.637, '#9ab748'],
+      ],
+      { n: 11, stretch: 1.621, seed: i * 3.45 },
+    );
+    if (abs(i) > 1) {
+      stone(shore, '#b17c4f', x, 1.345, 7.458, 0.713, 1.283, 0.685);
+      fronds(shore, x, h + 0.035, 6.742, 0.846);
+    }
+  }
+  const v = [],
+    ix = [],
+    uv = [];
+  for (let j = 0; j <= 93; j++) {
+    const u = j / 93,
+      z = 7.92 + u * 16.288,
+      x = riverX(z),
+      w = riverWidth(z);
+    const y = z < 19.826 ? 0.777 : mix(0.777, 0.008, smooth((z - 19.826) / 4.1));
+    for (const s of [-1, 1]) {
+      v.push(x + w * s, y, z);
+      uv.push(u, 0.5 + s * 0.5);
+      if (j % 3 === 0 && z > 8.624 && z < 17.245) {
+        const q = rand(0.136, 0.362);
+        stone(
+          shore,
+          pick(['#c49d73', '#fbd794', '#855c46']),
+          x + w * s,
+          y - 0.005,
+          z,
+          q,
+          0.57 * q,
+          q * 0.949,
+        );
+        if (j % 6) fronds(shore, x + w * 1.218 * s, y, z, q * 2.532);
+      }
+    }
+    const k = j * 2;
+    if (j) ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
+  }
+  mesh(world, surface(v, ix, uv), water()).castShadow = false;
+  // Short, arched footbridge across the lily pond.
+  for (let i = -6; i <= 6; i++) {
+    const h = 0.598 * cos(i * 0.245);
+    cube(
+      shore,
+      i % 2 ? '#b97342' : '#e5a35f',
+      0.851 + i * 0.36,
+      2.533 + h,
+      2.545,
+      0.379,
+      0.118,
+      1.167,
+    ).rotation.z = -0.396 * sin(i * 0.245);
+    if (i % 2 === 0)
+      for (let s of [-1, 1]) {
+        cyl(shore, '#75422f', 0.852 + i * 0.36, 2.829 + h, 2.545 + s * 0.517, 0.043, 0.052, 0.689, 6);
+        if (i < 6)
+          rod(
+            shore,
+            '#ffcb79',
+            [0.852 + i * 0.36, 3.114 + h, 2.545 + s * 0.517],
+            [0.852 + (i + 2) * 0.36, 3.114 + 0.598 * cos((i + 2) * 0.245), 2.545 + s * 0.517],
+            0.036,
+            0.035,
+            6,
+          );
+      }
+  }
+  bake(shore);
+}
+
+function canyon() {
+  const g = group();
+  for (const [x, z, w, h] of [
+    [5.7, -2.35, 1.24, 2.66],
+    [6.12, 0.42, 1.11, 1.494],
+    [9.842, -4.629, 0.847, 2.214],
+    [11.601, -3.814, 1.075, 2.296],
+    [15.925, -2.412, 0.78, 2.214],
+    [12.954, 2.629, 0.927, 2.625],
+    [15.541, 2.416, 0.767, 1.366],
+    [7.572, -9.12, 1.211, 2.053],
+    [6.775, -11.695, 0.868, 1.473],
+    [5.654, -10.496, 0.671, 2.408],
+    [10.55, -10.245, 0.774, 1.947],
+  ]) {
+    const y = ground(x, z) - 0.53;
+    const heights = [0.0, 0.223, 0.291, 0.311, 0.67, 0.721, 0.76, 0.834, 0.899, 0.953, 1, 1.03, 1.048];
+    const hues = [
+      '#9d4c34',
+      '#b85432',
+      '#db7841',
+      '#ffbe5a',
+      '#cc6034',
+      '#fb9d49',
+      '#d26634',
+      '#e07a36',
+      '#9f4b35',
+      '#cd6b32',
+      '#f19b43',
+      '#ffca72',
+      '#f1aa51',
+    ];
+    const widths = [1.162, 1, 0.819, 0.83, 0.684, 0.73, 0.717, 0.847, 0.783, 1, 0.897, 0.756, 0.004];
+    const bands = heights.map((u, i) => [widths[i], u * (h + 0.53), hues[i]]);
+    formation(g, x, y, z, w, bands, { n: 18, seed: x * 9.02, stretch: 0.85, tilt: 0.063 });
+    fronds(g, x + 0.09, y + h + 0.492, z, w * 0.577, ['#ffd247', '#ff9b27', '#a3ae42']);
+    for (let i = -2; i <= 2; i++) {
+      const a = i * 1.2,
+        r = w * rand(0.743, 1.161);
+      stone(
+        g,
+        pick(['#aa532f', '#d97735', '#efa750']),
+        x + r * cos(a),
+        y + 0.477,
+        z + r * sin(a),
+        0.322,
+        0.46,
+        0.325,
+        2,
+      );
+    }
+  }
+  // Naturally eroded arch beyond the high nest.
+  const ribs = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i * pi) / 8;
+    ribs.push([6.084 + 2.234 * cos(a), 3.817 + 3.11 * sin(a), -7.835 + 0.365 * cos(a)]);
+  }
+  pipe(g, '#bf542e', ribs, [0.768, 0.694, 0.515, 0.391, 0.361, 0.451, 0.472, 0.623, 0.827], 24, 11);
+  pipe(
+    g,
+    '#ed9c44',
+    ribs.map(([x, y, z]) => [x, y + 0.192, z + 0.161]),
+    0.284,
+    24,
+    9,
+  );
+  bake(g);
+}
+
+function plants() {
+  const canopy = [];
+  const clusters = new Map();
+  function sector(x, z) {
+    const k = Math.floor(x / 6) + ':' + Math.floor(z / 6);
+    if (!clusters.has(k)) clusters.set(k, group());
+    return clusters.get(k);
+  }
+  const planted = [];
+  for (let i = 0; i < 1101; i++) {
+    const x = rand(-26.9, 26.5),
+      z = rand(-22.56, 23.661),
+      r = Math.hypot(x / 1.095, z / 0.925),
+      a = angleOf(x, z);
+    if (r > coastline(a) - 1.147 || pond(x, z) < 1.021 || lagoon(x, z) < 1.088) continue;
+    if (z > 7.021 && abs(x - riverX(z)) < riverWidth(z) + 0.249) continue;
+    const room = margin(x, z);
+    if (room < 0.223) continue;
+    const y = ground(x, z);
+    if (y < 0.324 || Math.hypot(x + 3.42, z + 5.82) < 5.17) continue;
+    const g = sector(x, z),
+      back = r < radius(a) - 1.66,
+      warm = (z < -3.92 && x > -0.625) || (x > 7 && z < 3),
+      volcan = z < -8.193 && x < 6.437 && x > -11.526;
+    if (
+      room > 0.958 &&
+      (back || r > radius(a) + 3.725) &&
+      rand() < 0.667 &&
+      !planted.some(([X, Z]) => (X - x) ** 2 + (Z - z) ** 2 < 1.765)
+    ) {
+      planted.push([x, z]);
+      const east = x > 2.18 && z > 2.714;
+      const k = volcan
+        ? 3
+        : warm
+          ? 3
+          : z < -4.19 && x < 0
+            ? 2
+            : east
+              ? pick([1, 1, 0, 2])
+              : pick([0, 1, 1, 2]);
+      const size = min(room * 0.892, rand(0.608, 1.276) * (east ? 1.26 : 1)) * (back ? 1 : 0.624);
+      const top = group(world, x, y - 0.12, z);
+      tree(top, 0, 0, 0, size, k);
+      bake(top);
+      canopy.push({ root: top, focus: vec(x, y + size * 1.634, z), radius: size * 1.181 });
+      stone(g, k === 3 ? '#b28b35' : '#488a38', x, y - 0.068, z, 0.857 * size, 0.23 * size, 0.856 * size);
+    } else if (rand() > 0.421) {
+      fronds(
+        g,
+        x,
+        y - 0.05,
+        z,
+        min(room + 0.282, rand(0.435, 0.896)),
+        volcan || warm ? ['#ce6d34', '#ffbc42', '#d64d29', '#b69837'] : undefined,
+        6,
+      );
+      if (rand() < 0.21) flowers(g, x, y + 0.041, z, pick(['#f96c45', '#f7cf41', '#ffedb9']));
+    } else {
+      const r = rand(0.197, 0.506);
+      stone(
+        g,
+        volcan ? '#633e46' : warm ? '#ce7738' : pick(['#7ead42', '#689f45', '#92c549']),
+        x,
+        y + 0.128,
+        z,
+        r,
+        r * 0.716,
+        r * 0.89,
+      );
+    }
+  }
+  for (let i = 0; i < 420; i++) {
+    const u = (i * 36) / 420,
+      gap = rand(-0.493, 1.767);
+    const [x, z] = radial(u, coastline(u) - gap),
+      y = ground(x, z);
+    const g = sector(x, z);
+    if (margin(x, z) < 0.1) continue;
+    if (gap > 1.265 && i % 3 === 0) fronds(g, x, y - 0.034, z, 0.451, undefined, 5);
+    else if (i % 2 || gap < 0.683) {
+      const r = rand(0.106, 0.411);
+      stone(
+        g,
+        pick(['#f0c78a', '#e6b879', '#d19359', '#fce399']),
+        x,
+        max(-0.021, y),
+        z,
+        r,
+        r * 0.684,
+        r * 0.84,
+        i % 4 === 0 ? 2 : 0,
+      );
+    }
+  }
+  // Understory in the deliberately open centre of the canopy trail.
+  for (let j = 0; j < 44; j++) {
+    const x = rand(5.1, 15.931),
+      z = rand(4.025, 15.749),
+      m = margin(x, z);
+    if (m < 0.104) continue;
+    const g = sector(x, z);
+    fronds(g, x, ground(x, z), z, min(m * 1.593, rand(0.35, 1.187)));
+  }
+  for (const g of clusters.values()) bake(g);
+  return canopy;
+}
+
+function horizon() {
+  const islands = group();
+  for (let j = 0; j < 24; j++) {
+    const g = group(islands);
+    const a = j * 2.4,
+      r = rand(51, 71),
+      x = r * cos(a),
+      z = r * sin(a),
+      w = rand(2.01, 4.32),
+      h = rand(1.221, 3.96);
+    formation(
+      g,
+      x,
+      -0.38,
+      z,
+      w,
+      [
+        [1.4, 0, '#ba9169'],
+        [1.19, 0.51, '#ffdd95'],
+        [1, 0.759, '#f4c67d'],
+        [0.953, 0.817, '#488966'],
+        [0.826, 1.063, '#4ca36f'],
+        [0.683, h * 0.861, '#286957'],
+        [0.35, h, '#51a45f'],
+        [0, h + 0.159, '#79be72'],
+      ],
+      { n: 22, seed: j * 3.086, stretch: 0.821, tilt: 0.124 },
+    );
+    for (let k = 0; k < 2; k++)
+      tree(g, x + 0.658 * cos(k * 2), h - 0.41, z + 0.61 * sin(k * 2), rand(0.617, 0.995), 1);
+    bake(g, false);
+  }
+  return islands;
 }
 export function terrain() {
   island();
   volcano();
+  canyon();
   cascades();
+  const canopy = plants(),
+    islands = horizon();
   fireflies();
-  spring();
-  for (let s = 0; s < 6; s++) {
-    const b = group(),
-      rim = group();
-    for (let k = 0; k < 48; k++) {
-      const i = s * 6 + k / 8,
-        r = coast(i),
-        [x, z] = radial(i, r),
-        h = height(i, r);
-      if (k % 2 === 0)
-        stone(
-          rim,
-          pick(['#ae774c', '#c4905d', '#bb875a', '#dcb37c']),
-          x,
-          h * 0.41 - 0.365,
-          z,
-          rand(0.51, 0.888),
-          h * 0.663 + 0.58,
-          0.682,
-        );
-      if (k % 3 === 1)
-        stone(
-          rim,
-          s === 5 ? '#fff0ab' : s === 2 ? '#ffcf66' : '#82b341',
-          x,
-          h - 0.072,
-          z,
-          0.57,
-          0.22,
-          0.639,
-          1,
-        );
-      if (k % 4 === 0) {
-        const [x, z] = radial(i, 21.12);
-        if (k % 8 === 0) flowers(b, x, ground(x, z), z, pick(['#ffb21b', '#fb6036', '#fffbd6']));
-        else fronds(b, x, ground(x, z), z, 0.442, greens, 5);
-      }
-      if (k % 6 === 2) {
-        let [x, z] = radial(i, rand(23.5, 25.9));
-        stone(rim, '#947662', x, 0.067, z, 0.533, 0.438, 0.406);
-        stone(rim, '#d3be8f', x + 0.36, 0.07, z + 0.36, 0.25, 0.287, 0.432);
-      }
-      if (k % 2 === 1) {
-        let [x, z] = radial(i, rand(15.92, 17.47)),
-          y = ground(x, z);
-        if (y > 0) fronds(b, x, y - 0.026, z, rand(0.29, 0.75), greens, 5);
-      }
-    }
-    for (let j = 0; j < 36; j++) {
-      let i = s * 6 + rand(-0.5, 5.5),
-        r = rand(6.34, 13.36),
-        [x, z] = radial(i, r),
-        y = ground(x, z);
-      if (
-        [1, 4, 8, 12, 18, 24, 28, 32].some((v) => Math.abs(diff(i, v)) < 1.36 && r > 11.32) ||
-        y < 0.14 ||
-        Math.hypot(x + 3.4, z + 6.3) < 5.64 ||
-        (s === 0 && abs(x + 1.6) < 4.5) ||
-        (s === 4 && i < 25.3)
-      )
-        continue;
-      let size = rand(0.68, 1.19);
-      if (s === 2 || s === 3) {
-        if (j % 3 === 1) tree(b, x, y, z, size * 0.77, 3);
-        else
-          stone(
-            b,
-            s === 3 ? '#644d4f' : '#c78043',
-            x,
-            y + 0.43,
-            z,
-            size * 1.11,
-            size * rand(1.03, 2.76),
-            size,
-          );
-      } else tree(b, x, y - 0.1, z, size, s === 1 ? 2 : s >= 4 ? 1 : j % 3 === 0 ? 1 : 0);
-    }
-    bake(b);
-    bake(rim);
-  }
-  const far = group();
-  for (let i = 0; i < 60; i++) {
-    let [x, z] = radial(i * 0.6, rand(52, 63));
-    stone(
-      far,
-      pick(['#30928b', '#5fb3a5', '#519380']),
-      x,
-      -1,
-      z,
-      rand(2, 5.1),
-      rand(1.1, 4.66),
-      rand(2.1, 4.3),
-    );
-    if (i % 4 === 0)
-      for (let j = -2; j <= 2; j++)
-        ball(far, '#fff7dd', x + j * 1.71, 5.232 + cos(j) * 0.521, z, 2.236, 0.677, 1.55, 9);
-  }
-  bake(far, false);
-}
-
-// The spring feeds the main cascade. A loop of pumice keeps the hot slope separate from the shore.
-function spring() {
-  const bank = group(),
-    lakeMat = water(true);
-  for (let j = 0; j < 47; j++) {
-    const a = (TAU * j) / 47,
-      x = 2.07 + 5.027 * sin(a),
-      z = 2.19 + 3.124 * cos(a),
-      h = ground(x, z);
-    const c = z < 1 ? '#765b55' : '#ab7957',
-      r = rand(0.54, 1.014);
-    stone(bank, c, x, 1.34, z, r, 1.392 + 0.45 * sin(a * 6), r);
-    stone(bank, a < 3 ? '#9abd4b' : '#75ad43', x, 2.52 + 0.39 * sin(a * 6), z, 0.808, 0.262, 0.732);
-    if (j % 3 === 0) fronds(bank, x, 2.581 + 0.411 * sin(a * 6), z, 0.82);
-    if (j % 4 === 0 && x > 4.2) tree(bank, x, 2.408, z, 0.678, 1);
-  }
-  const l = mesh(bank, new T.CircleGeometry(1, 66), lakeMat, 2.07, 2.248, 2.19, 5.18, 3.283, 1);
-  l.rotation.x = -pi / 2;
-  l.castShadow = false;
-  for (let j = -4; j <= 4; j++) {
-    const h = 0.5 * cos(j * 0.354);
-    cube(
-      bank,
-      j % 2 ? '#c68449' : '#edb769',
-      1.66 + 0.442 * j,
-      2.56 + h,
-      2.49,
-      0.482,
-      0.153,
-      1.264,
-    ).rotation.z = -0.34 * sin(j * 0.354);
-    for (let k of [-1, 1]) {
-      cyl(bank, '#874128', 1.66 + 0.442 * j, 2.86 + h, 2.49 + k * 0.581, 0.045, 0.048, 0.72, 6);
-      if (j < 4)
-        rod(
-          bank,
-          '#ffc76f',
-          [1.66 + 0.442 * j, 3.17 + h, 2.49 + k * 0.581],
-          [1.66 + 0.442 * (j + 1), 3.17 + 0.5 * cos((j + 1) * 0.354), 2.49 + k * 0.581],
-          0.035,
-        );
-    }
-  }
-  for (let i = 0; i < 39; i++) {
-    let a = i * 2.398,
-      x = -3.4 + 6.37 * sin(a),
-      z = -6.3 + 6.32 * cos(a);
-    if (z < -11 || z > -0.32 || x < -8.34) continue;
-    let y = ground(x, z),
-      s = rand(0.68, 1.291);
-    stone(bank, i % 2 ? '#563f43' : '#7b4f43', x, y + 0.36, z, s, s * rand(0.66, 1.27), s, 1);
-    if (i % 4 === 0) tree(bank, x, y + 0.48, z, 0.634, 3);
-  }
-  for (let j = 0; j < 6; j++) {
-    const c = j % 2 ? '#61bb54' : '#91c244',
-      x = rand(2.42, 4.71),
-      z = rand(1.42, 3.38);
-    cyl(bank, c, x, 2.276, z, 0.286, 0.21, 0.039, 9);
-    ball(bank, '#ffd88c', x, 2.35, z, 0.116, 0.114, 0.113, 9);
-  }
-  bake(bank);
+  return { canopy, islands };
 }

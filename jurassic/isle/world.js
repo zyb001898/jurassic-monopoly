@@ -1,5 +1,5 @@
 import { T, world, vec, sin, clamp, targets, motions } from './kit.js';
-import { route, sectorNames, heroStops } from './route.js';
+import { places as route, sectorNames, heroStops } from './route.js';
 import { terrain } from './terrain.js';
 import { wildlife } from './wildlife.js';
 import { tiles } from './tiles.js';
@@ -8,14 +8,15 @@ import { atmosphere } from './weather.js';
 import { finish } from './finish.js';
 import { createRig } from './camera.js';
 import { tokens } from './tokens.js';
+import { selectedQuality, rememberQuality, softwareGL, resolveQuality } from './quality.js';
 let park;
 function buildWorld() {
   const lighting = atmosphere();
-  terrain();
-  sites();
-  const animals = wildlife(),
+  const { canopy, islands } = terrain();
+  const buildings = sites(),
+    animals = wildlife(),
     plots = tiles();
-  return { lighting, animals, plots };
+  return { lighting, animals, plots, buildings, canopy, islands };
 }
 export function createIsland(host, onSelect, hooks) {
   const canvas = document.createElement('canvas');
@@ -26,15 +27,19 @@ export function createIsland(host, onSelect, hooks) {
   });
   if (!gl) return null;
   const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false });
-  renderer.shadowMap.enabled = true;
+  const software = softwareGL(gl);
+  let config = resolveQuality(selectedQuality(), software);
+  renderer.shadowMap.enabled = config.shadow;
+  host.dataset.quality = config.value;
+  renderer.info.autoReset = false;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const { animals, plots, lighting } = (park ??= buildWorld()),
+  const { animals, plots, lighting, buildings, canopy, islands } = (park ??= buildWorld()),
     pieces = tokens(reduced),
     rig = createRig(host, animals, reduced),
-    camera = rig.lens,
-    fx = finish(renderer, camera, world);
+    camera = rig.lens;
+  let fx = config.finish ? finish(renderer, camera, world, config.samples) : null;
   host.append(canvas);
   let state = null,
     tour = null,
@@ -47,7 +52,7 @@ export function createIsland(host, onSelect, hooks) {
     dirty = true;
   let height = 1,
     width = 1,
-    quality = 1.57,
+    quality = config.ratio,
     sluggish = 0,
     day = 0,
     sun = 0,
@@ -81,15 +86,34 @@ export function createIsland(host, onSelect, hooks) {
     width = host.clientWidth;
     height = host.clientHeight;
     camera.aspect = width / height;
-    renderer.setPixelRatio(Math.min(quality, devicePixelRatio || 1, Math.sqrt(2350000 / (width * height))));
+    renderer.setPixelRatio(
+      Math.min(quality, devicePixelRatio || 1, Math.sqrt(config.pixels / (width * height))),
+    );
     renderer.setSize(width, height, false);
-    fx.size();
+    fx?.size();
     dirty = true;
     shadowAt = 0;
   }
   const observer = new ResizeObserver(fit);
   observer.observe(host);
   fit();
+  function setQuality(value) {
+    rememberQuality(value);
+    config = resolveQuality(value, software);
+    renderer.shadowMap.enabled = config.shadow;
+    host.dataset.quality = config.value;
+    quality = config.ratio;
+    fx?.dispose();
+    fx = config.finish ? finish(renderer, camera, world, config.samples) : null;
+    fit();
+  }
+  function draw() {
+    renderer.info.reset();
+    if (fx) fx.draw(lastRange, clamp(sun - 1));
+    else renderer.render(world, camera);
+    host.dataset.triangles = String(renderer.info.render.triangles);
+    host.dataset.calls = String(renderer.info.render.calls);
+  }
   function active() {
     return pieces.get(state?.current) || pieces.get(0);
   }
@@ -176,7 +200,12 @@ export function createIsland(host, onSelect, hooks) {
     clock = now / 1000;
     if (gap > 82 && gap < 335) sluggish++;
     else sluggish = Math.max(0, sluggish - 1);
-    if (sluggish > 11 && quality > 0.79 && width * height * renderer.getPixelRatio() ** 2 > 625000) {
+    if (
+      config.value === 'auto' &&
+      sluggish > 11 &&
+      quality > 0.79 &&
+      width * height * renderer.getPixelRatio() ** 2 > 625000
+    ) {
       quality = Math.max(0.78, renderer.getPixelRatio() * 0.81);
       fit();
       sluggish = 0;
@@ -205,12 +234,34 @@ export function createIsland(host, onSelect, hooks) {
     const k = clamp(day - sun, -dt * 2, dt * 2);
     sun = reduced ? day : sun + k;
     const change = lighting(sun, t, camera, aim);
-    for (const a of animals.values()) a.update(t);
+    // Cut away only foreground scenery between the camera and a close-up subject.
+    const cutaway = ['travel', 'portrait', 'tile', 'build', 'animal', 'junction'].includes(rig.mode);
+    const view = vec().subVectors(camera.position, aim).normalize();
+    const tmp = vec();
+    function visible(point, radius) {
+      if (!cutaway) return true;
+      tmp.subVectors(point, aim);
+      const depth = tmp.dot(view);
+      if (depth < 1.19 || depth > range + 0.37) return true;
+      return (
+        tmp.addScaledVector(view, -depth).length() > radius + Math.max(0, (range - depth) / range) * 0.51
+      );
+    }
+    for (const a of animals.values()) {
+      const wanted = rig.mode === 'animal' && a.id === rig.focus;
+      a.root.visible =
+        wanted || (visible(a.focus, 1.635) && (rig.mode !== 'animal' || a.focus.distanceTo(aim) > 7.64));
+      a.update(t, camera, wanted, config.value === 'smooth');
+    }
+    for (const f of buildings)
+      f.root.visible =
+        visible(f.focus, f.radius + (rig.mode === 'animal' ? 1.235 : 0)) &&
+        (rig.mode !== 'animal' || f.focus.distanceTo(aim) > 4.73);
+    for (const tree of canopy)
+      tree.root.visible = visible(tree.focus, tree.radius + (rig.mode === 'animal' ? 0.84 : 0));
+    islands.visible = range < 40;
     for (const f of motions) f(t);
     const leadVisible = lead.g.visible && state.phase !== 'finished';
-    plots.lead.visible = plots.arrow.visible = leadVisible;
-    plots.lead.position.copy(lead.g.position);
-    plots.lead.scale.setScalar(lead.g.scale.x * (1 + 0.032 * sin(t * 5)));
     plots.arrow.visible = leadVisible && (wide || rig.mode === 'zone');
     plots.arrow.position.copy(lead.g.position);
     plots.arrow.position.y += lead.g.scale.y * 2.515 + 0.14 * sin(t * 4);
@@ -245,13 +296,13 @@ export function createIsland(host, onSelect, hooks) {
     }
     if (!tour) {
       const bubble = document.getElementById('stepBubble');
-      if (!bubble.hidden) {
+      if (bubble && !bubble.hidden) {
         const p = project(null, state.current);
         bubble.style.left = p.x + 'px';
         bubble.style.top = p.y - 14 + 'px';
       }
     }
-    fx.draw(range, clamp(sun - 1));
+    draw();
     dirty = false;
     host.dataset.ready = 'yes';
   }
@@ -281,7 +332,11 @@ export function createIsland(host, onSelect, hooks) {
         targets.filter((g) => g.visible),
         true,
       )
-      .find((s) => s.object.isMesh && s.object.material.depthWrite !== false);
+      .find(({ object }) => {
+        if (!object.isMesh || object.material.depthWrite === false) return false;
+        for (let node = object; node; node = node.parent) if (!node.visible) return false;
+        return true;
+      });
     if (!top) return;
     let o = top.object;
     while (o && !o.userData.action) o = o.parent;
@@ -395,7 +450,7 @@ export function createIsland(host, onSelect, hooks) {
       disposed = true;
       pause(true);
       observer.disconnect();
-      fx.dispose();
+      fx?.dispose();
       renderer.dispose();
       canvas.remove();
       badge.remove();
@@ -420,8 +475,9 @@ export function createIsland(host, onSelect, hooks) {
         active().act(performance.now() * 0.001 + 0.42);
       }
       if (op === 'day') light(value);
+      if (op === 'quality') setQuality(value);
       if (op === 'save') {
-        fx.draw(lastRange, clamp(sun - 1));
+        draw();
         canvas.toBlob((b) => {
           if (!b) return;
           const a = document.createElement('a');

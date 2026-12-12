@@ -12,6 +12,7 @@ import {
   mesh,
   sin,
   cos,
+  vec,
   abs,
   bake,
   mark,
@@ -41,7 +42,8 @@ function light(p, x, y, z, s = 1) {
   glow(g, 0, 0.91, 0.079, 1.987, '#ff9c21', 1.313);
 }
 import { route, point } from './route.js';
-import { ground, tree, stone, fronds, flowers } from './terrain.js';
+import { venues } from './landscape.js';
+import { stone, fronds, flowers } from './flora.js';
 import { rand, torus } from './kit.js';
 function gate(p) {
   for (const s of [-1, 1]) {
@@ -126,16 +128,13 @@ function station(lodge, id) {
   ao(lodge, 0, 0.061, 0, 4.8, 4.7, 0.53);
 }
 function ropeway() {
-  const a = point(27, 0, 4.4),
-    b = point(9, 0, 4.4);
-  const rail = (u) => [
-    a[0] + (b[0] - a[0]) * u,
-    6.46 + u * 1.04 + 2.03 * sin(pi * u),
-    a[1] + (b[1] - a[1]) * u,
-  ];
-  for (let u of [0, 0.25, 0.75, 1]) {
+  const a = venues.find((v) => v.id === 27),
+    b = venues.find((v) => v.id === 9);
+  const rail = (u) => [a.x + (b.x - a.x) * u, 5.76 + u * 0.64 + 3.128 * sin(pi * u), a.z + (b.z - a.z) * u];
+  for (let u of [0, 0.224, 0.669, 1]) {
     let [x, y, z] = rail(u);
-    for (let i of [-1, 1]) rod(fixed, pine, [x + i * 0.696, 0.41, z], [x + i * 0.183, y, z], 0.133, 0.093, 9);
+    for (let i of [-1, 1])
+      rod(fixed, pine, [x + i * 0.696, 0.41, z], [x + i * 0.183, y, z], 0.133, 0.093, 9);
     cube(fixed, cedar, x, y, z, 0.488, 0.213, 1.116, 0.046);
     for (let i of [-1, 1])
       cyl(fixed, '#374446', x, y, z + i * 0.361, 0.19, 0.19, 0.188, 20).rotation.x = pi / 2;
@@ -209,7 +208,15 @@ function hall(g, id) {
     greenhouse = id === 10,
     hospital = id === 15,
     geo = id === 33;
-  const col = bank ? '#f5bb38' : geo ? '#4d86c0' : greenhouse ? '#3bb891' : hospital ? '#ee4830' : '#925c48';
+  const col = bank
+    ? '#f5bb38'
+    : geo
+      ? '#4d86c0'
+      : greenhouse
+        ? '#3bb891'
+        : hospital
+          ? '#ee4830'
+          : '#925c48';
   for (let i = 0; i < 3; i++)
     cube(
       g,
@@ -247,13 +254,7 @@ function hall(g, id) {
   } else {
     for (let i = -3; i <= 3; i++) cube(g, cedar, i * 0.364, 2.77, 0, 0.235, 0.581, 0.204);
   }
-  sign(
-    g,
-    bank ? '侏罗纪银行' : geo ? '地质馆' : hospital ? '野外医院' : greenhouse ? '河湾苗圃' : '隔离所',
-    2.032,
-    1.213,
-    2.224,
-  );
+  sign(g, route[id].name, 2.032, 1.213, 2.224);
 }
 function cottage(g, id) {
   const color =
@@ -335,85 +336,52 @@ function boat(g) {
   cube(g, '#ff6227', 0.231, 2.567, 0, 0.424, 0.212, 0.05);
 }
 function dock(g) {
-  for (let k = 0; k < 14; k++) cube(g, k % 2 ? '#cd834c' : '#e8ab64', 0, 0.14, -k * 0.377, 1.91, 0.142, 0.36);
+  for (let k = 0; k < 14; k++)
+    cube(g, k % 2 ? '#cd834c' : '#e8ab64', 0, 0.14, -k * 0.377, 1.91, 0.142, 0.36);
   for (let s of [-1, 1])
     for (let j = 0; j < 4; j++) cyl(g, wood, s * 0.92, 0.049, -1.58 * j, 0.092, 0.118, 1.89, 9);
 }
-function cliffArch(g, c) {
-  for (let s of [-1, 1])
-    for (let j = 0; j < 3; j++)
-      stone(g, j === 1 ? '#c88b60' : c, s * 1.092, 0.56 + 0.917 * j, 0, 0.66, 0.72, 0.641);
-  stone(g, c, 0, 3.264, 0, 1.818, 0.61, 0.661);
-  fronds(g, -0.845, 3.661, 0, 0.839);
+function pier() {
+  const [x, z] = point(24, 2.38, -4.401);
+  const g = group(world, x, 0.18, z);
+  g.rotation.y = route[24].a;
+  dock(g);
+  light(g, -0.81, 0.22, -0.31, 0.76);
+  bake(g);
+  const b = group(g, 1.848, -0.07, -0.28);
+  boat(b);
+  bake(b);
+  motions.push((t) => {
+    b.rotation.y = 0.63 + 0.21 * sin(t * 0.52);
+    b.rotation.z = 0.085 * sin(t * 1.28);
+    b.position.y = -0.057 + 0.043 * cos(t * 1.19);
+  });
 }
 export function sites() {
-  for (let t of route) {
-    const { id, a, y } = t,
-      [x, z] = point(
-        id,
-        { 7: -0.448, 9: 0.155, 19: 0.442, 25: 0.338, 27: -0.474, 33: 0.43 }[id] || 0,
-        {
-          5: 4.35,
-          7: 4.47,
-          9: 4.713,
-          10: 5.12,
-          15: 4.21,
-          19: 4.64,
-          21: 3.971,
-          25: 4.023,
-          26: 4.872,
-          27: 4.724,
-          33: 4.47,
-          34: 4.69,
-        }[id] || 3.41,
-      );
-    const g = group(world, x, ground(x, z) - 0.05, z);
-    g.rotation.y = a;
-    if (id === 0) {
-      gate(g);
-      g.scale.setScalar(0.924);
-    }
-    if ([2, 16, 28].includes(id)) {
-      if (id === 28) {
-        g.translateX(-0.8);
-        g.translateZ(-2.46);
-        g.scale.setScalar(0.581);
-      }
-      tent(g, id === 2 ? '#ffa425' : '#ef6043');
-    }
-    if ([5, 21, 25, 26, 3, 19].includes(id)) {
-      g.scale.setScalar(id === 3 ? 0.75 : 0.886);
-      cottage(g, id);
-    }
-    if ([7, 10, 15, 30, 33].includes(id)) {
-      hall(g, id);
-      g.scale.setScalar(id === 10 ? 0.71 : 0.836);
-    }
-    if (id === 9 || id === 27) {
-      station(g, id);
-      g.scale.setScalar(0.824);
-    }
-    if ([14, 20, 34].includes(id)) lookout(g, id === 34 ? '#493e8b' : '#f06a25');
-    if ([11, 29].includes(id)) cliffArch(g, id === 11 ? '#dc9151' : '#875e4c');
-    if ([13, 35].includes(id)) {
+  const buildings = [];
+  for (const { id, x, z, a, y, size, radius } of venues) {
+    const g = mark(group(world, x, y - 0.046, z), 'tile' + id);
+    const outside = Math.hypot(x, z) > Math.hypot(route[id].x, route[id].z);
+    g.rotation.y = a + (outside ? pi : 0);
+    g.scale.setScalar(size);
+    buildings.push({ root: g, focus: vec(x, y + 1.34 * size, z), radius });
+    if (id === 0) gate(g);
+    if (id === 2 || id === 16) tent(g, id === 2 ? '#ffa425' : '#ef6043');
+    if ([5, 21, 25, 26, 3, 19].includes(id)) cottage(g, id);
+    if ([7, 10, 15, 30, 33].includes(id)) hall(g, id);
+    if (id === 9 || id === 27) station(g, id);
+    if (id === 34) lookout(g, '#493e8b');
+    if (id === 31) {
       fossil(g);
       g.rotation.y += 0.422;
     }
-    if (id === 17 || id === 24) {
-      let h = group(g, id === 24 ? -1.5 : 0, 0.02, 1.744);
-      if (id === 24) g.position.y = 0.18;
-      dock(h);
-      if (id === 24) {
-        let b = group(world, x, 0.148, z);
-        b.translateX(-1.8);
-        b.translateZ(-2.92);
-        boat(b);
-        bake(b);
-        motions.push((t) => {
-          b.rotation.y = a + 0.3 * sin(t * 0.52);
-          b.rotation.z = 0.085 * sin(t * 1.28);
-        });
+    if (id === 30) {
+      for (const x of [-0.844, 0.844]) {
+        for (const k of [-1, 0, 1]) cyl(g, pine, x + k * 0.133, 1.356, 0.855, 0.033, 0.033, 0.996, 8);
       }
+      cube(g, wood, 0.922, 2.849, 0.259, 0.752, 0.673, 0.718, 0.046);
+      cube(g, honey, 0.922, 2.942, 0.616, 0.598, 0.256, 0.049);
+      cyl(g, pine, 0.922, 3.355, 0.261, 0.1, 0.744, 0.441, 4).rotation.y = pi * 0.25;
     }
     if (id === 22) {
       for (let j = 0; j < 13; j++)
@@ -447,25 +415,18 @@ export function sites() {
           6,
         );
       }
-    if (id === 31)
-      for (let j = 0; j < 6; j++) {
-        let h = rand(0.71, 1.976);
-        stone(g, '#a97493', 0.775 * sin(2 * j), h * 0.5, 0.78 * cos(2 * j), 0.37, h, 0.416, 1);
-      }
-    if (id === 6) for (let j = -1; j <= 1; j++) tree(g, j, 0.04, -0.345 * j * j, 1 + j * 0.197, 1);
-    if ([10, 15, 19, 26, 27, 33, 34].includes(id)) {
-      cyl(g, wood, 0, -0.167, 0, 1.872, 1.93, 0.476, 10);
+    if ([0, 5, 7, 10, 15, 19, 21, 25, 26, 27, 30, 33, 34].includes(id))
+      cyl(g, wood, 0, -0.169, 0, 1.872, 1.93, 0.442, 12);
+    for (const s of [-1, 1]) {
+      stone(g, id > 10 && id < 24 ? '#af744c' : '#b6a064', s * 1.522, 0.204, 0.006, 0.48, 0.354, 0.42);
+      flowers(g, 1.285 * s, 0.082, 1.382, s === 1 ? '#ffd436' : '#fa6743');
+      fronds(g, 1.263 * s, 0.08, 0.72, 0.673);
     }
-    const b = group(g);
-    if (id !== 24 && id !== 32) {
-      for (let s of [-1, 1]) {
-        stone(b, id > 10 && id < 24 ? '#af744c' : '#b6a064', s * 1.522, 0.204, 0.006, 0.48, 0.354, 0.42);
-        flowers(b, 1.285 * s, 0.082, 1.382, s === 1 ? '#ffd436' : '#fa6743');
-        fronds(b, 1.263 * s, 0.08, 0.72, 0.673);
-      }
-    }
+    ao(g, 0, 0.079, 0, 4.86, 4.729, 0.613);
     bake(g);
   }
+  pier();
   ropeway();
   bake(fixed);
+  return buildings;
 }

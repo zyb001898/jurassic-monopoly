@@ -1,7 +1,7 @@
 import { world, vec, pi, smooth, clamp, mix, targets, mark } from './kit.js';
 import { friend } from './friends.js';
 import { SEATS } from '../park.js';
-import { route, point, diff } from './route.js';
+import { places as route, point, diff } from './route.js';
 import { pawn } from '../sculpt.js';
 
 function create(character, index) {

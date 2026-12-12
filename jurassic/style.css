@@ -427,15 +427,36 @@ img {
   cursor: grabbing;
 }
 .flatboard {
-  position: absolute;
-  inset: 58px 17px 68px;
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 3px;
+  position:absolute;
+  inset:53px 12px 67px;
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:7px;
+}
+.chart-window {
+  min-height:0;
+  overflow:auto;
+  border-radius:18px;
+  background:#bce9e0;
+  overscroll-behavior:contain;
+}
+.chart-window svg{display:block}
+[data-place] { cursor:pointer; }
+[data-place]:hover circle, [data-place]:focus-visible circle { stroke:#ef5837; }
+.shore-index {
+  display:flex;
+  overflow-x:auto;
+  gap:4px;
+  scrollbar-width:thin;
+  padding:3px;
+  scroll-snap-type:x proximity;
 }
 .flatboard button {
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius:7px;
+  font-size:11px;
+  min-width:max-content;
+  padding:6px 8px;
+  scroll-snap-align:center;
 }
 .bank-link,
 .feed-toggle,

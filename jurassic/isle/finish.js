@@ -1,8 +1,8 @@
 import { T } from './kit.js';
 // A single depth-aware pass for contact occlusion, distant softness and colour grading.
-export function finish(renderer, camera, scene) {
+export function finish(renderer, camera, scene, samples = 2) {
   const out = new T.WebGLRenderTarget(1, 1, {
-    samples: Math.min(2, renderer.capabilities.maxSamples),
+    samples: Math.min(samples, renderer.capabilities.maxSamples),
     depthBuffer: true,
   });
   out.depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType);

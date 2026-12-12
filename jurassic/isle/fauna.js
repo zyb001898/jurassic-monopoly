@@ -227,6 +227,14 @@ export function creature(parent, id) {
     head = group(root, ...rig.pivot),
     face = group(head, ...rig.pivot.map((v) => -v));
   const { eyes, jaw } = details(face, rig);
+  const distant = group(head, ...rig.pivot.map((v) => -v));
+  const [ex, ey, ez, r, angle] = rig.eyes;
+  for (const side of [-1, 1]) {
+    const eye = ball(distant, '#281b23', ex, ey, ez * side, r * 1.08, r * 1.17, r, 8);
+    eye.rotation.y = side === 1 ? angle : Math.PI - angle;
+  }
+  bake(distant, false);
+
   const sea = rig.style === 'sea',
     bird = id === 'wing',
     long = id === 'long' || id === 'plesio';
@@ -260,6 +268,7 @@ export function creature(parent, id) {
   function pose(t, reaction = 0, far = false) {
     body.geometry = levels[far ? 1 : 0];
     face.visible = !far;
+    distant.visible = far;
     const a = t * beat + phase,
       flutter = 0.5 - 0.5 * cos(2.34 * a);
     const breath = (sea ? 0.008 : 0.029) * sin(a);

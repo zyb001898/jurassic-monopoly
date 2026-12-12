@@ -1,5 +1,5 @@
 import { T, world, vec, clamp, sin, cos, mix, pi } from './kit.js';
-import { route, diff, radial, bearing, point } from './route.js';
+import { places as route, diff, radial, bearing, point } from './route.js';
 // Interpolate on a cylinder. A focus change between sectors never takes a shortcut through the volcano.
 export function createRig(host, animals, reduced) {
   const lens = new T.PerspectiveCamera(36, 1, 0.21, 134);
@@ -58,12 +58,12 @@ export function createRig(host, animals, reduced) {
       yaw = -0.032;
       fov = port ? 50 : 36;
       tilt = port ? 1.047 : 0.83;
-      let half = Math.max(22.43, 26.16 / ratio);
+      let half = Math.max(25.65, 31.52 / ratio);
       dist = half / Math.tan((fov * pi) / 360) + 4.8;
       at.set(0, port ? -1.92 : -0.56, 0);
     } else if (zone) {
       const i = tile.group * 6 + [2.5, 2.42, 2.02, 1.904, 1.957, 2.5][tile.group],
-        [x, z] = radial(i, 16.05);
+        [x, z] = radial(i, 18.89);
       at.set(x, tile.y + 1.72, z);
       yaw = bearing(i);
       tilt = port ? 0.55 : 0.458;
@@ -78,32 +78,22 @@ export function createRig(host, animals, reduced) {
       yaw = tile.a - 0.277;
       tilt = 0.26;
       dist = port ? 8.163 : 6.761;
+    } else if (target === 'junction') {
+      const choices = tile.next.map((key) => route[key]);
+      const mid = vec();
+      for (const t of choices) mid.add(vec(t.x, t.y + 0.96, t.z));
+      mid.divideScalar(choices.length);
+      yaw = Math.atan2(at.x - mid.x, at.z - mid.z);
+      at.lerp(mid, 0.61);
+      tilt = 0.817;
+      dist = Math.max(port ? 15.92 : 14.25, 11 / ratio);
     } else if (target === 'animal') {
       const animal = animals.get(id);
       if (animal) {
         at.copy(animal.focus);
-        yaw = tile.a + 0.099;
-        dist = port ? 13.15 : 8.55;
-        tilt = id === 12 ? 0.139 : 0.345;
-        at.y += 0.176;
-        if (id === 1) {
-          at.x -= 0.77;
-          at.y -= 0.116;
-          tilt = 0.246;
-          dist *= 1.058;
-        }
-        if (id === 32 || id === 24) {
-          tilt = 0.59;
-          at.y -= 0.05;
-          dist *= 0.92;
-        }
-        if (id === 8 || id === 28) {
-          at.x += 0.14 * cos(yaw);
-          at.z -= 0.14 * sin(yaw);
-          tilt = 0.316;
-          at.y -= 0.206;
-          dist *= 0.935;
-        }
+        yaw = animal.yaw;
+        dist = animal.distance * Math.max(1, 1.16 / ratio) * (port ? 0.817 : 1);
+        tilt = animal.tilt;
       }
     } else if (target === 'portrait' || moving) {
       at.copy(lead.g.position);
@@ -112,7 +102,7 @@ export function createRig(host, animals, reduced) {
       if (moving) {
         const multi = lead.crowd > 1;
         dist = port ? 11.86 : multi ? 10.882 : 10.72;
-        tilt = 0.302;
+        tilt = tile.stop ? 0.551 : 0.397;
         at.y -= 0.051;
         if (dice) {
           dx = port ? 0 : -0.238;
@@ -121,11 +111,12 @@ export function createRig(host, animals, reduced) {
         }
       } else {
         dist = port ? 7.97 : 7.39;
-        tilt = 0.176;
+        tilt = tile.stop ? 0.32 : 0.218;
         yaw -= 0.098;
         at.y += 0.162;
       }
     } else {
+      tilt = tile.stop ? 0.593 : 0.389;
       at.x -= sin(yaw) * 1.141;
       at.z -= cos(yaw) * 1.141;
       at.y += 0.116;

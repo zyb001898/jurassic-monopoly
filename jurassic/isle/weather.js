@@ -26,8 +26,8 @@ export const times = [
     hemi: 1.45,
     top: '#e3f0ff',
     rear: '#ffedb6',
-    raw: '#69e0cb',
-    deep: '#107c96',
+    raw: '#62e5c6',
+    deep: '#065686',
     water: '#d3ffec',
     angle: [-9, 13, 6],
   },
@@ -63,6 +63,7 @@ export const times = [
   },
 ];
 export const tide = {
+  coastMap: { value: null },
   t: { value: 0 },
   dark: { value: 0 },
   dusk: { value: 0 },
@@ -115,7 +116,7 @@ export function atmosphere() {
   fill.color.set('#fff4e5');
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -26, right: 26, top: 27, bottom: -27, near: 0.12, far: 84 });
+  Object.assign(key.shadow.camera, { left: -31, right: 31, top: 32, bottom: -32, near: 0.12, far: 84 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.043;
   key.shadow.bias = -0.00027;
@@ -169,7 +170,7 @@ export function water(sea = false) {
  void main(){vUv=uv;wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
     fragmentShader: `
  uniform float t,dark,dusk;
- uniform vec3 raw,deep,water,sky,haze;
+ uniform vec3 raw,deep,water,sky,haze;uniform sampler2D coastMap;
  varying vec3 wp;varying vec2 vUv;
  float hash(vec2 v){return fract(sin(dot(v,vec2(27.1,65.191)))*4434.91);}
  float noise(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
@@ -185,20 +186,25 @@ export function water(sea = false) {
   col+=water*(.75*smoothstep(.771,.87,v*.74+u*.26)+.77*smoothstep(.84,.95,w));
   float coast=edge+.07*w+.032*sin(t*2.+p.x*2.);
   col=mix(col,water,smoothstep(.922,.955,coast)*.86);
-  float r=100.;
-  col=mix(col,water,(1.-smoothstep(.1,1.05,r))*.96);
-  col+=water*max(0.,1.-r*.76)*smoothstep(.79,1.,sin(r*21.-t*5.));
    ${
      sea
        ? `
-  float radius=length(p/vec2(1.095,.925));
-  float shore=1.-smoothstep(22.,32.,radius);
-  float band=sin(5.77*p.y+sin(p.x*1.32+t*.87)+sin(p.y*1.7-t*.92)+t*1.26);
-  float shards=smoothstep(.7,.82,u)*smoothstep(.57,.93,band);
-  vec3 surf=mix(deep*.75,raw,.103+.091*w+.377*shore+.037*band);
-  surf+=water*(shards*.68+.34*smoothstep(.816,.943,v));
-  float ring=radius+.319*sin(3.08*p.x)+.15*sin(t*1.714+2.8*p.y);
-  surf=mix(surf,water,.62*(1.-smoothstep(.021,.177,abs(ring-23.117-.189*sin(.83*t+3.*p.x)))));
+  vec2 q=p/vec2(1.095,.925);
+  float radius=length(q);
+  float bearing=atan(q.x,q.y)/6.2831853+2.5/36.;
+  float coastR=texture2D(coastMap,vec2(bearing,.5)).r*36.;
+  float dist=radius-coastR;
+  float swell=noise(.42*p+vec2(.54,-.19)*t);
+  float breakR=dist+.28*(w-.5)+.38*(swell-.4)-.128*sin(t*1.61+p.y*1.63);
+  float shallow=1.-smoothstep(-.1,9.2,breakR+.83*sin(p.y+.77*sin(p.x)));
+  float sandbar=1.-smoothstep(-.6,2.3,breakR);
+  float band=sin(p.y*4.6+.56*sin(p.x*2.4+t)+.93*sin(2.4*p.y-t*.68)+t*.84);
+  float shards=smoothstep(.72,.885,u)*smoothstep(.65,.83,band);
+  vec3 surf=mix(deep,raw,.08+.06*w+.48*shallow+.23*sandbar+.096*(swell-.5)+.017*band);
+  surf+=water*(.54*shards+.21*smoothstep(.85,.981,v));
+  float lace=1.-smoothstep(.05,.16+.2*v,abs(breakR-.35));
+  float wake=1.-smoothstep(.02,.125,abs(breakR-1.17-.16*band));
+  surf=mix(surf,water,.83*lace+.49*wake*smoothstep(.21,.51,swell));
   float d=length(cameraPosition-wp);
   float mist=smoothstep(35.,90.,d)*smoothstep(36.,73.,radius);
   float aerial=smoothstep(72.,106.,cameraPosition.y);
