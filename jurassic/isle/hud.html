@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true"><defs>
+ <symbol id="house" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-5 7 5v11M2 12l10-8 10 8M10 21v-7h4v7M16 3h4v5"/></symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2M12 20v2M2 12h2m16 0h2M5 5l1.6 1.6M17.4 17.4 19 19M5 19l1.6-1.6M17.4 6.6 19 5"/></symbol>
+ <symbol id="set" viewBox="0 0 24 24"><path d="M2 16h20m-16 4h12M6 16a6 6 0 0 1 12 0M12 2.5v3M4 6l2 2m14-2-2 2M1.5 11l2 .6m19-.6-2 .6"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M20.9 14.3A9 9 0 1 1 9.7 3.1a7.5 7.5 0 0 0 11.2 11.2Z"/><path d="M17.6 3.2v5.6m-2.8-2.9h5.7"/></symbol>
+ <symbol id="audio" viewBox="0 0 24 24"><path d="M11 4 5.5 9H2.8v6h2.7l5.5 5z"/><path d="M15.1 9a4.6 4.6 0 0 1 0 6m3.1-9a8.5 8.5 0 0 1 0 12"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M11 4 5.5 9H2.8v6h2.7l5.5 5zM16 9.4l5.2 5.2M16 14.6l5.2-5.2"/></symbol>
+ <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9.1 9a3 3 0 1 1 4.5 2.6c-1 .55-1.6 1-1.6 2.35m0 3v.1"/></symbol>
+ <symbol id="photo" viewBox="0 0 24 24"><path d="M3.9 6.9H7l1.9-3h6.2l1.9 3h3a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.9a2 2 0 0 1 1.9-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+ <symbol id="change" viewBox="0 0 24 24"><path d="M3 8h17l-5-5m6 13H4l5 5"/></symbol>
+ <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22c-1.8-2-7.6-7.8-7.6-13a7.6 7.6 0 1 1 15.2 0c0 5.2-5.8 11-7.6 13Z"/><circle cx="12" cy="9" r="2.7"/></symbol>
+ <symbol id="star" viewBox="0 0 24 24"><path d="m9 5 2.1 6.1L17 13l-5.9 2.2L9 21l-2-5.8L1 13l6-2zm9-3 1.2 3L22 6.1l-2.8 1L18 10l-1.1-2.9L14 6l2.9-1Z" fill="currentColor" stroke-width="1.15"/></symbol>
+ <symbol id="home" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="4"/></symbol>
+ <symbol id="paw" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><ellipse rx="2.4" ry="3.6" cx="4.1" cy="9" transform="rotate(-24 4.1 9)"/><ellipse rx="2.4" ry="3.5" cx="10.7" cy="5.8"/><ellipse rx="2.4" ry="3.5" cx="17.4" cy="6.9" transform="rotate(24 17.4 6.9)"/><path d="M5.2 15.7C5.8 13.7 9.6 10 12.6 10.4s7.24 4.6 7.24 7.65c0 3.48-3.5 3.48-5.67 2.68S10 20.1 8 20c-2.5-.03-3.56-2.1-2.8-4.3"/></g></symbol>
+ <symbol id="dino" viewBox="0 0 24 24"><path d="M3 20c.1-4.2 2.1-6.3 4.7-7.9 2.1-1.2 2.4-3 2.8-5.8C11.1 2 15 1 18 3l3 2c2.2 1.9.5 5-1.6 5H16c-1.3 0-2 .7-1.7 2.4l1.4 7.5M5 9l-2.2 1.1M7.7 5.5l-2-.8M16 5.8h.1"/></symbol>
+ <symbol id="cable" viewBox="0 0 24 24"><path d="M2 6 22 2M12 5v4M5 15h14M12 10v5"/><rect x="5" y="9" width="14" height="12" rx="3"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="M3 16v4h18v-4M12 3v12l5-5m-5 5-5-5"/></symbol>
+ <symbol id="film" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor"/></symbol>
+</defs></svg>
+<div class="shade"></div>
+<main id="hud">
+ <header>
+  <div class="brand">
+   <div class="medal"><svg><use href="#paw"/></svg></div>
+   <div><b>河谷大富翁</b><small>侏 罗 纪 之 旅</small></div>
+  </div>
+  <div class="tools">
+   <div class="light panel" role="group" aria-label="时段">
+    <button data-day="0" aria-label="日间" aria-pressed="true"><svg><use href="#sun"/></svg><span>日间</span></button>
+    <button data-day="1" aria-label="黄昏" aria-pressed="false"><svg><use href="#set"/></svg><span>黄昏</span></button>
+    <button data-day="2" aria-label="夜游" aria-pressed="false"><svg><use href="#moon"/></svg><span>夜游</span></button>
+   </div>
+   <button class="round panel" id="photoBtn" title="拍照模式" aria-label="拍照模式"><svg><use href="#photo"/></svg></button>
+   <button class="round panel" id="guideBtn" title="游玩说明" aria-label="游玩说明"><svg><use href="#help"/></svg></button>
+  </div>
+ <button class="panel" id="exit">返回大厅</button></header>
+ <div id="regions" class="panel" aria-label="区域导航"></div>
+ <div id="place"><button id="before" class="panel" title="上一格" aria-label="上一格">‹</button><div class="panel"><small></small><b></b></div><button id="after" class="panel" title="下一格" aria-label="下一格">›</button></div>
+ <footer>
+  <div id="cast" class="panel">
+   <button id="swap" title="切换角色" aria-label="切换角色">
+    <span class="portrait"><img alt=""><i><svg><use href="#change"/></svg></i></span>
+    <span class="identity"><strong id="name">奶蛙</strong><span class="where"><svg><use href="#pin"/></svg><span id="location">蕨谷营地</span></span></span>
+   </button>
+   <button id="act" aria-label="捧腹大笑"><svg><use href="#star"/></svg><span>技能</span></button>
+  </div>
+  <button id="roll"><svg class="die" viewBox="0 0 64 64"><path d="M8 20 32 7l24 13v26L32 59 8 46Z" fill="#fff3c8"/><path d="M32 34v25L8 46V20Z" fill="#ffd88a"/><path d="m56 20-24 14v25l24-13Z" fill="#fff3cc"/><path d="m8 20 24 14 24-14m-24 14v24"/><g fill="#683923" stroke="none"><ellipse cx="32" cy="21" rx="5" ry="3.3"/><ellipse cx="15" cy="31" rx="2.8" ry="3.7"/><ellipse cx="25" cy="46" rx="2.8" ry="3.7"/><ellipse cx="50" cy="31" rx="2.7" ry="3.4"/><ellipse cx="44" cy="38.5" rx="2.7" ry="3.4"/><ellipse cx="38" cy="46" rx="2.7" ry="3.4"/></g></svg><span>掷骰出发</span></button>
+  <nav class="panel" aria-label="切换视角">
+   <button data-view="0" aria-pressed="true"><svg><use href="#home"/></svg>全岛</button>
+   <button data-view="1"><svg><use href="#paw"/></svg>伙伴</button>
+   <button data-view="2"><svg><use href="#dino"/></svg>动物</button>
+   <button data-view="3"><svg><use href="#pin"/></svg>地块</button>
+   <button data-view="4" title="逐级预览建筑"><svg><use href="#house"/></svg>建筑</button>
+  </nav>
+ </footer>
+ <div id="message" role="status" aria-live="polite"></div>
+ <div id="throw" hidden><div id="diceFace"></div><span></span></div>
+</main>
+<div id="photos" hidden>
+ <button class="panel" id="back"><svg><use href="#close"/></svg>退出拍照</button>
+ <button class="panel" id="save"><svg><use href="#down"/></svg>保存画面</button>
+</div>
+<dialog id="helpDialog">
+ <form method="dialog"><button class="round" aria-label="关闭说明"><svg><use href="#close"/></svg></button></form>
+ <small>河谷大富翁　/　场景试玩</small><h2>六区环岛漫游</h2>
+ <p>沿着 36 个地格环岛一周。掷骰时镜头拉近，一路跟随当前伙伴。点区域可转到当地，点地块或左右箭头可带伙伴走过去。</p>
+ <p><b>切换伙伴</b>　点左下角头像，或点「伙伴」看近景。试试奶蛙的捧腹大笑和刀盾狗的「我的刀盾」。</p>
+ <p><b>观察河谷</b>　拖动旋转，双指或滚轮缩放。点「动物」观察当地动物。点「全岛」恢复视角。</p>
+ <p><b>试建楼房</b>　选择区域后，连续点「建筑」逐级预览。达到最高等级后再点一次可收起模型。</p>
+ <p><b>拍张照片</b>　切换时段，点相机隐藏界面，再保存画面。</p>
+ <small>漫游独立于正式对局，返回大厅后选择「开始游戏」即可体验买地和建造。</small>
+ <form method="dialog"><button class="go">继续探索</button></form>
+</dialog>

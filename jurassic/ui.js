@@ -19,6 +19,7 @@ import { publicLog } from '../dist/hotseat.js';
 import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
+import { startRoam } from './isle/roam.js';
 import { createCodex, CODEX } from './codex.js';
 import { showDice, stepDelay, diceCubes } from './dice.js';
 import { soundBank } from './audio.js';
@@ -268,6 +269,7 @@ function lobby() {
       (stored ? '开始新游戏' : '开始游戏') + ' ' + icon('play'),
       stored ? 'entry-option' : 'launch',
     ) +
+    btn('roam', icon('foot') + '3D 环岛漫游', 'entry-option explore-start') +
     btn('setup', icon('settings') + '对局设置', 'entry-option') +
     '</div><div class="entry-links">' +
     btn('demos', icon('ticket') + '技能试玩', 'quiet') +
@@ -998,7 +1000,7 @@ function setGame(game) {
   board ??= createBoard($('scene'), onSelect, boardInfo);
   board.pause(false);
   board.home();
-  board.select(selected);
+  board.select(selected, false);
   summaryTurn = '';
   lastSeenEntry = g.s.aiHistory.at(-1) || null;
   billKey = '';
@@ -1955,6 +1957,25 @@ function act(action) {
   if (loading) return;
   audio.unlock();
   const [key, v, w] = action.split(':');
+  if (key === 'roam' && mode === 'lobby') {
+    mode = 'tour';
+    $('entry').hidden = true;
+    $('table').hidden = false;
+    $('table').classList.add('exploring');
+    $('loadingPark').hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try {
+        board ??= createBoard($('scene'), onSelect, boardInfo);
+        startRoam(board, art, () => {
+          $('table').classList.remove('exploring');
+          lobbyMode();
+        });
+      } finally {
+        $('loadingPark').hidden = true;
+      }
+    }));
+    return;
+  }
   if (key === 'feed') {
     feedOpen = !feedOpen;
     updateFeed();
@@ -2232,12 +2253,12 @@ document.querySelectorAll('[data-cam]').forEach(
       const k = b.dataset.cam;
       if (k === 'home') {
         board.home();
-        if (follow) {
-          follow = false;
-          settings();
-          toast('已复位，镜头跟随已关闭。');
-        }
-      }
+        if (follow) toast('已回到全岛视角，下次掷骰时继续跟随。');
+      } else if (k === 'light') {
+        const value = (Number($('scene').dataset.light || 0) + 1) % 3;
+        board.control('day', value);
+        toast(['日间', '黄昏', '夜游'][value]);
+      } else if (k === 'local') board.control('view', { mode: 'tile', id: g.player.pos });
       else if (k === 'labels') board.labels();
       else board.zoom(k === 'plus' ? 1.16 : 1 / 1.16);
     }),

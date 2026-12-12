@@ -1,4 +1,5 @@
 import * as T from '../dist/vendor/three.module.js';
+import { createIsland } from './isle/world.js';
 import { addTrailLife } from './trail-life.js';
 import { addSite } from './sites.js';
 import { TILES, SEATS, LANDMARKS } from './park.js';
@@ -905,7 +906,7 @@ export function createBoard(host, onSelect, info = {}) {
   let lostTimer = 0,
     lastState,
     selectedTile;
-  let impl = webglBoard(host, onSelect, {
+  let impl = createIsland(host, onSelect, {
     info,
     lost() {
       notice.hidden = false;
@@ -924,8 +925,9 @@ export function createBoard(host, onSelect, info = {}) {
       clearTimeout(lostTimer);
       notice.hidden = true;
     },
-  });
+  }) || flatBoard(host, onSelect);
   return {
+    control: (...args) => impl.control?.(...args),
     sync(state, stepMs) {
       lastState = state;
       impl.sync(state, stepMs);
