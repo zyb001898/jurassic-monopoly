@@ -8,7 +8,7 @@ import { T, world, vec } from '../jurassic/isle/kit.js';
 test('全岛路线与原地图一一对应，六个区域各六格', () => {
   assert.equal(route.length, 36);
   assert.equal(heroStops.length, 6);
-  assert.equal(Object.keys(habitats).length, 8);
+  assert.equal(Object.keys(habitats).length, 14);
   for (let j = 0; j < 6; j++) {
     assert.equal(route.filter((t) => t.group === j).length, 6);
     assert.equal(route[heroStops[j]].group, j);

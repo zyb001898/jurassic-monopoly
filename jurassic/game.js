@@ -2,7 +2,10 @@ import { Game } from '../dist/engine.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
-import { CAST, TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
+import { TRAILS } from './expeditions.js';
+import { SECTORS, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
+  takeFlight, autoPath, autoPrep, encounter, equip, useRelic, readyFlight, stockOf } from './visitors.js';
+import { CAST, PLACES as TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
 export const MEAL_LEVELS = 3,
   DIVIDEND_RATE = 0.06,
@@ -31,6 +34,8 @@ const MARKET_NEWS = [
   ['索道新线获批', '索道停运检修'],
   ['化石复制品热销', '展品鉴定出现争议'],
   ['潟湖航线旺季加班', '台风季船班停航'],
+  ['温泉旅舍假期订满', '火山步道临时封闭'],
+  ['保育基金获新赞助', '幼龙救护成本上升'],
 ];
 // Character numbers, tuned with tools/balance-sim.mjs (4-player AI games).
 export const BALANCE = { riceFloor: 170, riceDouble: true, riceBoost: 1.5, penguinUnit: 200, penguinCap: 6, dogEvery: 5, riceStocks: 1, riceShares: 1 };
@@ -127,11 +132,16 @@ export class ParkGame extends Game {
         pendingDraw: null,
       }),
     );
-    ['河谷园艺', '翼龙索道', '化石工坊', '古海航运'].forEach((n, i) => (s.market[i].name = n));
+    prepareIsland(s);
     for (const id in s.ownership) if (s.ownership[id]) s.ownership[id].mortgaged ??= false;
     const g = new ParkGame(s);
     g.log('园区开门，每位游客带着 ' + money(startMoney) + ' 和 60 点券出发。');
     if (randomStart) g.log('随机先手：第 ' + (s.current + 1) + ' 席' + g.char().name + '先出发。');
+    if (demo === 'trail') {
+      g.player.pos = TRAILS[1].gate;
+      g.player.forced = 6;
+      g.log('风蚀峡谷试玩 · 掷出 6 点，选择进岛，再决定要不要攀上崖巢。');
+    }
     if (demo === 'meal') {
       g.player.pos = 35;
       g.player.forced = 6;
@@ -161,8 +171,8 @@ export class ParkGame extends Game {
       !s.players[s.current] ||
       !s.players.every((p, i) => p?.id === i && Object.hasOwn(CAST, p.character) &&
         TILES[p.pos] && Number.isFinite(p.money) && Array.isArray(p.cards) &&
-        Array.isArray(p.stocks) && p.stocks.length === 4) ||
-      !Array.isArray(s.market) || s.market.length !== 4 ||
+        Array.isArray(p.stocks) && p.stocks.length === s.market?.length) ||
+      !Array.isArray(s.market) || ![4, SECTORS.length].includes(s.market.length) ||
       !s.market.every((m) => m && Number.isFinite(m.price) &&
         (m.previous == null || Number.isFinite(m.previous)) &&
         (m.history == null || (Array.isArray(m.history) && m.history.every(Number.isFinite)))) ||
@@ -184,6 +194,8 @@ export class ParkGame extends Game {
       if (!Array.isArray(p.heldEvents) || !p.heldEvents.every((id) => BAG_EVENTS.has(id)))
         return null;
     }
+    if (!validateIsland(s)) return null;
+    prepareIsland(s);
     s.difficulty ??= 'normal';
     s.randomStart ??= false;
     s.startMoney ??= 4800;
@@ -239,7 +251,10 @@ export class ParkGame extends Game {
     const p = this.player,
       fresh = !p.talentReady;
     const ok = super.roll(...args);
-    if (ok && this.s.phase === 'moving') this.s.rolledBy = this.s.current;
+    if (ok && this.s.phase === 'moving') {
+      this.s.rolledBy = this.s.current;
+      takeFlight(this);
+    }
     if (ok && fresh && p.talentReady && p.character === 'dog' && p.departures % BALANCE.dogEvery === 0) {
       p.blade++;
       p.guard++;
@@ -257,7 +272,14 @@ export class ParkGame extends Game {
     return CAST[p.character];
   }
   routes(pos, { reverse = false } = {}) {
-    return [(pos + (reverse ? 35 : 1)) % 36];
+    return reverse ? [reverseStep(this.player, pos)] : TILES[pos].next;
+  }
+  equip(i) { return equip(this,i); }
+  fly(source) { return readyFlight(this,source); }
+  encounter(choice) { return encounter(this,choice); }
+  useRelic(i) { return useRelic(this,i); }
+  buildPrice(t, type) {
+    return Math.ceil(super.buildPrice(t, type) * [1, .75, .6][tier(this.player, 0)]);
   }
   log(msg) {
     super.log(
@@ -329,7 +351,9 @@ export class ParkGame extends Game {
     return true;
   }
   afterBuild(id) {
-    if (TILES[id].group <= 1) this.nudge(0, 0.06, '河谷片区新建设施');
+    const {group, name} = TILES[id];
+    if (group <= 1) this.nudge(0, 0.06, '河谷片区新建设施');
+    attract(this,group,2,name + '扩建');
   }
   cardTargets(key) {
     return super
@@ -353,15 +377,20 @@ export class ParkGame extends Game {
   }
   marketTick() {
     const s = this.s;
-    for (const m of s.market) {
+    for (const [index, m] of s.market.entries()) {
       const old = m.price;
-      m.price = Math.max(20, Math.min(500, Math.round(m.price * (1 - MARKET_SWING + this.rng() * 2 * MARKET_SWING))));
+      m.lastOrders = m.orders;
+      m.lastLift = forecast(this,index).lift;
+      m.orders = 0;
+      const drift = 2 * MARKET_SWING * (this.rng() - .5);
+      m.price = Math.max(20, Math.min(500, Math.round(old * (1 + drift + m.lastLift / 100))));
       m.previous = old;
       m.change = m.price - old;
       m.history = [...(m.history || []), m.price].slice(-20);
     }
+    s.visitors = s.visitors.map(v => Math.max(0,v - 1));
     if (this.rng() < 0.35) {
-      const i = this.int(4),
+      const i = this.int(s.market.length),
         up = this.rng() < 0.5,
         pct = (0.1 + this.rng() * 0.1) * (up ? 1 : -1);
       this.nudge(i, pct, MARKET_NEWS[i][up ? 0 : 1]);
@@ -447,7 +476,7 @@ export class ParkGame extends Game {
         this.log(this.char(p).name + '缴纳暴雨维修费 ' + money(fee) + '（' + levels + ' 级建筑）。');
       }
     if (e.id === 'airdrop') for (const p of alive) this.giveCard(p);
-    if (e.id === 'craze') for (let i = 0; i < 4; i++) this.nudge(i, 0.1, e.name);
+    if (e.id === 'craze') for (let i = 0; i < s.market.length; i++) this.nudge(i, 0.1, e.name);
     if (e.id === 'audit') {
       const top = Math.max(...alive.map((p) => this.worth(p)));
       const fee = Math.max(e.n, Math.round((top * AUDIT_RATE) / 10) * 10);
@@ -531,16 +560,19 @@ export class ParkGame extends Game {
   trade(stock, qty) {
     const p = this.player,
       m = this.s.market[stock];
-    if (!(p.broker && qty > 0 && m)) return super.trade(stock, qty);
-    const list = m.price;
-    m.price = Math.max(1, Math.round(list * 0.9));
+    if (!m || !Number.isInteger(stock)) return false;
+    const list = m.price, discount = p.broker && qty > 0;
+    if (discount) m.price = Math.max(1, Math.round(list * 0.9));
     let ok;
     try {
       ok = super.trade(stock, qty);
     } finally {
       m.price = list;
     }
-    if (ok) this.log('地质馆认购九折成交。');
+    if (ok) {
+      m.orders += Number(qty);
+      if (discount) this.log('地质馆认购九折成交。');
+    }
     return ok;
   }
   end() {
@@ -549,6 +581,8 @@ export class ParkGame extends Game {
     if (p.brokerTurns > 0) p.brokerTurns--;
     p.broker = p.brokerTurns > 0;
     p.passedOwn = [];
+    p.flying = false;
+    p.flyWith = '';
     this.s.rolledBy = null;
     if (this.goalReached()) {
       this.finish();
@@ -654,7 +688,7 @@ export class ParkGame extends Game {
   ) {
     const o = this.s.ownership[id];
     if (o && this.s.players[o.player].skip) return 0;
-    const rush = this.rushActive() ? RUSH_RATE : 1;
+    const rush = (this.rushActive() ? RUSH_RATE : 1) * (1 + heatPct(this,id) / 100);
     if (TILES[id].meal) {
       const fee = Math.round(mealFee(id, level, die, this.paired(id)) * rush);
       return o?.mortgaged ? Math.round(fee * 0.5) : fee;
@@ -669,25 +703,40 @@ export class ParkGame extends Game {
     return o?.mortgaged ? Math.round(rent * 0.5) : rent;
   }
   rent(id, level, visitor = this.player, die = this.s.dice[0] || 1) {
-    return this.facilityFee(id, this.nominalRent(id, level, visitor, die));
+    const gross = this.facilityFee(id, this.nominalRent(id, level, visitor, die));
+    if (!visitor || this.s.ownership[id]?.player === visitor.id) return gross;
+    if (visitor.flying) return 0;
+    return HERBIVORE_LANDS.includes(id) ? Math.round(gross * [1, .2, 0][tier(visitor, 2)]) : gross;
   }
   minimumRent() {
     const v = Object.keys(this.s.ownership)
-      .map((id) => this.rent(+id, undefined, this.player, 1))
+      .map((id) => this.rent(+id, undefined, null, 1))
       .filter((n) => n > 0);
     return v.length ? Math.min(...v) : 100;
   }
-  step() {
-    const s = this.s,
-      p = this.player;
-    if (s.phase !== 'moving') return false;
+  step(choice) {
+    const s = this.s, p = this.player;
+    if (s.phase !== 'moving' && s.phase !== 'branch') return false;
+    if (s.phase === 'branch' && choice === undefined) return false;
     if (!s.remaining) {
       p.reverse = false;
       this.land();
       return true;
     }
-    const from = p.pos;
-    p.pos = this.routes(from, { reverse: p.reverse })[0];
+    const from = p.pos, options = this.routes(from, { reverse: p.reverse });
+    if (choice !== undefined && !options.includes(choice)) return false;
+    if (options.length > 1 && choice === undefined) {
+      s.phase = 'branch';
+      return true;
+    }
+    if (p.reverse) p.history.pop();
+    else {
+      p.history.push(from);
+      p.history = p.history.slice(-80);
+    }
+    p.pos = choice ?? options[0];
+    if (options.length > 1) this.log(this.char().name + '选择前往「' + TILES[p.pos].name + '」。');
+    s.phase = 'moving';
     s.remaining--;
     s.moveSteps++;
     if (s.moveSteps === 1) p.passedOwn = [];
@@ -695,10 +744,17 @@ export class ParkGame extends Game {
     if (s.remaining > 0 && !p.reverse && s.ownership[p.pos]?.player === p.id)
       (p.passedOwn ||= []).push(p.pos);
     if (s.blocks[p.pos] !== undefined) {
-      delete s.blocks[p.pos];
-      s.remaining = 0;
-      this.log('施工围栏截停了棋子。');
+      if (p.scouting) {
+        p.scouting = false;
+        this.log('迅猛龙发出信号，成功绕开施工围栏。');
+        this.cue('scout',p.id,'迅猛龙带路 · 越过围栏');
+      } else {
+        delete s.blocks[p.pos];
+        s.remaining = 0;
+        this.log('施工围栏截停了队伍。');
+      }
     }
+    visitSite(this, TILES[p.pos]);
     if (from === 0 && p.reverse) p.backtracks++;
     if (p.pos === 0 && !p.reverse) {
       if (p.backtracks) p.backtracks--;
@@ -713,6 +769,9 @@ export class ParkGame extends Game {
       received = p.rentReceived;
     p.rentReceived = 0;
     p.laps++;
+    p.flights = 0;
+    p.sites = [];
+    p.scouting = false;
     const pay = this.income(p, RULES.startIncome, '经过起点');
     if (p.stats) p.stats.lapIncome += pay;
     this.coupons(p, RULES.startCoupons);
@@ -744,8 +803,8 @@ export class ParkGame extends Game {
       // 敲盆时顺手收下 riceStocks 支不同的随机股票，各 riceShares 股（零成本，计入持仓）。
       // 模拟：两支各 1 股时胜率约 32%，一支 1 股约 25%。
       if (BALANCE.riceStocks > 0) {
-        const pool = [0, 1, 2, 3],
-          picks = Array.from({ length: Math.min(4, BALANCE.riceStocks) }, () => pool.splice(this.int(pool.length), 1)[0]);
+        const pool = s.market.map((_, i) => i),
+          picks = Array.from({ length: Math.min(pool.length, BALANCE.riceStocks) }, () => pool.splice(this.int(pool.length), 1)[0]);
         for (const i of picks) p.stocks[i] += BALANCE.riceShares;
         this.log('大肥鱼敲盆时收到' + picks.map((i) => '「' + s.market[i].name + '」').join('') + '各 ' +
           BALANCE.riceShares + ' 股。');
@@ -795,6 +854,7 @@ export class ParkGame extends Game {
     if (this.s.phase !== 'cable') return false;
     if (ride) {
       this.player.pos = this.player.pos === 9 ? 27 : 9;
+      this.player.history = [];
       this.log('搭乘索道直达' + TILES[this.player.pos].name + '。');
       this.cue('cable');
       this.nudge(1, 0.08, '游客乘坐索道');
@@ -807,10 +867,14 @@ export class ParkGame extends Game {
       o = s.ownership[id],
       fee = this.rent(id);
     if (!o || !fee) {
-      this.log('该设施暂停收费。');
+      const label = this.player.flying ? '乘风落地，本次免租。' :
+        tier(this.player,2) && HERBIVORE_LANDS.includes(id) ? '霸王龙挚友 · 草食恐龙领地免租。' : '该设施暂停收费。';
+      this.log(label);
       return;
     }
-    s.invoice = { tile: id, raw: fee, owner: o.player, die: s.dice[0], paired: this.paired(id) };
+    const list = this.rent(id, undefined, null);
+    if (fee < list) this.log('霸王龙挚友减免 80% · 省下 ' + money(list - fee) + '。');
+    s.invoice = { tile: id, raw: fee, list, owner: o.player, die: s.dice[0], paired: this.paired(id) };
     s.phase = 'rent';
   }
   // 刀盾狗的盾也能挡一半租金（与大笑、免租卡不叠加）。
@@ -1184,6 +1248,12 @@ export class ParkGame extends Game {
       t = TILES[p.pos],
       budget = AI_BUDGET[this.aiDifficulty(p)] || AI_BUDGET.normal;
     if (s.phase === 'moving') return this.step();
+    if (s.phase === 'branch') return this.step(autoPath(this));
+    if (s.phase === 'encounter') {
+      const local = this.owned(p).filter(o => o.tile.group === t.group).length;
+      const investors = p.stocks[stockOf(t.group)];
+      return this.encounter(local || investors || this.rng() < .3 ? 'tour' : 'care');
+    }
     if (s.phase === 'rice') return this.nextRice();
     if (s.phase === 'departure') return this.roll();
     if (s.phase === 'roll') {
@@ -1191,10 +1261,11 @@ export class ParkGame extends Game {
       if (Math.min(p.money, p.deposit) > 0 && p.money < 1500 && this.canBank())
         this.bank('withdraw', Math.min(1000, p.deposit));
       if (p.money > budget.invest && !stockClosed(s.round) && !p.aiTradeDone) {
-        this.trade(s.round % 4, 1);
+        this.trade((s.round + p.id) % s.market.length, 1);
         p.aiTradeDone = true;
       }
       if (p.heldEvents.length && this.playHeldEvent(0)) return true;
+      autoPrep(this);
       return this.roll();
     }
     if (s.phase === 'buy') return this.buy(p.money >= t.price + budget.buy);
@@ -1202,6 +1273,7 @@ export class ParkGame extends Game {
     if (s.phase === 'estate') return this.resolveEstate(p.money > this.takeoverPrice(p.pos) + budget.takeover);
     if (s.phase === 'rent') {
       if (!p.shield && p.laugh > 0) return this.payRent(true);
+      if (!p.shield && p.relics[2]) return this.useRelic(2);
       return this.payRent(false, this.canGuardRent() && s.invoice.raw >= 400);
     }
     if (s.phase === 'cable') return this.cable(this.int(2) === 1);

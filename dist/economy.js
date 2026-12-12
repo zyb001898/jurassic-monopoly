@@ -54,7 +54,7 @@ export function bank(g,kind,amount){
 export function trade(g,stock,qty){
  if(!g.manageable()||stockClosed(g.s.round))return false;
  const p=g.player,m=g.s.market[stock],value=+qty;
- if(!Number.isInteger(stock)||stock<0||stock>3||!m||!Number.isInteger(value)||value===0||Math.abs(value)>10000)return false;
+ if(!Number.isInteger(stock)||stock<0||stock>=g.s.market.length||!m||!Number.isInteger(value)||value===0||Math.abs(value)>10000)return false;
  if(value>0&&(g.s.phase==='debt'||p.money<value*m.price)||value<0&&p.stocks[stock]<-value)return false;
  recordTrade(p,stock,value,m.price,g.s.round);
  g.log(`${g.char().name}${value>0?'买入':'卖出'}${Math.abs(value)}股「${m.name}」。`);

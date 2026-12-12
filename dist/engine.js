@@ -269,7 +269,7 @@ export class Game {
  }
  settle(){return settle(this);}
  bankrupt(){if(this.s.phase!=='debt')return false;const p=this.player,d=this.s.debt;if(!d)return false;
-  p.money+=p.deposit;p.deposit=0;for(let i=0;i<4;i++)if(p.stocks[i])recordTrade(p,i,-p.stocks[i],this.s.market[i].price,this.s.round);
+  p.money+=p.deposit;p.deposit=0;for(let i=0;i<p.stocks.length;i++)if(p.stocks[i])recordTrade(p,i,-p.stocks[i],this.s.market[i].price,this.s.round);
   for(const o of this.owned(p)){p.money+=round(this.cost(o.tile,o.level,businessType(o))*RULES.propertySaleRatio);delete this.s.ownership[o.tile.id];}
   p.money+=round(VEHICLES[p.vehicle].price*.5);p.vehicle=0;p.diceCount=1;p.forced=0;p.slowTurns=0;p.skip=0;
   const paid=Math.min(p.money,d.amount);p.money-=paid;if(d.to!==null)this.s.players[d.to].money+=paid;this.recordTransfer(d.to,paid,'liquidation');p.alive=false;p.spirit=null;this.s.debt=null;this.log(`${this.char().name}申请破产，清算支付 ${paid} 奶币，退出本局。`);this.s.phase='end';if(this.s.players.filter(p=>p.alive).length===1)this.finish();return true;

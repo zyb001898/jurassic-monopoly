@@ -1,5 +1,8 @@
 import { CHARACTERS } from '../dist/content.js';
 import { TALENTS } from '../dist/talents.js?v=16';
+import { COAST_SIZE, ENTRIES, TRAIL_TILES } from './expeditions.js';
+import { SPECIES } from './species.js';
+export { HERBIVORE_LANDS } from './species.js';
 
 export const CAST = Object.fromEntries(
   CHARACTERS.map((c) => [
@@ -49,7 +52,7 @@ export const ORDER = [
 ];
 export const SEATS = ['#c25b32', '#287691', '#985298', '#3e8569', '#a57b17', '#5265a9'];
 const names =
-  '园区入口 梁龙栖息地 蕨谷营地 巡护驿站 三角龙栖息地 侏罗纪餐厅 苏铁林 侏罗纪银行 剑龙林地 西索道站 河湾苗圃 暴雨峡口 翼龙栖息地 化石河床 风蚀台地 野外医院 琥珀丘 盐湖栈桥 霸王龙栖息地 化石勘探站 峡谷观景台 侏罗纪咖啡馆 温泉眼 玄武岩坡 潟湖码头 探险补给店 古木工坊 东索道站 火山湖营地 落石隘口 园区隔离所 足迹滩 鱼龙湾 地质馆 展望岩 化石林'.split(
+  '园区入口 梁龙栖息地 蕨谷营地 巡护驿站 三角龙栖息地 侏罗纪餐厅 副栉龙林 侏罗纪银行 剑龙林地 西索道站 河湾苗圃 暴雨峡口 翼龙栖息地 迅猛龙谷 肿头龙台地 野外医院 琥珀丘 棘龙浅滩 霸王龙栖息地 化石勘探站 食肉牛龙岩 侏罗纪咖啡馆 温泉眼 玄武岩坡 蛇颈龙港 探险补给店 古木工坊 东索道站 甲龙草甸 落石隘口 园区隔离所 足迹滩 鱼龙湾 地质馆 展望岩 沧龙礁'.split(
     ' ',
   );
 const specials = {
@@ -71,17 +74,12 @@ const specials = {
 export const ZONES = ['入园河谷', '森林坡道', '风崖高地', '火山山麓', '古海潟湖', '化石海岸'];
 // Six zones, spaced in hue and value so neighbours stay distinct.
 export const ZONE_COLORS = ['#94c77f', '#62a874', '#8aaed6', '#e48c64', '#59bdb1', '#dbbd8c'];
-export const LANDMARKS = {
-  1: ['梁龙', '晚侏罗世 · 长颈蜥脚类'],
-  4: ['三角龙', '晚白垩世 · 角龙类'],
-  12: ['翼龙', '飞行爬行动物展区'],
-  18: ['霸王龙', '晚白垩世 · 兽脚类'],
-};
+export const LANDMARKS = Object.fromEntries(SPECIES.map((a) => [a.tile, [a.name, a.era + ' · ' + a.group]]));
 export const TILES = names.map((name, id) => {
   const tag = specials[id] || 'lot',
     meal = tag === 'diner' || tag === 'cafe',
     group = Math.floor(id / 6);
-  const tier = LANDMARKS[id] ? 3 : (id + group) % 3;
+  const tier = [1, 4, 12, 18].includes(id) ? 3 : (id + group) % 3;
   const kind =
     meal || tag === 'lot' ? 'property' : tag === 'chance' || tag === 'fate' ? 'event' : tag;
   const side = Math.floor(id / 9),
@@ -105,10 +103,11 @@ export const TILES = names.map((name, id) => {
     baseRent: [100, 150, 210, 300][tier],
     x: x + (endX - x) * t,
     z: z + (endZ - z) * t,
-    next: [(id + 1) % 36],
+    next: ENTRIES.has(id) ? [(id + 1) % COAST_SIZE, ENTRIES.get(id).id] : [(id + 1) % COAST_SIZE],
     color: ZONE_COLORS[group],
   };
 });
+export const PLACES = [...TILES, ...TRAIL_TILES];
 export const EVENTS = {
   chance: [
     {
@@ -203,17 +202,16 @@ export const EVENTS = {
   ],
 };
 // 园区突发事件：每轮开盘有一定概率触发，影响所有游客。
-export const HERBIVORE_LANDS = [1, 4, 8];
 export const PARK_EVENTS = [
   { id: 'meteor', name: '流星雨之夜', text: '流星划过河谷，本轮每位游客在自己回合开始时先翻一张命运卡。' },
-  { id: 'sunspot', name: '太阳黑子活跃', text: '日照充足、植物疯长：梁龙栖息地、三角龙栖息地、剑龙林地这三块草食恐龙领地，主人每块各得 150 元。', n: 150 },
+  { id: 'sunspot', name: '太阳黑子活跃', text: '日照充足、植物疯长：所有草食恐龙领地，主人每块各得 150 元。', n: 150 },
   { id: 'migration', name: '翼龙迁徙季', text: '翼龙成群飞过峡谷：翼龙栖息地的主人得 300 元，「翼龙索道」股价上涨 10%。', n: 300 },
   { id: 'rexnight', name: '霸王龙夜游团', text: '夜游团场场爆满：霸王龙栖息地的主人得 300 元，「化石工坊」股价上涨 8%。', n: 300 },
   { id: 'rush', name: '游客高峰周', text: '本轮所有地产租金和餐费上涨 50%。' },
   { id: 'anniversary', name: '园区周年庆', text: '每位游客领取 200 元和 10 点券。', n: 200 },
   { id: 'storm', name: '暴雨冲刷', text: '每位游客按名下建筑每级 30 元缴纳维修费，现金不够就付光为止，不会因此欠款。', n: 30 },
   { id: 'airdrop', name: '补给空投', text: '巡护直升机空投补给，每位游客获得一张随机道具卡。' },
-  { id: 'craze', name: '恐龙纪录片热播', text: '园区成了热门话题，四支股票全部上涨 10%。' },
+  { id: 'craze', name: '恐龙纪录片热播', text: '园区成了热门话题，六支股票全部上涨 10%。' },
   { id: 'audit', name: '园区稽查', text: '稽查组清点账目：净资产最高的游客补缴 200 元或净资产的 3%（取高者），并列时都要缴；现金不够就付光为止，不会因此欠款。', n: 200 },
 ];
 export const BAG_EVENTS = new Map(

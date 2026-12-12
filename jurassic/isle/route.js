@@ -1,4 +1,6 @@
 import { TILES, ZONES } from '../park.js';
+import { TRAILS, TRAIL_TILES } from '../expeditions.js';
+import { SPECIES } from '../species.js';
 export const TAU = Math.PI * 2,
   delta = TAU / 36;
 const hills = [
@@ -19,7 +21,11 @@ export function elevation(id) {
   return blend(hills[i], hills[wrap(i + 1)], ease(id - i));
 }
 export const angleOf = (x, z) => wrap(Math.atan2(x / 1.095, z / 0.925) / delta + 2.5);
-export function radial(i, r = 19.2) {
+export function radius(i) {
+  const a = bearing(i);
+  return 21.75 + 1.4 * Math.sin(3 * a + 0.55) + 1.02 * Math.sin(5 * a - 0.91) + 0.59 * Math.sin(2 * a);
+}
+export function radial(i, r = radius(i)) {
   const a = bearing(i);
   return [Math.sin(a) * r * 1.095, Math.cos(a) * r * 0.925];
 }
@@ -28,35 +34,52 @@ export const accents = ['#33b098', '#77af36', '#d78c41', '#ed613a', '#30a6c5', '
 export const route = TILES.map((t) => {
   const [x, z] = radial(t.id),
     angle = Math.atan2(x / 1.095 ** 2, z / 0.925 ** 2),
-    [nx, nz] = radial(t.id + 1);
+    [nx, nz] = radial(t.id + 1),
+    [px, pz] = radial(t.id - 1);
   return {
     ...t,
     x,
     z,
     a: angle,
     y: elevation(t.id),
-    width: Math.hypot(x - nx, z - nz) * 0.908,
+    width: Math.min(Math.hypot(x - nx, z - nz), Math.hypot(x - px, z - pz)) * 0.864,
     zone: ZONES[t.group],
     tint: accents[t.group],
   };
 });
+export const places = [...route, ...TRAIL_TILES.map((t) => ({
+  ...t,
+  a: Math.atan2(t.x, t.z),
+  width: 2.54,
+  tint: TRAILS[t.trail].color,
+  zone: TRAILS[t.trail].name,
+}))];
+const links = places.map((t) => [...t.next]);
+for (const t of places) for (const dest of t.next) links[dest].push(t.id);
+
+// Roaming can walk both ways. A normal turn follows the directed graph on each tile.
+export function walkPath(origin, goal) {
+  if (origin < TILES.length && goal < TILES.length) return ringPath(origin, goal);
+  const waiting = [origin], previous = new Map([[origin, null]]);
+  for (const from of waiting) {
+    if (from === goal) break;
+    for (const next of links[from]) if (!previous.has(next)) {
+      previous.set(next, from);
+      waiting.push(next);
+    }
+  }
+  const path = [];
+  if (previous.has(goal)) for (let i = goal; i !== origin; i = previous.get(i)) path.unshift(i);
+  return path;
+}
 // Local +x follows the route. Positive depth always points into the island.
 export function point(id, side = 0, depth = 0) {
-  const t = route[id],
+  const t = places[id],
     s = Math.sin(t.a),
     c = Math.cos(t.a);
   return [t.x + c * side - s * depth, t.z - s * side - c * depth];
 }
-export const habitats = {
-  1: '梁龙',
-  4: '三角龙',
-  8: '剑龙',
-  12: '翼龙',
-  18: '霸王龙',
-  24: '蛇颈龙',
-  28: '甲龙',
-  32: '鱼龙',
-};
+export const habitats = Object.fromEntries(SPECIES.map((a) => [a.tile, a.name]));
 export const heroStops = [1, 8, 12, 18, 24, 32];
 export function ringPath(origin, goal) {
   const count = diff(goal, origin),
