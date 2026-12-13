@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { SPECIES } from '../jurassic/species.js';
 import { installFauna, creature } from '../jurassic/isle/fauna.js';
 import { T } from '../jurassic/isle/kit.js';
+import { homes, venues, nearestPath } from '../jurassic/isle/landscape.js';
+import { LOOKOUT, lookoutRock, plantFeet } from '../jurassic/isle/wildlife.js';
 
 const data = readFileSync(new URL('../jurassic/models/fauna.glb', import.meta.url));
 const manifest = JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12)));
@@ -92,7 +94,6 @@ test('肉食恐龙与沧龙的牙根均位于真实颌面内，牙尖朝向口�
   assert.ok(roots >= 90);
 });
 
-import { homes, venues, nearestPath } from '../jurassic/isle/landscape.js';
 import { places } from '../jurassic/isle/route.js';
 
 test('陆栖动物的静息轮廓与道路、站台和建筑基座分离', () => {
@@ -120,4 +121,34 @@ test('陆栖动物的静息轮廓与道路、站台和建筑基座分离', () =>
         assert.ok((x - f.x) ** 2 + (z - f.z) ** 2 > f.radius ** 2, h.species.name + ' 与建筑重叠');
     }
   }
+});
+
+test('每种陆生动物的双脚都能着地，迅猛龙的趾尖贴合岩台', () => {
+  const rock = new T.Mesh(lookoutRock(), new T.MeshBasicMaterial());
+  const ray = new T.Raycaster();
+  let contacts = 0;
+  for (const { id, air, sea, species, size } of homes) {
+    if (air || sea) continue;
+    const animal = creature(new T.Scene(), species.id);
+    const h = plantFeet(size, animal.bounds, id === 13 ? LOOKOUT : 0);
+    const v = animal.body.geometry.attributes.position;
+    const gap = [10, 10];
+    for (let k = 0; k < v.count; k++) {
+      if (v.getY(k) > animal.bounds.min.y + 0.021) continue;
+      const point = new T.Vector3().fromBufferAttribute(v, k).multiplyScalar(size);
+      let surface = 0;
+      if (id === 13) {
+        ray.set(new T.Vector3(point.x - 0.087, 1, point.z - 0.539), new T.Vector3(0, -1, 0));
+        const hit = ray.intersectObject(rock)[0];
+        assert.ok(hit);
+        surface = hit.point.y;
+        contacts++;
+      }
+      const side = Number(point.z > 0);
+      gap[side] = Math.min(gap[side], h + point.y - surface);
+    }
+    for (const distance of gap)
+      assert.ok(distance >= -0.01 && distance < 0.01, species.name + ' ' + distance);
+  }
+  assert.ok(contacts > 1);
 });

@@ -1,7 +1,7 @@
-import { T, world, vec, group, mark, sin, cos, smooth, clamp, ao, bake, mesh } from './kit.js';
+import { T, world, vec, group, mark, sin, cos, smooth, clamp, ao, bake, mesh, surface } from './kit.js';
 import { creature } from './fauna.js';
 import { homes } from './landscape.js';
-import { fronds, stone, flowers } from './flora.js';
+import { fronds, flowers } from './flora.js';
 
 function wake(g) {
   // A broken pair of white ripples spreading over the sea, fixed to the water plane.
@@ -29,11 +29,55 @@ function wake(g) {
   };
 }
 
+// A single stratified ledge with a horizontal, walkable crown. Keeping the
+// top of the rock and both feet on the same plane also anchors their shadow.
+export const LOOKOUT = 0.769;
+export function lookoutRock() {
+  const xyz = [],
+    colors = [],
+    ix = [],
+    sides = 32;
+  const profile = [
+    [1.12, -0.143, '#8b402f'],
+    [1, 0.108, '#a55539'],
+    [0.918, 0.351, '#b96138'],
+    [0.84, 0.379, '#ef9e5c'],
+    [0.884, 0.416, '#ba5936'],
+    [0.894, 0.468, '#95442f'],
+    [0.981, 0.557, '#c56c3e'],
+    [0.938, 0.682, '#d58046'],
+    [0.816, 0.745, '#eda559'],
+    [0.68, LOOKOUT, '#e59854'],
+    [0.31, LOOKOUT, '#ce7c43'],
+    [0, LOOKOUT, '#c5743e'],
+  ];
+  for (const [j, [scale, height, hue]] of profile.entries()) {
+    const tone = new T.Color(hue);
+    for (let i = 0; i < sides; i++) {
+      const a = (i * 2 * Math.PI) / sides;
+      const w = 0.077 * sin(a * 3 + height) + 0.08 * cos(6 * a + 0.454) + 0.045 * cos(9 * a - 3 * height);
+      const radius = scale * (1 + w);
+      const slope = j < 9 ? 0.04 * sin(3 * a + 0.461) + 0.087 * cos(a - 0.16) : 0;
+      const edge = j < 9 ? slope * Math.min(1, (LOOKOUT - height) * 3.63) : 0;
+      xyz.push(-0.087 + 1.43 * sin(a) * radius, height + edge, -0.539 + 0.862 * cos(a) * radius);
+      const k = 1 + w + 0.063 * sin(11 * a + 0.624);
+      colors.push(tone.r * k, tone.g * k, tone.b * k);
+      const p = j * sides + i,
+        q = j * sides + ((i + 1) % sides);
+      if (j) ix.push(p - sides, q - sides, p, p, q - sides, q);
+    }
+  }
+  return surface(xyz, ix, null, colors);
+}
+
+export function plantFeet(scale, bounds, height = 0) {
+  return height - bounds.min.y * scale - 0.003;
+}
+
 function scoutingParty(g) {
   // Split levels and staggered signals keep all three silhouettes readable from the path.
   const ledge = group(g);
-  stone(ledge, '#b16338', -0.03, 0.158, -0.51, 1.453, 0.524, 0.804, 2);
-  stone(ledge, '#d6894c', -0.07, 0.465, -0.487, 1.197, 0.309, 0.718, 2);
+  mesh(ledge, lookoutRock(), '#fff');
   for (const [x, z, r] of [
     [-1.522, 0.183, 0.661],
     [1.7, -0.195, 0.577],
@@ -46,21 +90,23 @@ function scoutingParty(g) {
   flowers(ledge, 0.18, 0.023, 1.362, '#ffca61');
   bake(ledge);
   const pair = [
-    [-1.127, 0.028, 0.579, 0.439, -0.462],
-    [1.468, 0.026, 0.429, 0.467, -2.243],
-  ].map(([x, y, z, s, yaw]) => {
-    const q = group(g, x, y, z);
+    [-1.127, 0.579, 0.439, -0.462],
+    [1.468, 0.429, 0.467, -2.243],
+  ].map(([x, z, s, yaw]) => {
+    const q = group(g, x, 0, z);
     q.rotation.y = yaw;
     q.scale.setScalar(s);
-    ao(q, -0.11, 0.026, 0, 3.243, 1.862, 0.584);
-    return creature(q, 'raptor');
+    const scout = creature(q, 'raptor');
+    q.position.y = plantFeet(s, scout.bounds);
+    ao(q, -0.11, scout.bounds.min.y + 0.043, 0, 3.243, 1.862, 0.584);
+    return scout;
   });
   return (t, delta, far) => {
     for (const [i, p] of pair.entries()) {
       const wait = delta - 0.38 - i * 0.419;
       const wave = signal(wait);
       p.pose(t + 2.63 + i * 0.882, wave, far);
-      p.root.rotation.z = -0.014 + 0.024 * sin(1.622 * t + i * 0.823) + wave * 0.057;
+      p.root.rotation.y = (i ? -1 : 1) * (0.046 * sin(1.622 * t + i * 0.823) + wave * 0.118);
     }
   };
 }
@@ -73,10 +119,11 @@ function enclosure(h) {
   body.scale.setScalar(size);
   const animal = creature(body, species.id);
   const pack = id === 13 ? scoutingParty(root) : null;
-  if (pack) body.position.set(-0.087, 0.754, -0.539);
+  if (pack) body.position.set(-0.087, 0, -0.539);
   const seaFoam = sea ? wake(root) : null;
   if (!sea && !air) {
-    ao(body, -0.286, 0.035, 0, 3.827, 2.047, 0.62);
+    body.position.y = plantFeet(size, animal.bounds, pack ? LOOKOUT : 0);
+    ao(body, -0.286, animal.bounds.min.y + 0.027, 0, 3.827, 2.047, 0.62);
     if (pack) ao(root, 0, 0.016, 0, 3.817, 2.78, 0.555);
   }
   // Don't let a swaying tail move the lens. The focus includes the space where the face will turn.

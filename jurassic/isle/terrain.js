@@ -41,7 +41,7 @@ import {
   riverWidth,
   foundations,
 } from './landscape.js';
-import { stone, tree, flowers, fronds } from './flora.js';
+import { stone, tree, flowers, fronds, pasture } from './flora.js';
 export { ground, stone, tree, fronds, flowers };
 
 const sand = new T.Color('#f7d88c'),
@@ -125,15 +125,12 @@ function island() {
       .lerp(new T.Color('#a16747').multiplyScalar(layer), 0.857 * smooth((steep - 0.091) * 2.97));
     col.setXYZ(i, shade.r, shade.g, shade.b);
   }
-  const mound = mesh(
-    world,
-    model,
-    new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 6, specular: 0x0a130a }),
-  );
+  const mound = mesh(world, model, soil());
   mound.castShadow = true;
   const ocean = mesh(world, new T.CircleGeometry(724, 96), water(true));
   ocean.rotation.x = -pi / 2;
   ocean.castShadow = ocean.receiveShadow = false;
+  return model;
 }
 
 // Loft stone strata over a single, scalloped cross-section; adjacent rings share their normals.
@@ -550,7 +547,93 @@ export function stoneArch() {
   return surface(v, ix, null, colors);
 }
 
-function plants() {
+// Contact colour is baked once onto the actual slope. No flat disks or
+// transparent foliage planes to float above the ground on steep banks.
+function rootShadows(geometry, patches) {
+  const { position, color } = geometry.attributes;
+  const bins = new Map();
+  for (const patch of patches) {
+    const [x, z, r] = patch;
+    for (let row = Math.floor(z - r); row <= Math.floor(z + r); row++)
+      for (let col = Math.floor(x - r); col <= Math.floor(x + r); col++) {
+        const key = col + row * 128;
+        if (!bins.has(key)) bins.set(key, []);
+        bins.get(key).push(patch);
+      }
+  }
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      z = position.getZ(i),
+      bin = bins.get(Math.floor(x) + Math.floor(z) * 128);
+    if (!bin) continue;
+    let amount = 0;
+    for (const [cx, cz, r, weight] of bin) {
+      const d2 = ((x - cx) ** 2 + (z - cz) ** 2) / (r * r);
+      if (d2 < 1) amount += weight * (1 - Math.sqrt(d2)) ** 1.383;
+    }
+    const a = min(0.564, amount);
+    color.setXYZ(
+      i,
+      color.getX(i) * (1 - a),
+      color.getY(i) * (1 - 0.869 * a),
+      color.getZ(i) * (1 - 0.617 * a),
+    );
+  }
+}
+
+function meadow(geometry, sector) {
+  const patches = [];
+  // A scatter of broad leaves, seedling tips and dry grass. No tall grass
+  // in the central area of an enclosure, on the paths or around buildings.
+  const fract = (x) => x - Math.floor(x);
+  for (let i = 0; i < 1700; i++) {
+    const x = fract(sin(i * 14.958) * 6781.34) * 57 - 28.5;
+    const z = fract(sin(i * 54.504) * 8214.74) * 47 - 23.5;
+    const r = Math.hypot(x / 1.095, z / 0.925);
+    if (r > coastline(angleOf(x, z)) - 1.447 || pond(x, z) < 1.02 || lagoon(x, z) < 1.095) continue;
+    if (z > 7.021 && abs(x - riverX(z)) < riverWidth(z) + 0.269) continue;
+    const y = ground(x, z);
+    if (y < 0.364 || Math.hypot(x + 3.42, z + 5.82) < 5.294 || nearestPath(x, z).distance < 1.35) continue;
+    if (foundations.some((f) => (x - f.x) ** 2 + (z - f.z) ** 2 < (f.radius * 0.773) ** 2)) continue;
+    const dry = (z < -3.72 && x > -7.91) || (x > 9.45 && z < 3);
+    const s = 0.132 + 0.219 * fract(sin(i * 6.471) * 887.351);
+    if (Math.abs(ground(x + s * 0.6, z) - y) > 0.137) continue;
+    pasture(sector(x, z), x, y - 0.025, z, s, dry, i);
+    patches.push([x, z, s * 1.433, 0.471]);
+  }
+  return patches;
+}
+
+function soil() {
+  const m = new T.MeshPhongMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    shininess: 6,
+    specular: 0x0a130a,
+  });
+  // Vary the nap of the grass and the sun-bleached sand in world space.
+  // Attenuate subpixel detail at distance to keep the overview still.
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+      #include <color_fragment>
+      vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
+      vec2 st=p.xz;
+      float k=sin(st.x*6.23+sin(st.y*3.48))*cos(st.y*9.1+sin(st.x*5.));
+      float fine=sin(st.x*43.+sin(st.y*65.))*cos(st.y*57.+k*1.76);
+      float weight=1.-smoothstep(.011,.096,length(fwidth(st)));
+      float fleck=sin(st.y*112.+fine*3.)*cos(st.x*71.+k);
+      float grass=smoothstep(-.04,.12,diffuseColor.g-diffuseColor.r);
+      diffuseColor.rgb*=(1.+.043*k+weight*(.042*fine+.048*fleck));
+      diffuseColor.rgb+=vec3(.018,.017,.003)*grass*(k+.5*weight*fine);
+    `,
+    );
+  };
+  return m;
+}
+
+function plants(geometry) {
   const canopy = [];
   const clusters = new Map();
   function sector(x, z) {
@@ -558,6 +641,7 @@ function plants() {
     if (!clusters.has(k)) clusters.set(k, group());
     return clusters.get(k);
   }
+  const patches = meadow(geometry, sector);
   const planted = [];
   for (let i = 0; i < 1101; i++) {
     const x = rand(-26.9, 26.5),
@@ -594,10 +678,25 @@ function plants() {
       const size = min(room * 0.892, rand(0.608, 1.276) * (east ? 1.26 : 1)) * (back ? 1 : 0.624);
       const top = group(world, x, y - 0.12, z);
       tree(top, 0, 0, 0, size, k);
-      bake(top);
+      const trunk = bake(top);
+      trunk.material.side = T.DoubleSide;
+      // Extend the lowest root vertices on the downhill side into the bank.
+      const feet = trunk.geometry.attributes.position;
+      for (let j = 0; j < feet.count; j++) {
+        if (feet.getY(j) > 0.14 * size) continue;
+        const bank = ground(x + feet.getX(j), z + feet.getZ(j)) - top.position.y - 0.123;
+        feet.setY(j, min(feet.getY(j), bank));
+      }
       canopy.push({ root: top, focus: vec(x, y + size * 1.634, z), radius: size * 1.181 });
-      stone(g, k === 3 ? '#b28b35' : '#488a38', x, y - 0.068, z, 0.857 * size, 0.23 * size, 0.856 * size);
+      patches.push([x, z, 1.517 * size, 0.844]);
+      for (let j = 0; j < 3; j++) {
+        const a = rand(0, 1.98) + 2.094 * j;
+        const X = x + 0.383 * size * cos(a),
+          Z = z + 0.383 * size * sin(a);
+        pasture(g, X, ground(X, Z) - 0.026, Z, size * (0.334 + 0.038 * j), warm || volcan, i * 3 + j);
+      }
     } else if (rand() > 0.421) {
+      patches.push([x, z, 0.837, 0.613]);
       fronds(
         g,
         x,
@@ -610,6 +709,7 @@ function plants() {
       if (rand() < 0.21) flowers(g, x, y + 0.041, z, pick(['#f96c45', '#f7cf41', '#ffedb9']));
     } else {
       const r = rand(0.197, 0.506);
+      patches.push([x, z, r * 1.876, 0.589]);
       stone(
         g,
         volcan ? '#633e46' : warm ? '#ce7738' : pick(['#7ead42', '#689f45', '#92c549']),
@@ -654,7 +754,11 @@ function plants() {
     const g = sector(x, z);
     fronds(g, x, ground(x, z), z, min(m * 1.593, rand(0.35, 1.187)));
   }
-  for (const g of clusters.values()) bake(g);
+  rootShadows(geometry, patches);
+  for (const g of clusters.values()) {
+    const patch = bake(g);
+    if (patch) patch.material.side = T.DoubleSide;
+  }
   return canopy;
 }
 
@@ -688,7 +792,7 @@ function horizon() {
       { n: 22, seed: j * 3.086, stretch: 0.821, tilt: 0.124 },
     );
     for (let k = 0; k < 2; k++)
-      tree(g, x + 0.658 * cos(k * 2), h - 0.41, z + 0.61 * sin(k * 2), rand(0.617, 0.995), 1);
+      tree(g, x + 0.658 * cos(k * 2), h - 0.41, z + 0.61 * sin(k * 2), rand(0.617, 0.995), 1, true);
     const outcrop = bake(g, false);
     outcrop.material.dispose();
     outcrop.material = pigment;
@@ -696,11 +800,11 @@ function horizon() {
   return islands;
 }
 export function terrain() {
-  island();
+  const land = island();
   volcano();
   canyon();
   cascades();
-  const canopy = plants(),
+  const canopy = plants(land),
     islands = horizon();
   fireflies();
   return { canopy, islands };
