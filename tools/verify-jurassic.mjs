@@ -652,11 +652,17 @@ async function verifyBrowser() {
   console.log('PASS supply shop opens on landing and sells vehicles');
 
   // A park-wide event is announced once with its art and stays by the round counter.
+  // Hold the six-second event notice while Playwright waits for its opening animation.
+  // The auto-end and supply-shop checks above intentionally use the wall clock.
+  frozenPage = idle;
+  await idle.clock.install({ time: epoch });
+  await idle.clock.pauseAt(new Date(epoch.getTime() + 500));
   const shower = game();
   shower.s.round = 4;
   shower.parkEvent(0);
   shower.drawPending();
   await restore(idle, shower);
+  await idle.clock.fastForward(675);
   await idle.locator('#parkEventCard').waitFor();
   assert.match(await idle.locator('#parkEventCard').innerText(), /园区突发事件[\s\S]*流星雨之夜/);
   assert.equal(await idle.locator('#parkEventCard img').count(), 1);
