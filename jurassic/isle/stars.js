@@ -19,6 +19,7 @@ import {
   sin,
   cos,
   abs,
+  clamp,
   mix,
   smooth,
   max,
@@ -26,7 +27,8 @@ import {
 import { loft, hinge } from './craft.js';
 import { tideHair, bobHair, sweep } from './tresses.js';
 import { portrait } from './portraits.js';
-import { tapPressure } from './motion.js';
+import { tapPressure, TOSS } from './motion.js';
+import { DIE_PIPS, DIE_VIEWS } from '../dice.js';
 import { legs } from './milk.js';
 
 const velvet = '#343b68',
@@ -756,19 +758,70 @@ function feast(g) {
   };
 }
 
+// CSS's Y axis points down, the local model's Y axis up. Inverse view
+// rotations place each group of pips on the same side as the main dice.
+export const dieRotations = DIE_VIEWS.map(([rx, ry]) =>
+  new T.Quaternion().setFromEuler(new T.Euler((rx * pi) / 180, (-ry * pi) / 180, 0)),
+);
+const dieDisplays = dieRotations.map((q) => q.clone().invert());
 function bonusCube(parent) {
   const die = group(parent);
+  die.name = 'bonus-die';
   cube(die, lace, 0, 0, 0, 0.319, 0.319, 0.319, 0.054, 3);
-  const dots = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-  for (const [i, arr] of dots.entries()) {
+  for (const [i, arr] of DIE_PIPS.entries()) {
     const g = group(die);
-    if (i === 4 || i === 5) g.rotation.x = i === 4 ? pi / 2 : -pi / 2;
-    else g.rotation.y = (i * pi) / 2;
+    g.quaternion.copy(dieRotations[i]);
     for (const j of arr)
-      ball(g, black, ((j % 3) - 1) * 0.087, (Math.floor(j / 3) - 1) * 0.087, 0.159, 0.026, 0.026, 0.009, 9);
+      ball(g, black, ((j % 3) - 1) * 0.087, (1 - Math.floor(j / 3)) * 0.087, 0.156, 0.027, 0.027, 0.005, 9);
   }
   bake(die);
   return die;
+}
+// Lift the die from the tip of the flipper, let go, then catch it with a
+// short give in the shoulder. No random draws during the reveal.
+function tossDie(parent, wing) {
+  wing.name = 'throwing-wing';
+  const die = bonusCube(parent);
+  const axis = vec(0.617, 0.759, 0.239).normalize();
+  const grip = vec(-0.301, -0.555, 0.074);
+  const up = 1.794;
+  const ready = grip
+    .clone()
+    .applyAxisAngle(vec(0, 0, 1), -up)
+    .add(wing.position);
+  const rest = new T.Quaternion().setFromEuler(new T.Euler(-0.098, 0.091, 0.078));
+  return ({ elapsed: t, face, step, act }) => {
+    if (act <= 0) {
+      die.visible = false;
+      die.scale.setScalar(0);
+      return;
+    }
+    const rise = smooth((t - 0.051) / (TOSS.start - 0.051)) * smooth((2.048 - t) / 0.349);
+    const u = clamp((t - TOSS.start) / (TOSS.catch - TOSS.start));
+    const flight = 4 * u * (1 - u);
+    const absorb = clamp((t - TOSS.catch) / 0.22);
+    const give = 0.192 * sin(pi * absorb) * (1 - absorb);
+    wing.rotation.z = -rise * up + give + 0.188 * flight;
+    wing.rotation.x = step * 0.425 * (1 - rise);
+    const scale = smooth((rise - 0.33) / 0.614);
+    die.visible = scale > 0.005;
+    if (!die.visible) {
+      die.scale.setScalar(0);
+      return;
+    }
+    die.scale.setScalar(scale);
+    if (flight > 0) die.position.copy(ready);
+    else die.position.copy(grip).applyEuler(wing.rotation).add(wing.position);
+    die.position.x -= 0.061;
+    die.position.z += 0.056 + 0.046 * u;
+    // The tapered end of the flipper is rounder just below the thumb.
+    const palm = 0.074 + 0.004 * u + (0.069 - 0.034 * u) * scale * (1 - scale);
+    die.position.y += palm + scale * 0.179 + flight * TOSS.rise;
+    die.quaternion
+      .setFromAxisAngle(axis, TAU * 2 * u)
+      .multiply(rest)
+      .multiply(dieDisplays[face - 1] || dieDisplays[5]);
+  };
 }
 function flippers(parent) {
   const coat = loft(
@@ -891,8 +944,9 @@ function flippers(parent) {
     { groove: 0.002, shine: 0.022, sides: 22 },
   );
   bake(tail);
-  const cube = bonusCube(parent);
-  return ({ t, step, act, elapsed }) => {
+  const throwBonus = tossDie(parent, wings[0]);
+  return (pose) => {
+    const { t, step, act } = pose;
     tail.rotation.y = 0.128 + 0.162 * sin(3.312 * t) + 0.18 * step;
     clip.rotation.z = -0.687 + 0.091 * sin(t * 3.67) + 0.135 * step;
     clip.rotation.x = -0.562 - 0.084 * act;
@@ -902,14 +956,7 @@ function flippers(parent) {
       w.rotation.z = sign * (act * 1.804 + 0.037 * sin(t * 3.172));
       w.rotation.x = step * sign * 0.433;
     }
-    cube.visible = act > 0.021;
-    cube.position.set(
-      -0.701,
-      1.091 + 0.399 * act + 0.266 * act * abs(sin(elapsed * 4.44)),
-      0.17 + 0.136 * act,
-    );
-    cube.rotation.set(0.62 + elapsed * 6.31, 0.16 + elapsed * 3.69, -0.51 + sin(t * 2.7));
-    cube.scale.setScalar(act);
+    throwBonus(pose);
   };
 }
 
@@ -933,6 +980,9 @@ export function costumed(parent, whale) {
   });
   return (pose) => {
     const { t, act, bounce, step } = pose;
+    const gaze = whale
+      ? 0
+      : act * smooth((pose.elapsed - 0.26) / 0.41) * smooth((1.52 - pose.elapsed) / 0.41);
     const kick = !whale ? (0.84 - 0.16 * cos(8.08 * pose.elapsed)) * act : 0;
     hips.position.y = 0.395 + bounce + 0.013 * sin(2.72 * t) + 0.057 * kick;
     hips.rotation.set(
@@ -944,8 +994,9 @@ export function costumed(parent, whale) {
       -0.142 * (pose.lookUp || 0) +
         0.032 * sin(3 * t) +
         0.035 * pose.walk +
-        0.051 * act * cos(pose.elapsed * 12.82),
-      0.071 * sin(1.961 * t) + 0.119 * act,
+        0.051 * act * cos(pose.elapsed * 12.82) -
+        0.124 * gaze,
+      0.071 * sin(1.961 * t) + 0.119 * act - 0.281 * gaze,
       -0.032 * sin(t * 2.783) + 0.034 * step + (whale ? 0.096 : -0.134) * act,
       'YXZ',
     );

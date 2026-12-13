@@ -121,6 +121,13 @@ test('满点滑翔仅在过圈奖励骰满点时发风羽，保留原始现金�
     g.s.dice = dice;
     const cash = g.player.money;
     g.completeLap();
+    assert.equal(
+      g.s.cue.face,
+      Math.min(
+        dice.reduce((a, b) => a + b),
+        6,
+      ),
+    );
     assert.equal(g.player.relics[1], count);
     assert.equal(g.player.badgeUses, count);
     assert.equal(

@@ -1,4 +1,4 @@
-import { KNOCKS } from './isle/motion.js';
+import { KNOCKS, CHIRPS } from './isle/motion.js';
 const tones = {
   roll: [
     [330, 170, 0.055],
@@ -72,6 +72,7 @@ export function scheduleCue(ctx, kind, start, pending = new Set()) {
     beat = 0;
   for (const [from, to, len] of tones[kind === 'shieldRent' || kind === 'scale' ? 'guard' : kind] || []) {
     if (kind === 'bowl') at = start + KNOCKS[beat++];
+    if (kind === 'chirp') at = start + CHIRPS[beat++];
     const osc = ctx.createOscillator(),
       gain = ctx.createGain();
     osc.type = ['bowl', 'coin', 'chirp'].includes(kind) ? 'sine' : 'triangle';

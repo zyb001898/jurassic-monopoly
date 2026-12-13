@@ -846,6 +846,7 @@ export class ParkGame extends Game {
       this.log('咕咕嘎嘎！' + msg);
       badgeLap(this,pts);
       this.cue('chirp', p.id, msg);
+      this.s.cue.face = pts;
     }
     if (p.character === 'whale') {
       const payers = Array.from(

@@ -5,7 +5,8 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { KNOCKS } from '../jurassic/isle/motion.js';
+import { KNOCKS, CHIRPS, shotTiming } from '../jurassic/isle/motion.js';
+import { stepDelay } from '../jurassic/dice.js';
 
 const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
 const out = process.env.DEST || 'output/performances';
@@ -103,8 +104,14 @@ try {
   await lobby();
   await demo('bonus');
   await portrait(/过圈奖励骰/);
-  await tick(5, 292);
+  const chirps = await p.evaluate(() => window.audioStartTimes.slice(-4));
+  for (let i = 0; i < 4; i++) assert.ok(Math.abs(chirps[i] - chirps[0] - CHIRPS[i] + CHIRPS[0]) < 0.003);
+  const { lead } = shotTiming('chirp', stepDelay(true, 0));
+  await tick(3, Math.floor(lead / 3));
+  await tick(1, Math.round((lead % 3) + CHIRPS[2] * 1000));
   await shot('chirp');
+  await tick(2, 309);
+  await shot('die-caught');
   await act('skipSkill');
   assert.equal(await $('#skillShot').isHidden(), true);
   await until('end');

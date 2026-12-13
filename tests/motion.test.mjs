@@ -7,13 +7,14 @@ import {
   LAUGH_TIME,
   SKILL_TIME,
   KNOCKS,
+  TOSS,
   gait,
   performancePose,
   shotTiming,
 } from '../jurassic/isle/motion.js';
 import { edges } from '../jurassic/isle/landscape.js';
 import { adjacent, PLATFORM, strideAt } from '../jurassic/isle/tokens.js';
-import { costumed } from '../jurassic/isle/stars.js';
+import { costumed, dieRotations } from '../jurassic/isle/stars.js';
 import { family, legs } from '../jurassic/isle/milk.js';
 import { signature } from '../jurassic/isle/friends.js';
 import { ORDER } from '../jurassic/park.js';
@@ -234,5 +235,68 @@ test('抛骰、踢腿和走动中，两侧小腿末端始终落在鞋内，尾�
     draw(performancePose({ time: t, phase, elapsed: t, kind: 'bowl', weight: t < 2 ? 0 : 1 }));
     hero.updateMatrixWorld(true);
     assert.ok(aabb.setFromObject(flukes, true).min.y > 0.018, 'tail at ' + t);
+  }
+});
+
+test('咕咕嘎嘎的骰子沿抛物线飞行，接住时朝外一面为本次奖励点数，任意对面和为七', () => {
+  const root = new T.Group(),
+    draw = costumed(root, false);
+  const die = root.getObjectByName('bonus-die');
+  const normals = dieRotations.map((q) => vec(0, 0, 1).applyQuaternion(q));
+  const pose = (t, face = 6) => draw(performancePose({ time: t, kind: 'chirp', elapsed: t, face }));
+  pose(0);
+  assert.equal(die.visible, false);
+  for (let face = 1; face <= 6; face++) {
+    const normal = normals[face - 1];
+    near(normal.dot(normals[6 - face]), -1);
+    pose(TOSS.catch + 0.17, face);
+    const orientation = die.getWorldQuaternion(new T.Quaternion());
+    assert.ok(normal.clone().applyQuaternion(orientation).z > 0.97);
+  }
+  pose(TOSS.start);
+  const release = die.position.clone();
+  for (let i = 0; i <= 120; i++) {
+    const u = i / 120,
+      t = TOSS.start + u * (TOSS.catch - TOSS.start);
+    pose(t);
+    near(die.position.x, release.x);
+    near(die.position.y, release.y + 0.004 * u + 4 * u * (1 - u) * TOSS.rise, 0.00001);
+    near(die.position.z, release.z + 0.046 * u);
+  }
+  pose(SKILL_TIME);
+  assert.equal(die.visible, false);
+});
+
+test('骰子与翅尖在抬手、出手和接住时贴合，圆角不会陷入翅膀', () => {
+  const root = new T.Group(),
+    draw = costumed(root, false);
+  const die = root.getObjectByName('bonus-die');
+  const wing = root.getObjectByName('throwing-wing');
+  const inv = new T.Matrix4(),
+    transform = new T.Matrix4(),
+    point = vec();
+  for (let i = 0; i < 249; i++) {
+    const t = i / 120;
+    draw(performancePose({ time: t, elapsed: t, kind: 'chirp' }));
+    if (!die.visible) continue;
+    root.updateMatrixWorld();
+    inv.copy(die.matrixWorld).invert();
+    let gap = Infinity;
+    wing.traverse((m) => {
+      if (!m.isMesh) return;
+      transform.multiplyMatrices(inv, m.matrixWorld);
+      const positions = m.geometry.attributes.position;
+      for (let j = 0; j < positions.count; j++) {
+        point.fromBufferAttribute(positions, j).applyMatrix4(transform);
+        // RoundedBoxGeometry side length .319 and corner radius .054.
+        const dx = Math.max(0, Math.abs(point.x) - 0.1055),
+          dy = Math.max(0, Math.abs(point.y) - 0.1055),
+          dz = Math.max(0, Math.abs(point.z) - 0.1055);
+        gap = Math.min(gap, die.scale.x * (Math.sqrt(dx * dx + dy * dy + dz * dz) - 0.054));
+      }
+    });
+    assert.ok(Number.isFinite(gap) && gap >= 0, 'overlap at ' + t + ' gap ' + gap);
+    if (die.scale.x === 1 && (t <= TOSS.start || t >= TOSS.catch))
+      assert.ok(gap < 0.009, 'gap ' + gap + ' at ' + t);
   }
 });

@@ -29,6 +29,8 @@ const beats = [
 import { clamp, smooth, sin, cos, pi, mix } from './kit.js';
 export const LAUGH_TIME = 4.135;
 export const SKILL_TIME = 2.069;
+export const TOSS = { start: 0.446, catch: 1.389, rise: 0.398 };
+export const CHIRPS = [0.062, TOSS.start, (TOSS.start + TOSS.catch) / 2, TOSS.catch];
 
 // The offset is shared with Web Audio, the portrait camera and the
 // movement scheduler. An on-lap skill starts once both feet have landed.
@@ -93,6 +95,7 @@ export function performancePose({
   weight = 0,
   lookUp = 0,
   kind,
+  face = 6,
   elapsed = -1,
   still = false,
   index = 0,
@@ -113,6 +116,7 @@ export function performancePose({
     act,
     u,
     kind,
+    face,
     elapsed,
     blink,
     laugh,

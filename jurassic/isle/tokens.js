@@ -30,6 +30,7 @@ function create(character, index) {
   let yaw,
     signal = -10,
     explicit = false,
+    face = 6,
     kind,
     glide = 0,
     lookUp = 0;
@@ -56,7 +57,8 @@ function create(character, index) {
       this.arc = null;
       this.at = -1;
     },
-    act(t, action = signature[character], requested = false) {
+    act(t, action = signature[character], requested = false, points = 6) {
+      face = points;
       explicit = requested;
       kind = action;
       signal = t;
@@ -90,6 +92,7 @@ function create(character, index) {
         time,
         index,
         kind,
+        face,
         yaw,
         elapsed,
         lookUp,
@@ -238,7 +241,7 @@ export function tokens(reduced) {
           ? p.character === 'dog'
           : signature[p.character] === state.cue.kind)
       )
-        p.act((now + leadMs) * 0.001, state.cue.kind);
+        p.act((now + leadMs) * 0.001, state.cue.kind, false, state.cue.face);
     }
     lastCue = state.cue?.id;
     return moved;

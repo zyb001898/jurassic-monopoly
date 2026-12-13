@@ -1,6 +1,6 @@
 // The engine supplies the faces. Presentation never advances the game's random seed.
-const dots = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-const angles = [
+export const DIE_PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+export const DIE_VIEWS = [
   [0, 0],
   [-90, 0],
   [0, -90],
@@ -11,7 +11,7 @@ const angles = [
 const stagger = 70;
 
 function dieFace(value, direction = '') {
-  const pips = dots[value - 1]
+  const pips = DIE_PIPS[value - 1]
     .map(
       (slot) =>
         '<i style="grid-area:' + (Math.floor(slot / 3) + 1) + ' / ' + ((slot % 3) + 1) + '"></i>',
@@ -24,9 +24,9 @@ export function diceCubes(faces, live = true) {
   return faces
     .map((n, i) => {
       if (!live) return '<span class="die-view mini">' + dieFace(n) + '</span>';
-      const [x, y] = angles[n - 1];
+      const [x, y] = DIE_VIEWS[n - 1];
       const label = i === 0 && faces.length > 1 ? ' data-meal="计餐"' : '';
-      const sides = dots.map((_, side) => dieFace(side + 1, ' side-' + (side + 1))).join('');
+      const sides = DIE_PIPS.map((_, side) => dieFace(side + 1, ' side-' + (side + 1))).join('');
       return (
         '<span class="die-view"' +
         label +

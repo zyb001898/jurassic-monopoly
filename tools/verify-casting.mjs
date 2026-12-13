@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { ORDER, CAST } from '../jurassic/park.js';
 import { BADGES } from '../jurassic/badges.js';
 import { ParkGame } from '../jurassic/game.js';
+import { TOSS } from '../jurassic/isle/motion.js';
+const apex = Math.round(500 * (TOSS.start + TOSS.catch));
 
 const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
 const out = process.env.DEST || 'output/fitting';
@@ -129,8 +131,12 @@ try {
     await margins(656, id + ' stride');
     await act('turnFace:front');
     await act('pose:skill');
-    await margins(id === 'frog' ? 1542 : 1140, id + ' skill');
+    await margins(id === 'frog' ? 1542 : id === 'penguin' ? apex : 1140, id + ' skill');
     await snap(id);
+    if (id === 'penguin') {
+      await margins(620, 'penguin catch');
+      await snap('catch');
+    }
     if (id.startsWith('nai')) {
       await act('pose:laugh');
       await margins(1651, id + ' laugh');
@@ -173,7 +179,7 @@ try {
     await tick(308);
     if (!flat) {
       await act('pose:skill');
-      await margins(1163, 'penguin ' + width);
+      await margins(apex, 'penguin ' + width);
     }
     await snap('fit-' + width);
     const overflow = await $('#modalBody').evaluate((n) => n.scrollWidth - n.clientWidth);
