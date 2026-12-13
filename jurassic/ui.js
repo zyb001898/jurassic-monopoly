@@ -29,6 +29,7 @@ import { DEFAULT_BACK, forecast, heatPct } from './visitors.js';
 import { shotTiming } from './isle/motion.js';
 import { qualityChoices, selectedQuality } from './isle/quality.js';
 import { createCodex, CODEX } from './codex.js';
+import { fittingRoom, mountFittingRoom } from './casting.js';
 import { showDice, stepDelay, diceCubes } from './dice.js';
 import { soundBank } from './audio.js';
 import { installFauna } from './isle/fauna.js';
@@ -150,6 +151,9 @@ let bankAmount = '300',
   bankMessage = '',
   codexKind = 'long',
   codex = null,
+  fitting = null,
+  fittingSeat = 0,
+  fromSetup = false,
   lastMoney = [];
 const expeditions = fieldBook({ art, btn });
 const audio = soundBank();
@@ -268,8 +272,8 @@ function field() {
 function lobby() {
   const stored = ParkGame.load(read(BANK)),
     people = humans.slice(0, count).filter(Boolean).length;
-  $('coverParty').innerHTML = '<strong>本局探险队</strong><div>' +
-    chars.slice(0, count).map((c) => '<span title="' + CAST[c].name + '">' + img(c) + '</span>').join('') + '</div>';
+  $('coverParty').innerHTML = '<strong>本局探险队　·　点头像选角</strong><div>' +
+    chars.slice(0, count).map((c,i) => actorButton(c,i)).join('') + '</div>';
   $('lobbyActions').innerHTML =
     '<button class="party-summary" data-act="setup"><span><b>' +
     people +
@@ -288,9 +292,16 @@ function lobby() {
     btn('roam', icon('foot') + '3D 环岛漫游', 'entry-option explore-start') +
     btn('setup', icon('settings') + '对局设置', 'entry-option') +
     '</div><div class="entry-links">' +
+    btn('canyon', icon('egg') + '峡谷试玩', 'quiet canyon-start') +
+    btn('casting:0', icon('foot') + '旅伴手册', 'quiet') +
     btn('demos', icon('ticket') + '技能试玩', 'quiet') +
     btn('island', icon('map') + '探险地图', 'quiet') +
     '</div>';
+}
+function actorButton(c,i) {
+  const label = '第 ' + (i+1) + ' 席 · ' + CAST[c].name + '，查看模型与选角';
+  return '<button class="actor-portrait" data-act="casting:' + i + '" title="' + label +
+    '" aria-label="' + label + '">' + img(c) + '</button>';
 }
 function stat(p) {
   switch (p.character) {
@@ -1195,6 +1206,8 @@ function change(fn) {
   return true;
 }
 function disposeCodex() {
+  fitting?.dispose();
+  fitting = null;
   codex?.dispose();
   codex = null;
 }
@@ -1203,7 +1216,19 @@ function mountCodex() {
   const canvas = $('codexCanvas');
   if (!canvas) return;
   codex = createCodex(canvas, codexKind);
-  if (!codex) canvas.closest('.codex-stage').hidden = true;
+  function still() {
+    codex = null;
+    canvas.hidden = true;
+    $('specimenPhoto').hidden = false;
+    $('specimenPlay').hidden = true;
+  }
+  if (!codex) still();
+  else canvas.addEventListener('webglcontextlost', () => {
+    if (canvas === $('codexCanvas')) {
+      disposeCodex();
+      still();
+    }
+  }, { once:true });
 }
 function presentRoll() {
   diceDisplayMs = showDice($('rollStage'), g.s.dice, displayName(g.player), g.player.reverse, effectiveSpeed(), {
@@ -1455,6 +1480,10 @@ function marketBoard() {
         (news ? '<p class="tk-news ' + (news.news.pct > 0 ? 'up' : 'down') + '">' + esc(news.name) + '：' + esc(news.news.text) + '</p>' : '') +
         btn('exchange', tradable ? icon('market') + '买卖股票' : '查看行情', 'tk-trade', !!s.handoff)
       : '');
+}
+function speciesDetails(info) {
+  return '<div class="item"><b>' + info.name + ' · ' + info.group + '</b><p>' +
+    info.era + '。' + info.text + '</p><p>' + info.show + '</p></div>' + codexRent(info.tile);
 }
 function codexRent(id) {
   const t = TILES[id],
@@ -1780,7 +1809,10 @@ function fillModal() {
   let title = '',
     body = '';
   $('dialog').dataset.panel = modal.split(':')[0];
-  if (modal === 'island') {
+  if (modal === 'casting') {
+    title = '旅伴手册 · 第 ' + (fittingSeat+1) + ' 席';
+    body = fittingRoom(art);
+  } else if (modal === 'island') {
     title = '环岛路线图';
     body = expeditions.map(null) + btn('trail', '试玩风蚀峡谷', 'primary') + btn('close', '返回');
   } else if (modal === 'charter') {
@@ -1794,12 +1826,12 @@ function fillModal() {
     body =
       '<div class="setup-count"><strong>游客人数</strong><div class="counter">' +
       [2, 3, 4, 5, 6].map((n) => btn('count:' + n, n, n === count ? 'on' : '')).join('') +
-      '</div></div>' +
+      '</div></div><small class="cast-tip">点左侧头像可试动作、看技能和更换旅伴。</small>' +
       Array.from(
         { length: count },
         (_, i) =>
           '<div class="setting seat-setting">' +
-          img(chars[i]) +
+          actorButton(chars[i],i) +
           '<strong>第 ' +
           (i + 1) +
           ' 席</strong><select data-seat="' +
@@ -2002,22 +2034,12 @@ function fillModal() {
     body =
       '<div class="codex-tabs">' +
       CODEX.map((c) => btn('codexKind:' + c.id, c.name, c.id === codexKind ? 'primary' : 'secondary')).join('') +
-      '</div><div class="codex-stage"><canvas id="codexCanvas" aria-label="' +
+      '</div><div class="codex-stage"><canvas id="codexCanvas" tabindex="0" aria-label="' +
       info.name +
-      ' 的三维模型"></canvas><button class="codex-play" data-act="codexPlay">' +
+      ' 的三维模型"></canvas><img id="specimenPhoto" class="still-life" hidden alt="' +
+      info.name + '" src="' + art.animals[info.id] + '"><button id="specimenPlay" class="codex-play" data-act="codexPlay">' +
       icon('play') +
-      '落地表演</button></div><div class="item"><b>' +
-      info.name +
-      ' · ' +
-      info.group +
-      '</b><p>' +
-      info.era +
-      '。' +
-      info.text +
-      '</p><p>' +
-      info.show +
-      '</p></div>' +
-      codexRent(info.tile);
+      '看动作</button></div><div id="specimenNotes">' + speciesDetails(info) + '</div>';
   } else if (modal.startsWith('seat:')) {
     const p = g.s.players[+modal.split(':')[1]],
       a = g.assets(p),
@@ -2085,6 +2107,8 @@ function fillModal() {
   updateBankButtons();
   if (modal === 'codex') mountCodex();
   else disposeCodex();
+  if (modal === 'casting')
+    fitting = mountFittingRoom($('modalBody'), { seat:fittingSeat,current:chars[fittingSeat],audio,art });
 }
 function start(demo) {
   const game = demo === 'trail'
@@ -2106,6 +2130,28 @@ function act(action) {
   if (loading) return;
   audio.unlock();
   const [key, v, w] = action.split(':');
+  if (key === 'canyon' && mode === 'lobby') return start('trail');
+  if (key === 'casting' && mode === 'lobby' && +v >=0 && +v < count) {
+    fittingSeat = +v;
+    fromSetup = modal === 'setup';
+    show('casting');
+    return;
+  }
+  if (modal === 'casting' && fitting) {
+    if (key === 'tryActor') return fitting.show(v);
+    if (key === 'pose') return fitting.pose(v);
+    if (key === 'turnFace') return fitting.turn(v);
+    if (key === 'pickActor' || key === 'cancelActor') {
+      if (key === 'pickActor') {
+        chars[fittingSeat] = fitting.character;
+        lobby();
+      }
+      if (fromSetup) show('setup');
+      else close();
+      (fromSetup ? $('modalBody') : $('coverParty')).querySelector('[data-act="casting:'+fittingSeat+'"]')?.focus();
+      return;
+    }
+  }
   if (key === 'roam' && mode === 'lobby') {
     mode = 'tour';
     $('entry').hidden = true;
@@ -2231,9 +2277,16 @@ function act(action) {
     schedule();
     return;
   }
-  if (key === 'codexKind') {
+  if (key === 'codexKind' && modal === 'codex') {
+    const info = CODEX.find(c => c.id === v);
+    if (!info) return;
     codexKind = v;
-    fillModal();
+    for (const b of $('modalBody').querySelectorAll('.codex-tabs button'))
+      b.className = b.dataset.act === action ? 'primary' : 'secondary';
+    $('specimenNotes').innerHTML = speciesDetails(info);
+    $('specimenPhoto').src = art.animals[v];
+    $('specimenPhoto').alt = info.name;
+    codex?.show(v);
     return;
   }
   if (key === 'codexPlay') {
@@ -2431,7 +2484,7 @@ document.addEventListener('change', (e) => {
   else return;
   lobby();
   if (d.seat !== undefined)
-    e.target.closest('.setting').querySelector('img').src = art[chars[+d.seat]];
+    e.target.closest('.setting').querySelector('.actor-portrait').outerHTML = actorButton(chars[+d.seat],+d.seat);
 });
 $('close').onclick = close;
 $('turnSummary').onclick = () => ($('turnSummary').hidden = true);

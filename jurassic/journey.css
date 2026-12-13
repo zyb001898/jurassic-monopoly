@@ -1260,3 +1260,321 @@ button.route-option:disabled {
   text-shadow: 0 1px 2px #794820ad;
   font-style: normal;
 }
+
+/* The visitor desk shares the game's portrait column and keeps the seat
+   chooser visible while the figure performs its full animation. */
+.actor-portrait {
+  padding: 0;
+  border-radius: 50%;
+}
+.actor-portrait:is(:hover, :focus-visible) img {
+  box-shadow: 0 0 0 3px #e6b74b;
+  position: relative;
+  z-index: 1;
+}
+.entry-links {
+  gap: 10px clamp(12px, 1.8vw, 24px);
+  flex-wrap: wrap;
+}
+.entry-links .canyon-start {
+  color: #ffe098;
+}
+.entry-buttons:has([data-act='resume']) {
+  max-width: 460px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.entry-buttons:has([data-act='resume']) button {
+  padding-inline: 6px;
+}
+.cast-tip {
+  color: #597462;
+}
+#dialog[data-panel='casting'] {
+  width: min(905px, 94vw);
+}
+#dialog[data-panel='casting'] .modalhead {
+  background: var(--pine);
+  color: var(--cream);
+}
+#dialog[data-panel='casting'] #modalBody {
+  padding: 0;
+}
+.cast-desk {
+  min-width: 0;
+  background: #fff9ec;
+}
+.cast-roster {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 3px;
+  padding: 12px 15px;
+  background: #ebeeda;
+  border-bottom: 1px solid #c9cdac;
+}
+.cast-face {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  border-radius: 12px;
+  padding: 6px 0;
+  color: #375749;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cast-face img {
+  width: min(5vw, 51px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #fff7e6;
+  object-fit: cover;
+  box-shadow: 0 2px 3px #3b3d1d2a;
+}
+.cast-face:hover {
+  background: #ffffff79;
+}
+.cast-face[aria-pressed='true'] {
+  color: #fff0af;
+  background: var(--pine);
+  box-shadow: 0 2px 3px #3b3d1d2a;
+}
+.cast-face[aria-pressed='true'] img {
+  border-color: #ffd67a;
+}
+.cast-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+}
+.cast-studio {
+  min-width: 0;
+  min-height: 340px;
+  background: radial-gradient(ellipse at 48% 38%, #fffefa 20%, #f6eee3 64%, #e9dfd4 100%);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border-right: 1px solid #e3d6c4;
+}
+.cast-studio canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 315px;
+  cursor: grab;
+  outline-offset: -3px;
+}
+.cast-studio canvas:active {
+  cursor: grabbing;
+}
+.cast-static {
+  width: 78%;
+  place-self: center;
+  border-radius: 14px;
+}
+.cast-angles,
+.cast-motion,
+.cast-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cast-angles {
+  margin: 6px auto 16px;
+  padding: 4px;
+  border-radius: 99px;
+  border: 1px solid #baa57d80;
+  background: #fffaf0d9;
+}
+.cast-angles button,
+.cast-motion button {
+  color: #305248;
+  border-radius: 99px;
+  padding: 6px 16px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.cast-angles button:hover {
+  background: #eee4c7;
+}
+.cast-info {
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cast-info article {
+  flex: 1;
+}
+#modalBody .cast-info article h3 {
+  color: var(--pine);
+  font: 800 30px/1.32 var(--serif);
+  margin: 3px 0 11px;
+}
+.cast-info article > small {
+  color: #876529;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+}
+#modalBody .cast-info article p {
+  margin: 4px 0;
+  color: #42564a;
+  font-size: 14px;
+  line-height: 1.62;
+}
+.cast-info article div {
+  background: #f7edce;
+  border-radius: 12px;
+  margin-top: 11px;
+  padding: 11px 13px;
+  color: #79471d;
+}
+.cast-info article div small {
+  color: #81633b;
+  font-size: 12px;
+}
+.cast-motion button {
+  background: #e7efde;
+  border: 1px solid #bfcfbc;
+}
+.cast-motion button:before {
+  content: '';
+  display: inline-block;
+  height: 9px;
+  width: 8px;
+  background: #477652;
+  margin-right: 6px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.cast-motion button[aria-pressed='true'] {
+  background: var(--pine);
+  color: #fff;
+}
+.cast-motion button[aria-pressed='true']:before {
+  clip-path: none;
+  background: var(--sun);
+}
+.cast-controls .primary {
+  flex: 1;
+  justify-content: center;
+}
+@media (max-width: 740px) {
+  .cast-roster {
+    grid-template-columns: repeat(5, 1fr);
+    padding: 5px;
+  }
+  .cast-face {
+    font-size: 11px;
+    gap: 2px;
+    padding: 3px;
+  }
+  .cast-face img {
+    width: 33px;
+  }
+  .cast-main {
+    grid-template-columns: 1fr;
+  }
+  .cast-studio {
+    min-height: 0;
+    height: clamp(185px, 35dvh, 325px);
+  }
+  .cast-studio canvas {
+    min-height: 0;
+  }
+  .cast-angles {
+    margin: 0 auto 4px;
+  }
+  .cast-angles button {
+    padding: 3px 10px;
+  }
+  .cast-static {
+    width: auto;
+    max-height: 100%;
+  }
+  .cast-motion {
+    order: -1;
+  }
+  .cast-info {
+    padding: 11px 14px;
+    gap: 9px;
+  }
+  .cast-info article > small {
+    float: right;
+  }
+  .cast-motion button {
+    padding: 5px 12px;
+  }
+  .entry-links .quiet {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+@media (max-height: 730px) and (min-width: 741px) {
+  .cast-studio {
+    min-height: 0;
+  }
+  .cast-studio canvas {
+    min-height: 240px;
+  }
+  .cast-info {
+    gap: 9px;
+    padding: 12px 16px;
+  }
+  .cast-roster {
+    padding: 5px;
+  }
+  .cast-face {
+    padding: 3px;
+    gap: 2px;
+  }
+  .cast-face img {
+    width: 36px;
+  }
+  #modalBody .cast-info article h3 {
+    margin: 0 0 6px;
+    font-size: 23px;
+  }
+  .cast-info article div {
+    margin-top: 6px;
+    padding: 8px;
+  }
+}
+
+#specimenPhoto {
+  width: 100%;
+  height: min(240px, 34vh);
+  object-fit: contain;
+}
+#specimenNotes {
+  display: grid;
+  gap: 12px;
+}
+#dialog[data-panel='codex'] {
+  width: min(700px, 94vw);
+}
+#dialog .codex-play {
+  display: flex;
+  align-items: center;
+}
+#dialog .codex-tabs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+#dialog .codex-tabs button {
+  white-space: nowrap;
+  min-width: 0;
+  padding-inline: 3px;
+  justify-content: center;
+}
+@media (max-width: 680px) {
+  #dialog .codex-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #dialog .codex-tabs button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  #dialog .codex-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
