@@ -14,7 +14,7 @@ import {
   CAMP_CASH,
   RISK_COST,
   LUCKY_CASH,
-  itinerary,
+  previewWalk,
   scoutingReport,
   forecast,
   flightsLeft,
@@ -52,37 +52,7 @@ export function trailAt(t) {
   return TRAILS[t.trail ?? ENTRIES.get(t.id)?.trail];
 }
 
-// Stop the preview at unknown choices. In particular a second junction later
-// in a multi-die turn is not a promise about the final landing square.
-export function previewWalk(g, first) {
-  const s = g.s,
-    p = g.player,
-    trail = [];
-  let arrival = false,
-    blocked = false,
-    bypass = p.scouting;
-  for (const id of itinerary(first, s.remaining)) {
-    const t = PLACES[id];
-    trail.push(id);
-    if (s.blocks[id] !== undefined) {
-      if (!bypass) {
-        blocked = true;
-        arrival = true;
-        break;
-      }
-      bypass = false;
-    }
-    if (HABITATS.get(id)?.id === 'raptor' && !p.sites.includes(id)) bypass = true;
-    if (id === 0 && !p.backtracks) bypass = false;
-    if (trail.length === s.remaining) {
-      arrival = true;
-      break;
-    }
-    if (t.next.length > 1) break;
-  }
-  const tile = PLACES[trail.at(-1)];
-  return { trail, tile, blocked, arrival };
-}
+export { previewWalk };
 function landingInfo(g, first) {
   const { tile: t, arrival, blocked } = previewWalk(g, first);
   if (!arrival) return '下一岔口 · ' + t.name;

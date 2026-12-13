@@ -1,14 +1,15 @@
 import { validPermits } from './coast.js';
+import { STOCKS } from '../dist/content.js';
 import { RULES } from '../dist/rules-config.js';
 import { PLACES, ZONES, money } from './park.js';
 import { TRAILS, affinityTier, MAX_AFFINITY } from './expeditions.js';
 import { HABITATS } from './species.js';
 
 export const SECTORS = [
-  { name: '河谷园艺', zone: 1, price: 100 },
-  { name: '翼龙索道', zone: 2, price: 100 },
-  { name: '化石工坊', zone: 5, price: 100 },
-  { name: '古海航运', zone: 4, price: 100 },
+  { name: '河谷园艺', zone: 1, price: STOCKS[0].price },
+  { name: '翼龙索道', zone: 2, price: STOCKS[1].price },
+  { name: '化石工坊', zone: 5, price: STOCKS[2].price },
+  { name: '古海航运', zone: 4, price: STOCKS[3].price },
   { name: '火山温泉', zone: 3, price: 93 },
   { name: '龙谷保育', zone: 0, price: 126 },
 ];
@@ -258,27 +259,34 @@ export function encounter(g, choice) {
   s.phase = 'moving';
   return true;
 }
-export function autoPath(g) {
-  const p = g.player, t = PLACES[p.pos], [a,b] = t.next;
-  if (t.stop === 'fork') return p.money < RISK_COST * 2 || g.rng() < .35 ? a : b;
-  const side = PLACES[b], coast = PLACES[itinerary(a, g.s.remaining).at(-1)];
-  const owner = g.s.ownership[coast.id]?.player;
-  if (p.sites.includes(side.id) || (coast.kind === 'bank' && p.loan > 0)) return a;
-  if (owner !== undefined && owner !== p.id && !p.flying && !p.shield && !p.laugh) return b;
-  const needsLand = coast.kind === 'property' && owner === undefined && g.owned(p).length < 3;
-  return g.rng() < (needsLand ? .31 : p.affinity[side.trail] === 6 ? .25 : .68) ? b : a;
-}
-export function autoPrep(g) {
-  const p = g.player;
-  if (p.skip) return;
-  const ahead = itinerary(PLACES[p.pos].next[0], 6);
-  const match = ahead.some(id => HABITATS.get(id)?.group === '植食' && g.s.ownership[id] && g.s.ownership[id].player !== p.id);
-  const priority = [
-    match && 2, affinityTier(p.affinity[1]) > p.flights && 1, ahead.some(id => HABITATS.get(id)?.group === '海生') && 3, 0, 2,
-  ].find(i => i !== false && affinityTier(p.affinity[i]));
-  if (priority !== undefined) equip(g,priority);
-  if (flightsLeft(p)) readyFlight(g,'wind');
-  else if (p.relics[1]) readyFlight(g,'feather');
-  if (p.relics[3]) useRelic(g,3);
-  if (p.relics[0] && !p.cards.includes('build') && g.cardTargets('build').length) useRelic(g,0);
+// Stop the preview at unknown choices. In particular a second junction later
+// in a multi-die turn is not a promise about the final landing square.
+export function previewWalk(g, first) {
+  const s = g.s,
+    p = g.player,
+    trail = [];
+  let arrival = false,
+    blocked = false,
+    bypass = p.scouting;
+  for (const id of itinerary(first, s.remaining)) {
+    const t = PLACES[id];
+    trail.push(id);
+    if (s.blocks[id] !== undefined) {
+      if (!bypass) {
+        blocked = true;
+        arrival = true;
+        break;
+      }
+      bypass = false;
+    }
+    if (HABITATS.get(id)?.id === 'raptor' && !p.sites.includes(id)) bypass = true;
+    if (id === 0 && !p.backtracks) bypass = false;
+    if (trail.length === s.remaining) {
+      arrival = true;
+      break;
+    }
+    if (t.next.length > 1) break;
+  }
+  const tile = PLACES[trail.at(-1)];
+  return { trail, tile, blocked, arrival };
 }

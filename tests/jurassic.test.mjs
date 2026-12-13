@@ -159,7 +159,11 @@ test('餐饮最多扩建三级；咖啡馆固定收费；卖掉一店即恢复�
   g.player.buildSite = 5;
   assert.equal(g.upgrade(5), false);
   assert.equal(g.rent(21, 0), 600);
+  assert.equal(g.s.visitors[TILES[5].group], 2, '奶蛋加盖也引来游客');
+  assert.equal(g.rent(5, 0, g.player, 6), 1320);
   g.sell(21);
+  assert.equal(g.rent(5, 0, g.player, 6), 660, '双店加倍取消，客流加成保留');
+  g.s.visitors[TILES[5].group] = 0;
   assert.equal(g.rent(5, 0, g.player, 6), 600);
   assert.equal(g.rent(5, 2, g.player, 6), 1200);
 });

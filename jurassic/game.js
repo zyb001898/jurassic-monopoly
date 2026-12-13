@@ -3,9 +3,10 @@ import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
 import { permits, covers, grantPermit, optionsAt } from './coast.js';
+import { AI_BUDGET, autoPrep, autoPath, autoEncounter, develop, invest } from './strategy.js';
 import { TRAILS } from './expeditions.js';
 import { SECTORS, MAX_HEAT, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
-  takeFlight, autoPath, autoPrep, encounter, equip, useRelic, readyFlight, stockOf } from './visitors.js';
+  takeFlight, encounter, equip, useRelic, readyFlight } from './visitors.js';
 import { CAST, PLACES as TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
 export const MEAL_LEVELS = 3,
@@ -57,12 +58,6 @@ export function mealFormula(id, level, die, paired) {
   const unit = TILES[id].tag === 'cafe' ? null : 100 + 50 * level;
   return (unit ? die + ' × ' + unit : '固定 ' + money(300 + 100 * level)) + (paired ? ' × 2（双店）' : '');
 }
-const AI_BUDGET = {
-  easy:   { buy: 760, build: 1350, takeover: 1100, invest: 4800 },
-  normal: { buy: 420, build: 950,  takeover: 700,  invest: 3800 },
-  hard:   { buy: 260, build: 680,  takeover: 450,  invest: 3150 },
-};
-
 export class ParkGame extends Game {
   static start({
     characters = ORDER.slice(0, 4),
@@ -697,10 +692,12 @@ export class ParkGame extends Game {
   // 被收购卡买走的已抵押地产：原主从收购款里先还银行，新主拿到无抵押的地。
   card(index, target) {
     const s = this.s,
+      key = this.player.cards[index],
       liens = Object.keys(s.ownership)
         .filter((id) => s.ownership[id]?.mortgaged)
         .map((id) => [+id, s.ownership[id].player, this.lien(+id)]);
     if (!super.card(index, target)) return false;
+    if (key === 'build') this.afterBuild(target);
     for (const [id, owner, lien] of liens) {
       const o = s.ownership[id];
       if (!o || o.player === owner) continue;
@@ -1165,6 +1162,7 @@ export class ParkGame extends Game {
         const o = s.ownership[site.tile.id];
         if (o.level === 0) o.buildingType = 'residence';
         o.level++;
+        this.afterBuild(site.tile.id);
         this.log('工程队把「' + site.tile.name + '」加盖到 ' + o.level + ' 级。');
       } else this.income(p, e.n, '没有可加盖的地');
     }
@@ -1291,22 +1289,15 @@ export class ParkGame extends Game {
       t = TILES[p.pos],
       budget = AI_BUDGET[this.aiDifficulty(p)] || AI_BUDGET.normal;
     if (s.phase === 'moving') return this.step();
-    if (s.phase === 'branch') return this.step(autoPath(this));
-    if (s.phase === 'encounter') {
-      const local = this.owned(p).filter(o => o.tile.group === t.group).length;
-      const investors = p.stocks[stockOf(t.group)];
-      return this.encounter(local || investors || this.rng() < .3 ? 'tour' : 'care');
-    }
+    if (s.phase === 'branch') return this.step(autoPath(this, budget));
+    if (s.phase === 'encounter') return this.encounter(autoEncounter(this));
     if (s.phase === 'rice') return this.nextRice();
     if (s.phase === 'departure') return this.roll();
     if (s.phase === 'roll') {
       if (p.skip && p.cards.includes('recover')) this.card(p.cards.indexOf('recover'));
       if (Math.min(p.money, p.deposit) > 0 && p.money < 1500 && this.canBank())
         this.bank('withdraw', Math.min(1000, p.deposit));
-      if (p.money > budget.invest && !stockClosed(s.round) && !p.aiTradeDone) {
-        this.trade((s.round + p.id) % s.market.length, 1);
-        p.aiTradeDone = true;
-      }
+      invest(this,budget);
       if (p.heldEvents.length && this.playHeldEvent(0)) return true;
       autoPrep(this);
       return this.roll();
@@ -1344,14 +1335,8 @@ export class ParkGame extends Game {
       const pledged = this.owned(p).find((o) => o.mortgaged);
       if (pledged && this.canRedeem(pledged.tile.id) &&
         p.money - this.redeemPrice(pledged.tile.id) > budget.build) this.unmortgage(pledged.tile.id);
-      const site = this.upgradeSites()[0];
-      if (site !== undefined && p.money > this.buildPrice(TILES[site]) + budget.build) this.upgrade(site);
-      if (p.broker && !stockClosed(s.round) && p.money > budget.invest * 0.6) {
-        const pick = s.market.reduce((b, m, i) => (m.change > s.market[b].change ? i : b), 0);
-        const lot = Math.min(5, Math.floor((p.money - budget.invest * 0.6) / s.market[pick].price));
-        if (lot > 0) this.trade(pick, lot);
-        p.broker = false;
-      }
+      develop(this,budget);
+      if (p.broker) invest(this,budget,true);
       if (this.canShop() && p.tickets >= 45 && !p.cards.includes('steal')) this.shop('steal');
       if (this.canShop() && p.money > 3200 && !p.vehicle) this.vehicle(1);
       if (this.canBank() && !bankClosed(s.round) && p.money > 3500) this.bank('deposit', 500);
