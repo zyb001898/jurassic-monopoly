@@ -193,15 +193,26 @@ export function canvasTexture(w, h, draw) {
   t.anisotropy = 4;
   return t;
 }
+function paintText(ctx, W, H, text, ink, size) {
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = '900 ' + size + 'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(29,23,19,.44)';
+  ctx.fillText(text, W / 2, H * 0.52, W * 0.95);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, W / 2, H * 0.48, W * 0.95);
+}
+// A live rent board reuses its canvas and GPU texture as the market moves.
+export function repaintPlaque(label, text, ink, size) {
+  const texture = label.material.map;
+  const canvas = texture.image;
+  paintText(canvas.getContext('2d'), canvas.width, canvas.height, text, ink, size);
+  texture.needsUpdate = true;
+}
 export function plaque(p, text, x, y, z, w, h, ink = '#ffecaf', size = 110) {
   const tex = canvasTexture(Math.round((180 * w) / h), 180, (ctx, W, H) => {
-    ctx.font = '900 ' + size + 'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(29,23,19,.44)';
-    ctx.fillText(text, W / 2, H * 0.52, W * 0.95);
-    ctx.fillStyle = ink;
-    ctx.fillText(text, W / 2, H * 0.48, W * 0.95);
+    paintText(ctx, W, H, text, ink, size);
   });
   const o = mesh(
     p,

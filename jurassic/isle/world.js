@@ -19,7 +19,7 @@ export function buildWorld() {
   return { lighting, animals, plots, buildings, canopy, islands };
 }
 export function frameScenery(
-  { buildings, canopy, islands, animals },
+  { buildings, canopy, islands, animals, plots },
   rig,
   t,
   aim,
@@ -53,6 +53,7 @@ export function frameScenery(
       visible(f.focus, f.radius + (rig.mode === 'animal' ? 1.235 : 0)) &&
       (rig.mode !== 'animal' || f.focus.distanceTo(aim) > 4.73);
   for (const tree of canopy) tree.root.visible = visible(tree.focus, tree.radius + 0.89);
+  plots.frame(visible, rig.mode, rig.focus);
   islands.visible = range < 40;
   for (const f of motions) f(t);
 }
@@ -132,14 +133,17 @@ export function createIsland(host, onSelect, hooks) {
   });
   function signLocations(lead) {
     const origin = route[lead.at];
-    signposts.hidden = rig.mode !== 'junction' || origin?.next.length !== 2 ||
+    signposts.hidden =
+      rig.mode !== 'junction' ||
+      origin?.next.length !== 2 ||
       (!tour && (state.phase !== 'branch' || state.handoff));
     if (signposts.hidden) return;
     const [a, b] = origin.next.map((id) => project(id));
     const clash = Math.abs(a.x - b.x) < 132 && Math.abs(a.y - b.y) < 62;
     const names = origin.stop === 'fork' ? ['营地线', '寻宝线'] : ['环岛', '进岛'];
     signs.forEach((el, i) => {
-      const id = origin.next[i], v = i ? b : a;
+      const id = origin.next[i],
+        v = i ? b : a;
       if (+el.dataset.way !== id) {
         el.dataset.way = id;
         const name = document.createElement('strong');
@@ -226,7 +230,7 @@ export function createIsland(host, onSelect, hooks) {
       if (animals.has(id)) animals.get(id).react();
       if (!tour && s.phase !== 'moving' && rig.mode === 'travel') releaseAt = now + 2160;
     }
-    plots.sync(s, hooks.info);
+    plots.sync(s, hooks.info, { fresh, now, reduced });
     dirty = true;
   }
   function project(id, player) {
@@ -314,7 +318,7 @@ export function createIsland(host, onSelect, hooks) {
     plots.arrow.position.y += lead.g.scale.y * 2.515 + 0.14 * sin(t * 4);
     plots.arrow.scale.setScalar(wide ? 2.16 : 1.08);
     plots.arrow.rotation.y = t * 1.508;
-    plots.tick(now);
+    plots.tick(now, reduced);
     signLocations(lead);
     if (change || now >= shadowAt || dirty) {
       renderer.shadowMap.needsUpdate = true;

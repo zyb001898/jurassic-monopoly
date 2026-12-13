@@ -21,6 +21,62 @@ const ray=new T.Raycaster();
 const dir=vec();
 const origin=rig.lens.position;
 let count=0;
+const plots=places.filter(t=>t.kind==='property');
+const ledger={players:[],ownership:{},phase:'end'};
+let price='¥500';
+const info={rentLabel:()=>price};
+function demand(condition,detail){
+  if(!condition) throw Error('concession '+detail);
+}
+const id=plots[0].id;
+const tile=park.plots.spots[id].p;
+ledger.ownership[id]={level:0,player:1};
+park.plots.sync(ledger,info,{now:1010});
+park.plots.tick(1130);
+const initial=tile.getObjectByName('concession'),tower=initial.getObjectByName('park-tower');
+const label=initial.getObjectByName('lease-price'), tex=label.material.map;
+const version=tex.version, scale=tower.scale.y;
+demand(scale>0&&scale<1,'must rise on first purchase');
+price='¥550';
+park.plots.sync(ledger,info,{now:1130});
+demand(tile.getObjectByName('concession')===initial&&scale===tower.scale.y,'unexpected rebuild');
+demand(tex===label.material.map&&tex.version===version+1,'price repaint');
+park.plots.sync(ledger,info,{now:1140});
+demand(tex.version===version+1,'unnecessary upload');
+park.plots.tick(1700);
+demand(tower.scale.y===1,'must settle');
+ledger.ownership[id].mortgaged=true;
+park.plots.sync(ledger,info,{now:1800});
+demand(tex.version===version+2&&tower.scale.y===1,'lien repaint');
+let disposed=0;
+initial.traverse(o=>{
+ if(o.isMesh) {
+   o.geometry.addEventListener('dispose',()=>disposed++);
+   if(o.name!=='park-pennant')o.material.addEventListener('dispose',()=>disposed++);
+ }
+});
+tex.addEventListener('dispose',()=>disposed++);
+ledger.ownership[id]={level:1,player:1};
+park.plots.sync(ledger,info,{now:1840,reduced:true});
+demand(disposed===10,'resources disposed '+disposed);
+demand(tile.getObjectByName('park-tower').scale.y===1,'reduced-motion construction');
+const flag=tile.getObjectByName('park-pennant');
+park.plots.tick(1880,true);
+const position=flag.geometry.getAttribute('position');
+const firstVersion=position.version;
+park.plots.tick(2000,true);
+demand(position.version===firstVersion,'reduced-motion flag');
+park.plots.tick(2100);
+demand(position.version>firstVersion&&position.getZ(0)===0,'moving flag keeps sleeve on pole');
+ledger.ownership={};
+park.plots.sync(ledger,info);
+demand(!tile.getObjectByName('concession'),'sale cleanup');
+for(const full of [false,true]){
+if(full){
+ for(const [i,t]of plots.entries()) ledger.ownership[t.id]={level:t.meal?3:5,player:i%6};
+ park.plots.sync(ledger,info,{now:3000,fresh:true});
+ park.plots.tick(3000);
+}
 for(const kind of ['portrait','travel','junction','animal']){
   for(const t of places){
     if(kind==='junction'&&t.next.length!==2)continue;
@@ -52,14 +108,15 @@ for(const kind of ['portrait','travel','junction','animal']){
           parent=parent.parent;
         }
         if(self)continue;
-        blocked.push([kind,t.id,t.name,label,name||object.geometry.type,object.geometry.attributes.position.count,...point.toArray().map(x=>+x.toFixed(2)),+distance.toFixed(1)]);
+        blocked.push([full?'full':'bare',kind,t.id,t.name,label,name||object.geometry.type,object.geometry.attributes.position.count,...point.toArray().map(x=>+x.toFixed(2)),+distance.toFixed(1)]);
         break;
       }
     }
     if(hero)delete hero.root.userData.subject;
   }
 }
-window.sight={count,blocked};
+}
+window.sight={count,blocked,disposed};
 `,
     resolveDir: process.cwd(),
   },
