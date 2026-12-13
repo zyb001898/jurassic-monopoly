@@ -28,6 +28,22 @@ const beats = [
 ];
 import { clamp, smooth, sin, cos, pi, mix } from './kit.js';
 export const LAUGH_TIME = 4.135;
+export const SKILL_TIME = 2.069;
+
+// The offset is shared with Web Audio, the portrait camera and the
+// movement scheduler. An on-lap skill starts once both feet have landed.
+export function shotTiming(kind, walkingMs = 0) {
+  const duration = {
+    laugh: LAUGH_TIME * 1000,
+    bowl: SKILL_TIME * 1000,
+    chirp: SKILL_TIME * 1000,
+    shieldRent: SKILL_TIME * 1000,
+    bond: 1380,
+  }[kind];
+  if (!duration) return null;
+  const lead = walkingMs ? walkingMs + 128 : kind === 'laugh' ? 240 : 80;
+  return { lead, duration, total: lead + duration + 80 };
+}
 export const KNOCKS = [0, 1, 2, 3].map((i) => 0.374 + (0.5 + 2 * i) / 6.172);
 export function tapPressure(elapsed) {
   if (elapsed < KNOCKS[0] - 1 / 12.344 || elapsed > KNOCKS[3] + 1 / 12.344) return 0;
@@ -82,7 +98,7 @@ export function performancePose({
 }) {
   const t = still ? 1.115 : time + index * 0.683;
   const laugh = laughPose(kind === 'laugh' ? elapsed : -1);
-  const u = clamp(elapsed / 2.069),
+  const u = clamp(elapsed / SKILL_TIME),
     act = kind === 'laugh' ? 0 : smooth(u / 0.216) * smooth((1 - u) / 0.296);
   const step = sin(phase * 2 * pi) * weight;
   const blink = smooth(1 - Math.abs(((t + index * 0.883) % 4.047) - 0.642) / 0.116);

@@ -35,9 +35,9 @@ export function createBoard(host, onSelect, info = {}) {
     }) || flatBoard(host, onSelect);
   return {
     control: (...args) => impl.control?.(...args),
-    sync(state, stepMs) {
+    sync(state, stepMs, leadMs = 0) {
       lastState = state;
-      impl.sync(state, stepMs);
+      impl.sync(state, stepMs, leadMs);
     },
     select(id, center = true) {
       selectedTile = id;

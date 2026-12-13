@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T, vec, group } from '../jurassic/isle/kit.js';
-import { laughPose, LAUGH_TIME, KNOCKS, gait, performancePose } from '../jurassic/isle/motion.js';
+import { soundBank } from '../jurassic/audio.js';
+import {
+  laughPose,
+  LAUGH_TIME,
+  SKILL_TIME,
+  KNOCKS,
+  gait,
+  performancePose,
+  shotTiming,
+} from '../jurassic/isle/motion.js';
 import { edges } from '../jurassic/isle/landscape.js';
 import { adjacent, PLATFORM, strideAt } from '../jurassic/isle/tokens.js';
 import { costumed } from '../jurassic/isle/stars.js';
@@ -127,4 +136,68 @@ test('两个独立脸模和六名奶蛙家族成员的技能、走路、笑姿�
     heads[0].geometry.attributes.position.array,
     heads[1].geometry.attributes.position.array,
   );
+});
+
+test('过圈技能等角色走完，免单特写保留最后的仰笑和复位', () => {
+  for (const kind of ['bowl', 'chirp']) {
+    const shot = shotTiming(kind, 580);
+    assert.ok(shot.lead > 580);
+    assert.equal(shot.duration, SKILL_TIME * 1000);
+    assert.ok(shot.total > shot.lead + shot.duration);
+    assert.ok(shot.total > shot.lead + KNOCKS.at(-1) * 1000 + 260);
+  }
+  assert.ok(shotTiming('laugh').total > (LAUGH_TIME + 0.24) * 1000);
+  assert.equal(shotTiming('cable', 580), null);
+});
+test('跳过一段动作只取消对应的音符，关闭声音也取消后续的敲击', (t) => {
+  const notes = [];
+  const param = { setValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  const connect = () => ({ connect() {} });
+  class FakeContext {
+    state = 'running';
+    currentTime = 42;
+    createGain() {
+      return { gain: param, connect };
+    }
+    createOscillator() {
+      const osc = {
+        connect,
+        frequency: param,
+        disconnected: 0,
+        start(at) {
+          this.at = at;
+        },
+        stop(until) {
+          this.until = until;
+        },
+        disconnect() {
+          this.disconnected++;
+        },
+      };
+      notes.push(osc);
+      return osc;
+    }
+  }
+  const old = globalThis.window;
+  t.after(() => {
+    if (old === undefined) delete globalThis.window;
+    else globalThis.window = old;
+  });
+  globalThis.window = { AudioContext: FakeContext };
+  const bank = soundBank();
+  bank.prepare();
+  const stop = bank.play('bowl', 0.708);
+  bank.play('step');
+  for (const [i, v] of KNOCKS.entries()) near(notes[i].at, 42.716 + v);
+  notes[0].onended();
+  stop();
+  stop();
+  assert.deepEqual(
+    notes.map((n) => n.disconnected),
+    [0, 1, 1, 1, 0],
+  );
+  bank.enable(false);
+  assert.equal(notes[4].disconnected, 1);
+  bank.play('coin');
+  assert.equal(notes.length, 5);
 });

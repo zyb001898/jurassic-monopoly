@@ -29,6 +29,7 @@ function create(character, index) {
   const g = mark(actor.g, 'piece' + index);
   let yaw,
     signal = -10,
+    explicit = false,
     kind,
     glide = 0,
     lookUp = 0;
@@ -55,7 +56,8 @@ function create(character, index) {
       this.arc = null;
       this.at = -1;
     },
-    act(t, action = signature[character]) {
+    act(t, action = signature[character], requested = false) {
+      explicit = requested;
       kind = action;
       signal = t;
     },
@@ -81,7 +83,7 @@ function create(character, index) {
       this.jump = glide + (moving?.hop || 0);
       yaw ??= heading;
       yaw += diff(heading, yaw, TAU) * (reduced ? 1 : 1 - Math.exp(-dt * (moving ? 16 : 8)));
-      const elapsed = reduced ? -1 : time - signal;
+      const elapsed = reduced && !explicit ? -1 : time - signal;
       lookUp = mix(lookUp, poseForCamera && !moving ? 1 : 0, reduced ? 1 : 1 - Math.exp(-dt * 8.31));
       actor.draw({
         ...moving,
@@ -146,7 +148,7 @@ export function tokens(reduced) {
   let pieces = [],
     lastCue = null;
   const updatePet = followers();
-  function sync(state, speed, fresh, now) {
+  function sync(state, speed, fresh, now, leadMs = 0) {
     if (pieces.map((p) => p.character).join('|') !== state.players.map((p) => p.character).join('|')) {
       for (const q of pieces) {
         q.g.removeFromParent();
@@ -187,7 +189,8 @@ export function tokens(reduced) {
       else if (n <= 4) loc = [k % 2 ? 0.553 : -0.553, k < 2 ? 0.475 : -0.475];
       else loc = [((k % 3) - 1) * 0.747, k < 3 ? 0.454 : -0.454];
       if (n > 1 && same.some((a) => a.id === state.current)) {
-        if (isLead) loc = [0, -0.455];
+        if (isLead) loc = [n === 2 ? -0.238 : 0, -0.455];
+        else if (n === 2) loc = [0.773, 0.373];
         else if (n <= 4) loc = [(order - (n - 2) / 2) * 0.902, 0.499];
         else loc = order < 3 ? [(order - 1) * 0.879, 0.586] : [order === 3 ? -0.942 : 0.942, -0.397];
       }
@@ -233,7 +236,7 @@ export function tokens(reduced) {
           ? p.character === 'dog'
           : signature[p.character] === state.cue.kind)
       )
-        p.act(now * 0.001, state.cue.kind);
+        p.act((now + leadMs) * 0.001, state.cue.kind);
     }
     lastCue = state.cue?.id;
     return moved;

@@ -68,9 +68,20 @@ const tones = {
 export function soundBank() {
   let ctx,
     enabled = true;
+  // A cue may contain notes that have not started yet. Silencing one
+  // performance must leave unrelated sounds (e.g. the next step) alone.
+  const pending = new Set();
+  const silence = (notes) => {
+    for (const osc of notes) {
+      if (!pending.delete(osc)) continue;
+      osc.disconnect();
+      osc.stop();
+    }
+  };
   return {
     enable(v) {
       enabled = v;
+      if (!v) silence(pending);
     },
     // Creating the context is allowed before a gesture; it stays suspended until unlock().
     prepare() {
@@ -89,6 +100,7 @@ export function soundBank() {
     play(kind, delay = 0) {
       if (!enabled || !ctx || ctx.state !== 'running') return;
       const start = ctx.currentTime + 0.008 + delay;
+      const notes = [];
       let at = start,
         beat = 0;
       for (const [from, to, len] of tones[kind === 'shieldRent' || kind === 'scale' ? 'guard' : kind] || []) {
@@ -102,10 +114,14 @@ export function soundBank() {
         gain.gain.exponentialRampToValueAtTime(kind === 'step' ? 0.028 : 0.105, at + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.001, at + len);
         osc.connect(gain).connect(ctx.destination);
+        pending.add(osc);
+        notes.push(osc);
+        osc.onended = () => pending.delete(osc);
         osc.start(at);
         osc.stop(at + len + 0.02);
         at += len + 0.025;
       }
+      return () => silence(notes);
     },
   };
 }

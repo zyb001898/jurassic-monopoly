@@ -98,8 +98,7 @@ export function createIsland(host, onSelect, hooks) {
     labels = true,
     shadowAt = 0,
     prevHeading = 0;
-  let lastRange = 20,
-    lastCue = null;
+  let lastRange = 20;
   const badge = document.createElement('div');
   badge.className = 'isle-badges';
   host.append(badge);
@@ -210,26 +209,16 @@ export function createIsland(host, onSelect, hooks) {
       if (animals.has(id)) animals.get(id).react();
     }
   }
-  function sync(s, ms = 430) {
+  function sync(s, ms = 430, leadMs = 0) {
     const fresh = state !== s,
       now = performance.now();
     state = s;
-    const moved = pieces.sync(s, ms, fresh, now);
+    const moved = pieces.sync(s, ms, fresh, now, leadMs);
     if (fresh) {
       shadowAt = 0;
       releaseAt = 0;
       prevHeading = 0;
     }
-    if (
-      !fresh &&
-      s.cue &&
-      lastCue !== s.cue.id &&
-      s.cue.kind === 'laugh' &&
-      s.cue.player === s.current &&
-      !reduced
-    )
-      focus('portrait', active().at);
-    lastCue = s.cue?.id;
     if (moved.includes(s.current)) {
       host.dataset.landing = String(s.players[s.current].pos);
       const id = active().at;
@@ -532,8 +521,10 @@ export function createIsland(host, onSelect, hooks) {
       }
       if (op === 'skill') {
         focus('portrait', active().at);
-        active().act(performance.now() * 0.001 + 0.38, value);
+        active().act(performance.now() * 0.001 + 0.38, value, true);
       }
+      if (op === 'skipSkill') active().act(-10);
+      if (op === 'endSkill' && rig.mode === 'portrait') focus('tile', active().at);
       if (op === 'day') light(value);
       if (op === 'quality') setQuality(value);
       if (op === 'save') {

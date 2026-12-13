@@ -7,7 +7,7 @@ import { COAST_SIZE, TRAILS } from '../expeditions.js';
 import { SPECIES, HABITATS } from '../species.js';
 import { renderAtlas } from '../atlas.js';
 import { signature } from './friends.js';
-import { LAUGH_TIME } from './motion.js';
+import { LAUGH_TIME, SKILL_TIME } from './motion.js';
 import { qualityChoices, selectedQuality } from './quality.js';
 import { places as route, walkPath, heroStops, sectorNames, habitats } from './route.js';
 export function startRoam(board, art, exit, audio) {
@@ -29,6 +29,7 @@ export function startRoam(board, art, exit, audio) {
     journey = null,
     fork = null,
     returnTime = 0,
+    stopAudio,
     toastTimer,
     photo = false;
   const active = () => state.players[state.current];
@@ -95,11 +96,18 @@ export function startRoam(board, art, exit, audio) {
     root.dataset.view = view;
     root.dataset.moving = String(!!journey);
   }
+  function finishSkill() {
+    if (!returnTime) return;
+    stopAudio?.();
+    stopAudio = null;
+    returnTime = 0;
+    board.control('skipSkill');
+  }
   function watch(mode, id = active().pos) {
     if (journey || fork != null) return;
+    finishSkill();
     view = mode;
     spot = id;
-    returnTime = 0;
     board.select(mode === 'tile' || mode === 'zone' || mode === 'build' ? id : null, false);
     board.control('view', { mode, id });
     refresh();
@@ -110,7 +118,7 @@ export function startRoam(board, art, exit, audio) {
   function go(path, die = 0, outing = -1) {
     if (journey || fork != null || !path.length) return;
     const now = performance.now();
-    returnTime = 0;
+    finishSkill();
     view = 'travel';
     spot = active().pos;
     journey = { path, outing, when: now + (die ? 1250 : 654), next: 0, dice: !!die };
@@ -183,6 +191,7 @@ export function startRoam(board, art, exit, audio) {
     },
   };
   function leave() {
+    finishSkill();
     clearTimeout(toastTimer);
     root.remove();
     document.removeEventListener('keydown', keys);
@@ -231,7 +240,7 @@ export function startRoam(board, art, exit, audio) {
 
   function openDirectory(tab) {
     if (journey || fork != null) return;
-    returnTime = 0;
+    finishSkill();
     const body = $('#pagesBody'),
       id = active().character;
     $('#indexTitle').textContent = sections[tab][1];
@@ -376,9 +385,9 @@ export function startRoam(board, art, exit, audio) {
     if (journey || fork != null) return;
     watch('portrait');
     board.control('skill', kind);
-    audio?.play(kind, 0.38);
+    stopAudio = audio?.play(kind, 0.38);
     note(kind === 'laugh' ? '捧腹大笑' : CAST[active().character].skill);
-    returnTime = performance.now() + 1000 * ((kind === 'laugh' ? LAUGH_TIME : 2.069) + 1.21);
+    returnTime = performance.now() + 1000 * ((kind === 'laugh' ? LAUGH_TIME : SKILL_TIME) + 1.21);
   }
 
   $('#exit').onclick = leave;

@@ -24,6 +24,7 @@ import { exchange } from './exchange.js';
 import { fieldBook, stopText, trailAt } from './fieldbook.js';
 import { TRAILS, ENTRIES } from './expeditions.js';
 import { DEFAULT_BACK, forecast, heatPct } from './visitors.js';
+import { shotTiming } from './isle/motion.js';
 import { qualityChoices, selectedQuality } from './isle/quality.js';
 import { createCodex, CODEX } from './codex.js';
 import { showDice, stepDelay, diceCubes } from './dice.js';
@@ -111,6 +112,7 @@ let sound = config.sound !== false,
   timer,
   toastTimer,
   lastCue = 0,
+  shot = null,
   saveOK = true;
 let chars = ORDER.slice(0, 6),
   humans = [true, false, false, false, false, false],
@@ -340,8 +342,7 @@ function endCountdown() {
     !g.actor.human || g.actor.id !== g.s.current || endHold === endKey() || endPending()
   )
     return;
-  const laughing = g.s.cue?.kind === 'laugh' && g.s.cue.player === g.s.current && !reducedMotion();
-  endAt = performance.now() + (laughing ? 4700 : 3000);
+  endAt = Math.max(performance.now() + 3000, (shot?.until ?? 0) + 250);
   const tick = () => {
     const left = Math.ceil((endAt - performance.now()) / 1000),
       el = $('endCount');
@@ -496,10 +497,40 @@ function turnSummary() {
   clearTimeout(el.timer);
   el.timer = setTimeout(() => (el.hidden = true), 4500);
 }
+// A close-up is local presentation. It never consumes a step, rewrites
+// the save, or blocks the end-turn button. Fast modes bypass the hold.
+function clearShot(skip = false) {
+  if (!shot) return;
+  clearTimeout(shot.timer);
+  if (skip) {
+    shot.stopAudio?.();
+    board?.control('skipSkill');
+  }
+  board?.control('endSkill');
+  $('skillShot').hidden = true;
+  shot = null;
+}
+function showSkill(cue, walked) {
+  clearShot(true);
+  if (cue.player !== g.s.current || g.s.handoff || effectiveSpeed() || !follow || reducedMotion() ||
+      !$('scene').querySelector('canvas')) return;
+  const timing = shotTiming(cue.kind, walked ? stepDelay(g.player.human, 0) : 0);
+  if (!timing) return;
+  const el = $('skillShot');
+  const title = cue.kind === 'bond' ? '伙伴相遇' : CAST[g.player.character].skill;
+  el.innerHTML = icon(cue.kind === 'bond' ? 'egg' : 'foot') +
+    '<span><b>' + title + '</b><small>' + esc(cue.caption) + '</small></span><em>跳过</em>';
+  el.hidden = false;
+  el.style.setProperty('--length', timing.total + 'ms');
+  shot = {
+    ...timing, player: cue.player, until: performance.now() + timing.total,
+    timer: setTimeout(() => clearShot(), timing.total),
+  };
+}
 function stepBubble() {
   const el = $('stepBubble'),
     s = g.s;
-  const show = s.phase === 'moving' && s.remaining > 0 && !s.handoff && !diceDisplayMs && board?.project;
+  const show = s.phase === 'moving' && s.remaining > 0 && !s.handoff && !diceDisplayMs && !shot && board?.project;
   const at = show && board.project(null, s.current);
   el.hidden = !at;
   if (!at) return;
@@ -970,9 +1001,12 @@ function render() {
     lobby();
     return;
   }
-  board.sync(g.s, stepDelay(g.player.human, effectiveSpeed()));
+  if (shot && (shot.player !== g.s.current || g.s.handoff || !follow || effectiveSpeed() || g.s.phase === 'finished'))
+    clearShot(true);
+  board.sync(g.s, stepDelay(g.player.human, effectiveSpeed()), shot?.lead);
   if (follow) {
-    if (g.s.phase === 'branch' || g.s.phase === 'encounter')
+    if (shot) board.control('view', { mode: 'portrait', id: g.player.pos });
+    else if (g.s.phase === 'branch' || g.s.phase === 'encounter')
       board.control('view', { mode: g.s.phase === 'branch' ? 'junction' : 'portrait', id: g.player.pos });
     else if (g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
     else board.release(1100);
@@ -1030,6 +1064,7 @@ function enterPark(game, intro = false) {
   });
 }
 function setGame(game) {
+  clearShot(true);
   mode = 'play';
   g = game;
   feedOpen = false;
@@ -1085,6 +1120,7 @@ function schedule() {
             : 320;
   if (ph === 'reveal' || ph === 'intercept') delay = Math.max(delay, 850);
   if (ph === 'cardEffect') delay = Math.max(delay, 1750);
+  if (shot) delay = Math.max(delay, shot.until - performance.now());
   timer = setTimeout(() => change(() => g.aiMove()), delay);
 }
 document.addEventListener('visibilitychange', schedule);
@@ -1114,8 +1150,10 @@ function change(fn) {
       : '已付';
   if (s.cue && s.cue.id !== lastCue) {
     lastCue = s.cue.id;
-    audio.play(s.cue.kind);
-    toast(s.cue.caption || '索道已抵达');
+    showSkill(s.cue, g.player.pos !== pos && ['moving', 'branch'].includes(before));
+    const stopAudio = audio.play(s.cue.kind, (shot?.lead ?? 0) / 1000);
+    if (shot) shot.stopAudio = stopAudio;
+    if (!shot) toast(s.cue.caption || '索道已抵达');
   } else if (s.adventure && s.adventure.id !== adventureBefore && !s.handoff) {
     audio.play(s.adventure.tone === 'scout' ? 'scout' : 'trail');
     toast(s.adventure.text);
@@ -1193,6 +1231,7 @@ function close() {
   schedule();
 }
 function lobbyMode() {
+  clearShot(true);
   close();
   clearTimeout(timer);
   mode = 'lobby';
@@ -2065,6 +2104,12 @@ function act(action) {
     });
     return;
   }
+  if (key === 'skipSkill' && shot && mode === 'play') {
+    clearShot(true);
+    render();
+    schedule();
+    return;
+  }
   if (key === 'feed') {
     feedOpen = !feedOpen;
     updateFeed();
@@ -2401,6 +2446,7 @@ document.addEventListener('keydown', (e) => {
     return;
   e.preventDefault();
   if (diceDisplayMs) skipDice();
+  else if (shot) act('skipSkill');
   else if (mode === 'play' && !$('rollPrompt').hidden) act('roll');
 });
 settings();
