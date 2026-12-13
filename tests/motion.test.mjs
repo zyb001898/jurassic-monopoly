@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { T, vec, group } from '../jurassic/isle/kit.js';
+import { laughPose, LAUGH_TIME, KNOCKS, gait, performancePose } from '../jurassic/isle/motion.js';
+import { edges } from '../jurassic/isle/landscape.js';
+import { adjacent, PLATFORM, strideAt } from '../jurassic/isle/tokens.js';
+import { costumed } from '../jurassic/isle/stars.js';
+import { family } from '../jurassic/isle/milk.js';
+import { signature } from '../jurassic/isle/friends.js';
+import { ORDER } from '../jurassic/park.js';
+
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
+test('双脚交替，支撑脚的世界坐标在落地半程内固定', () => {
+  for (const side of [0, 1]) {
+    const distance = 1.39;
+    for (let i = 0; i <= 120; i++) {
+      const t = i / 120;
+      const foot = gait(t - side * 0.5, distance, side, 1);
+      assert.ok(foot.lift >= 0 && foot.lift <= 0.175);
+      if (i <= 60) {
+        near(foot.lift, 0);
+        near(foot.z + distance * t, 0.25 * distance);
+      } else if (i === 90) near(foot.lift, 0.174);
+      const other = gait(t - side * 0.5, distance, 1 - side, 1);
+      near(Math.min(foot.lift, other.lift), 0);
+      near(foot.arm + other.arm, 0);
+    }
+  }
+});
+test('沿海、吊桥和岔口的脚底高度正反一致，奶茶跳起后正好落到下一站', () => {
+  let n = 0;
+  for (const e of edges)
+    for (const [a, b] of [
+      [e.a, e.b],
+      [e.b, e.a],
+    ]) {
+      const arc = {
+        start: 147,
+        length: 550,
+        distance: e.span,
+        origin: a.id,
+        cycles: Math.max(1, Math.round(e.span / 1.572)),
+      };
+      assert.ok(adjacent(a.id, b.id));
+      let maxHop = 0;
+      for (let i = 0; i <= 100; i++) {
+        const step = strideAt(arc, b.id, 147 + 5.5 * i, 1.056, true);
+        const reverse = strideAt({ ...arc, origin: b.id }, a.id, 147 + 5.5 * (100 - i), 1.056);
+        assert.ok(Object.values(step).every((v) => typeof v === 'boolean' || Number.isFinite(v)));
+        near(step.ground, reverse.ground);
+        near(step.progress + reverse.progress, 1);
+        if (i === 0 || i === 100) {
+          near(step.hop, 0);
+          near(step.press, 0);
+          near(step.weight, 0);
+          near(step.ground, (i ? b : a).y + PLATFORM);
+        }
+        maxHop = Math.max(maxHop, step.hop);
+      }
+      assert.ok(maxHop > 0.66);
+      n++;
+    }
+  assert.equal(n, 144);
+  assert.equal(adjacent(0, 3), false);
+});
+test('奶蛙捧腹由连着的前俯、侧晃、仰笑和短暂停顿构成，首尾回到站姿', () => {
+  const at = (t) => laughPose(0.226 + t);
+  assert.ok(at(0.39).bend > at(0.67).bend && at(1.39).bend > at(1.72).bend);
+  assert.ok(at(1.93).lean > 0.22 && at(1.93).hold > 0.94);
+  assert.ok(at(2.9).jaw > 0.9 && at(2.9).bend < -0.5);
+  assert.ok(at(3.286).squint < 0.15 && at(3.286).jaw < 0.2);
+  for (const t of [-1, 0, LAUGH_TIME, LAUGH_TIME + 1]) near(laughPose(t).amp, 0);
+  for (let frame = 0; frame < LAUGH_TIME * 120; frame++) {
+    const a = laughPose(frame / 120),
+      b = laughPose((frame + 1) / 120);
+    for (const key of Object.keys(a)) assert.ok(Math.abs(a[key] - b[key]) < 0.116);
+  }
+});
+test('蓝色大肥鱼待机收起碗勺，四次敲击在移动的碗沿准确相遇', () => {
+  const root = group(new T.Group()),
+    draw = costumed(root, true);
+  const bowl = root.getObjectByName('bowl'),
+    spoon = root.getObjectByName('spoon');
+  for (const t of [-1, 0, 2.08, 3]) {
+    draw(performancePose({ time: t, elapsed: t, kind: 'bowl' }));
+    assert.equal(bowl.visible, false);
+    assert.equal(spoon.visible, false);
+  }
+  assert.equal(KNOCKS.length, 4);
+  for (const t of KNOCKS) {
+    for (const phase of [0, 0.26, 0.6, 0.71]) {
+      draw(performancePose({ time: t, elapsed: t, kind: 'bowl', phase, weight: 1 }));
+      const contact = bowl.localToWorld(vec(-0.236, 0.054, 0.076));
+      const tip = spoon.localToWorld(vec(0.251, 0.255, 0.046));
+      assert.ok(bowl.visible && spoon.visible);
+      near(contact.distanceTo(tip), 0, 1e-5);
+    }
+  }
+});
+test('两个独立脸模和六名奶蛙家族成员的技能、走路、笑姿连续播放时关节有效', () => {
+  assert.deepEqual(new Set(Object.keys(signature)), new Set(ORDER));
+  const heads = [];
+  for (const id of ORDER) {
+    if (id === 'dog') continue;
+    const root = new T.Group();
+    const role = ['whale', 'penguin'].includes(id);
+    const draw = role ? costumed(root, id === 'whale') : family(id, root, '#d03');
+    draw(performancePose({ time: 0 }));
+    const bounds = new T.Box3().setFromObject(root, true);
+    assert.ok(Math.abs(bounds.min.y) < 0.018 && bounds.max.y < 2.35, id);
+    if (role) heads.push(root.getObjectByName(id === 'whale' ? 'blue-porcelain' : 'charcoal-porcelain'));
+    for (let i = 0; i <= 120; i++) {
+      const t = i / 24;
+      const pose = performancePose({
+        time: t,
+        weight: t < 2 ? 1 : 0,
+        phase: t * 2.35,
+        elapsed: t,
+        kind: role ? signature[id] : 'laugh',
+      });
+      draw(pose);
+      root.updateMatrixWorld(true);
+      root.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), id + ' ' + i));
+    }
+  }
+  assert.notDeepEqual(
+    heads[0].geometry.attributes.position.array,
+    heads[1].geometry.attributes.position.array,
+  );
+});

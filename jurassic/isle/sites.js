@@ -348,7 +348,7 @@ function pier() {
   dock(g);
   light(g, -0.81, 0.22, -0.31, 0.76);
   bake(g);
-  const b = group(g, 1.848, -0.07, -0.28);
+  const b = group(g, -2.128, -0.07, -0.64);
   boat(b);
   bake(b);
   motions.push((t) => {

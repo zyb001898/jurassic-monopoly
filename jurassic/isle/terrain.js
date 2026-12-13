@@ -474,7 +474,7 @@ function canyon() {
   const ribs = [];
   for (let i = 0; i < 9; i++) {
     const a = (i * pi) / 8;
-    ribs.push([6.084 + 2.234 * cos(a), 3.817 + 3.11 * sin(a), -7.835 + 0.365 * cos(a)]);
+    ribs.push([6.872 + 1.915 * cos(a), 3.817 + 3.11 * sin(a), -7.835 + 0.365 * cos(a)]);
   }
   pipe(g, '#bf542e', ribs, [0.768, 0.694, 0.515, 0.391, 0.361, 0.451, 0.472, 0.623, 0.827], 24, 11);
   pipe(

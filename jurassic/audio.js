@@ -1,3 +1,4 @@
+import { KNOCKS } from './isle/motion.js';
 const tones = {
   roll: [
     [330, 170, 0.055],
@@ -15,9 +16,31 @@ const tones = {
     [346, 164, 0.19],
   ],
   bowl: [
-    [704, 690, 0.21],
-    [1045, 970, 0.12],
-    [708, 685, 0.31],
+    [704, 690, 0.2],
+    [1045, 970, 0.17],
+    [708, 685, 0.22],
+    [1253, 1193, 0.26],
+  ],
+  flight: [
+    [449, 725, 0.092],
+    [615, 916, 0.127],
+    [811, 1275, 0.281],
+  ],
+  scout: [
+    [867, 435, 0.069],
+    [658, 903, 0.098],
+    [746, 523, 0.081],
+  ],
+  trail: [
+    [622, 652, 0.094],
+    [790, 806, 0.127],
+    [899, 1003, 0.189],
+  ],
+  bond: [
+    [473, 469, 0.121],
+    [568, 574, 0.104],
+    [748, 814, 0.19],
+    [987, 980, 0.332],
   ],
   blade: [
     [250, 1300, 0.15],
@@ -63,10 +86,13 @@ export function soundBank() {
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       } catch {}
     },
-    play(kind) {
+    play(kind, delay = 0) {
       if (!enabled || !ctx || ctx.state !== 'running') return;
-      let at = ctx.currentTime + 0.008;
+      const start = ctx.currentTime + 0.008 + delay;
+      let at = start,
+        beat = 0;
       for (const [from, to, len] of tones[kind === 'shieldRent' ? 'guard' : kind] || []) {
+        if (kind === 'bowl') at = start + KNOCKS[beat++];
         const osc = ctx.createOscillator(),
           gain = ctx.createGain();
         osc.type = ['bowl', 'coin', 'chirp'].includes(kind) ? 'sine' : 'triangle';

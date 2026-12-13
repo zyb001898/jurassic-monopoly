@@ -306,7 +306,11 @@ export function tiles() {
   cyl(arrow, ink, 0, 0.176, 0, 0.217, 0.245, 0.052, 5);
   const properties = new Map();
   function sync(s, info) {
+    const occupied = new Set(s.players.filter((p) => p.alive).map((p) => p.pos));
     route.forEach((t) => {
+      // Keep tile art legible under a moving character without bright patches
+      // shining through feet and the soft contact shadow.
+      spots[t.id].tex.material.opacity = occupied.has(t.id) ? 0.43 : 0.958;
       const closed = s.blocks?.[t.id] !== undefined;
       if (closed && !barriers.has(t.id)) {
         const f = group(spots[t.id].p, 0, 0.758, -0.597);

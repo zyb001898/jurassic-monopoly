@@ -10,7 +10,7 @@ import { createRig } from './camera.js';
 import { tokens } from './tokens.js';
 import { selectedQuality, rememberQuality, softwareGL, resolveQuality } from './quality.js';
 let park;
-function buildWorld() {
+export function buildWorld() {
   const lighting = atmosphere();
   const { canopy, islands } = terrain();
   const buildings = sites(),
@@ -18,6 +18,45 @@ function buildWorld() {
     plots = tiles();
   return { lighting, animals, plots, buildings, canopy, islands };
 }
+export function frameScenery(
+  { buildings, canopy, islands, animals },
+  rig,
+  t,
+  aim,
+  range,
+  smoothMode = false,
+) {
+  const camera = rig.lens;
+  // Cut away only foreground scenery between the camera and a close-up subject.
+  const cutaway = ['travel', 'portrait', 'tile', 'build', 'animal', 'junction'].includes(rig.mode);
+  const view = vec().subVectors(camera.position, aim).normalize();
+  const tmp = vec();
+  function visible(point, radius) {
+    if (!cutaway) return true;
+    tmp.subVectors(point, aim);
+    const depth = tmp.dot(view);
+    if (depth < 1.19 || depth > range + radius * 1.36) return true;
+    return (
+      tmp.addScaledVector(view, -depth).length() > radius + Math.max(0, (range - depth) / range) * 0.51
+    );
+  }
+  for (const a of animals.values()) {
+    const wanted = rig.mode === 'animal' && a.id === rig.focus;
+    a.root.visible =
+      wanted ||
+      (visible(a.focus, a.id === 12 ? 2.651 : 2.05) &&
+        (rig.mode !== 'animal' || a.focus.distanceTo(aim) > 7.64));
+    a.update(t, camera, wanted, smoothMode);
+  }
+  for (const f of buildings)
+    f.root.visible =
+      visible(f.focus, f.radius + (rig.mode === 'animal' ? 1.235 : 0)) &&
+      (rig.mode !== 'animal' || f.focus.distanceTo(aim) > 4.73);
+  for (const tree of canopy) tree.root.visible = visible(tree.focus, tree.radius + 0.89);
+  islands.visible = range < 40;
+  for (const f of motions) f(t);
+}
+
 export function createIsland(host, onSelect, hooks) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', {
@@ -35,7 +74,7 @@ export function createIsland(host, onSelect, hooks) {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const { animals, plots, lighting, buildings, canopy, islands } = (park ??= buildWorld()),
+  const { animals, plots, lighting } = (park ??= buildWorld()),
     pieces = tokens(reduced),
     rig = createRig(host, animals, reduced),
     camera = rig.lens;
@@ -60,7 +99,6 @@ export function createIsland(host, onSelect, hooks) {
     shadowAt = 0,
     prevHeading = 0;
   let lastRange = 20,
-    poseUntil = 0,
     lastCue = null;
   const badge = document.createElement('div');
   badge.className = 'isle-badges';
@@ -138,9 +176,16 @@ export function createIsland(host, onSelect, hooks) {
       shadowAt = 0;
       releaseAt = 0;
       prevHeading = 0;
-      poseUntil = 0;
     }
-    if (!fresh && s.cue && lastCue !== s.cue.id) poseUntil = now + 2500;
+    if (
+      !fresh &&
+      s.cue &&
+      lastCue !== s.cue.id &&
+      s.cue.kind === 'laugh' &&
+      s.cue.player === s.current &&
+      !reduced
+    )
+      focus('portrait', active().at);
     lastCue = s.cue?.id;
     if (moved.includes(s.current)) {
       host.dataset.landing = String(s.players[s.current].pos);
@@ -156,7 +201,9 @@ export function createIsland(host, onSelect, hooks) {
     const q = Number.isInteger(player) && pieces.get(player),
       t = route[id];
     if (!q && !t) return null;
-    const v = q ? q.g.position.clone().add(vec(0, 2.338 * q.g.scale.x, 0)) : vec(t.x, t.y + 0.842, t.z);
+    const v = q
+      ? q.g.position.clone().add(vec(0, (q.actor.height + 0.181 + q.jump) * q.g.scale.x, 0))
+      : vec(t.x, t.y + 0.842, t.z);
     v.project(camera);
     return { x: ((v.x + 1) * width) / 2, y: ((1 - v.y) * height) / 2, z: v.z };
   }
@@ -218,49 +265,17 @@ export function createIsland(host, onSelect, hooks) {
     if (!lead) return;
     const rolling = tour ? tour.dice : !document.getElementById('rollStage').hidden;
     const t = reduced ? 0.517 : clock;
-    pieces.list.forEach((q, i) =>
-      q.update(
-        clock,
-        prevHeading,
-        now < poseUntil && state.cue?.player === i ? state.cue.kind : null,
-        dt,
-        reduced,
-      ),
-    );
+    for (const q of pieces.list)
+      q.update(clock, route[q.at]?.a ?? prevHeading, dt, reduced, q === lead && rig.mode === 'portrait');
     const { range, heading, aim, wide } = rig.frame(dt, lead, rolling && !tour);
     prevHeading = heading;
+    pieces.updatePet(lead, t, heading, range > 18);
     lastRange = range;
     host.dataset.tile = String(lead.at);
     const k = clamp(day - sun, -dt * 2, dt * 2);
     sun = reduced ? day : sun + k;
     const change = lighting(sun, t, camera, aim);
-    // Cut away only foreground scenery between the camera and a close-up subject.
-    const cutaway = ['travel', 'portrait', 'tile', 'build', 'animal', 'junction'].includes(rig.mode);
-    const view = vec().subVectors(camera.position, aim).normalize();
-    const tmp = vec();
-    function visible(point, radius) {
-      if (!cutaway) return true;
-      tmp.subVectors(point, aim);
-      const depth = tmp.dot(view);
-      if (depth < 1.19 || depth > range + 0.37) return true;
-      return (
-        tmp.addScaledVector(view, -depth).length() > radius + Math.max(0, (range - depth) / range) * 0.51
-      );
-    }
-    for (const a of animals.values()) {
-      const wanted = rig.mode === 'animal' && a.id === rig.focus;
-      a.root.visible =
-        wanted || (visible(a.focus, 1.635) && (rig.mode !== 'animal' || a.focus.distanceTo(aim) > 7.64));
-      a.update(t, camera, wanted, config.value === 'smooth');
-    }
-    for (const f of buildings)
-      f.root.visible =
-        visible(f.focus, f.radius + (rig.mode === 'animal' ? 1.235 : 0)) &&
-        (rig.mode !== 'animal' || f.focus.distanceTo(aim) > 4.73);
-    for (const tree of canopy)
-      tree.root.visible = visible(tree.focus, tree.radius + (rig.mode === 'animal' ? 0.84 : 0));
-    islands.visible = range < 40;
-    for (const f of motions) f(t);
+    frameScenery(park, rig, t, aim, range, config.value === 'smooth');
     const leadVisible = lead.g.visible && state.phase !== 'finished';
     plots.arrow.visible = leadVisible && (wide || rig.mode === 'zone');
     plots.arrow.position.copy(lead.g.position);
@@ -472,7 +487,7 @@ export function createIsland(host, onSelect, hooks) {
       }
       if (op === 'skill') {
         focus('portrait', active().at);
-        active().act(performance.now() * 0.001 + 0.42);
+        active().act(performance.now() * 0.001 + 0.38, value);
       }
       if (op === 'day') light(value);
       if (op === 'quality') setQuality(value);

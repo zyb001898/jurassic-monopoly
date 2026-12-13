@@ -163,7 +163,7 @@ function prop(tile) {
           (t) => 1 - ((t.x - x) * Math.sin(a) + (t.z - z) * Math.cos(a)) / Math.hypot(t.x - x, t.z - z),
         ),
       ) +
-      0.46 * Math.cos(a - tile.a - pi);
+      (stop === 'camp' ? 1.55 : 0.46) * Math.cos(a - tile.a - pi);
     if (score > best) {
       best = score;
       angle = a;

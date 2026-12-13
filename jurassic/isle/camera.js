@@ -97,7 +97,7 @@ export function createRig(host, animals, reduced) {
       }
     } else if (target === 'portrait' || moving) {
       at.copy(lead.g.position);
-      at.y += 1.09 - 0.65 * (lead.jump || 0);
+      at.y += 0.978 + 0.267 * (lead.jump || 0);
       yaw = Math.atan2(at.x / 1.199, at.z / 0.856);
       if (moving) {
         const multi = lead.crowd > 1;
@@ -110,7 +110,7 @@ export function createRig(host, animals, reduced) {
           dist *= 1.037;
         }
       } else {
-        dist = port ? 7.97 : 7.39;
+        dist = port ? 7.516 : 6.693;
         tilt = tile.stop ? 0.32 : 0.218;
         yaw -= 0.098;
         at.y += 0.162;
