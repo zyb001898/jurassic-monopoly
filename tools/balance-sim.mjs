@@ -19,16 +19,30 @@ const pick = (start, acc) => {
   for (let i = start; i < ORDER.length; i++) pick(i + 1, [...acc, ORDER[i]]);
 };
 pick(0, []);
-let n = 0;
+let n = 0, decisions = 0, branches = 0, meetings = 0;
+const titles = [0, 0, 0, 0], mastery = [0, 0, 0, 0];
 for (const combo of combos)
   for (let r = 0; r < 4; r++)
     for (let k = 0; k < seeds; k++) {
       const characters = [...combo.slice(r), ...combo.slice(0, r)];
-      const g = ParkGame.start({ characters, humans: [], rounds, seed: 1000 + n++ * 7919 });
+      const seed = 1000 + n++ * 7919;
+      const g = ParkGame.start({ characters, humans: [], rounds, seed });
       let steps = 0;
-      while (g.s.phase !== 'finished' && steps++ < 40000) if (!g.aiMove()) break;
+      while (g.s.phase !== 'finished') {
+        const phase = g.s.phase;
+        if (++steps > 40000 || !g.aiMove())
+          throw Error(`Simulator stopped on seed ${seed} (${characters}), round ${g.s.round}, phase ${phase}`);
+        if (phase === 'branch') branches++;
+        if (phase === 'encounter') meetings++;
+      }
+      decisions += steps;
       const ranked = g.ranking();
       ranked.forEach((p, i) => {
+        if (!Number.isFinite(g.worth(p))) throw Error(`Invalid final worth on seed ${seed}, seat ${p.id}`);
+        for (const [j, value] of p.affinity.entries()) {
+          if (value >= 3) titles[j]++;
+          if (value === 6) mastery[j]++;
+        }
         const s = stat[p.character];
         s.games++;
         s.worth += g.worth(p);
@@ -39,6 +53,7 @@ for (const combo of combos)
       });
     }
 console.log(`${n} games, ${rounds} rounds, 4 players (fair win rate 25%)`);
+console.log({ decisions, branches, meetings, titles, mastery });
 for (const c of [...ORDER].sort((a, b) => stat[b].wins / stat[b].games - stat[a].wins / stat[a].games)) {
   const s = stat[c];
   console.log(
