@@ -963,27 +963,42 @@ function onSelect(id) {
   board.select(id);
   field();
 }
-// Give the browser a paint before constructing the WebGL scene on a cold start.
+// Paint the loading card before creating WebGL. setup queues the island's
+// first draw, so dismiss the cover in the same frame, after that callback.
+function mountPark(setup, ready) {
+  loading = true;
+  $('loadingPark').hidden = false;
+  $('entry').inert = $('table').inert = true;
+  const reveal = () => {
+    $('loadingPark').hidden = true;
+    $('entry').inert = $('table').inert = false;
+    loading = false;
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try {
+      setup();
+    } catch (error) {
+      reveal();
+      throw error;
+    }
+    requestAnimationFrame(() => {
+      reveal();
+      ready?.();
+    });
+  }));
+}
 function enterPark(game, intro = false) {
   if (loading) return;
   parkEventSeen = null;
   close();
   clearTimeout(timer);
-  loading = true;
-  $('loadingPark').hidden = false;
-  $('entry').inert = $('table').inert = true;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    try {
-      setGame(game);
-      if (intro) board.intro();
-    } finally {
-      $('loadingPark').hidden = true;
-      $('entry').inert = $('table').inert = false;
-      loading = false;
-    }
+  mountPark(() => {
+    setGame(game);
+    if (intro) board.intro();
+  }, () => {
     if (g.s.phase === 'finished') show('results');
     else schedule();
-  }));
+  });
 }
 function setGame(game) {
   mode = 'play';
@@ -1965,18 +1980,13 @@ function act(action) {
     $('entry').hidden = true;
     $('table').hidden = false;
     $('table').classList.add('exploring');
-    $('loadingPark').hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      try {
-        board ??= createBoard($('scene'), onSelect, boardInfo);
-        startRoam(board, art, () => {
-          $('table').classList.remove('exploring');
-          lobbyMode();
-        });
-      } finally {
-        $('loadingPark').hidden = true;
-      }
-    }));
+    mountPark(() => {
+      board ??= createBoard($('scene'), onSelect, boardInfo);
+      startRoam(board, art, () => {
+        $('table').classList.remove('exploring');
+        lobbyMode();
+      }, audio);
+    });
     return;
   }
   if (key === 'feed') {

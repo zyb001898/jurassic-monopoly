@@ -11,10 +11,15 @@ for (const name of await readdir(join(src, 'portraits'))) {
       'data:image/webp;base64,' + (await readFile(join(src, 'portraits', name))).toString('base64');
 }
 art.pass = 'data:image/webp;base64,' + (await readFile(join(src, 'pass.webp'))).toString('base64');
-art.cover =
-  'data:image/webp;base64,' + (await readFile(join(src, 'cover.webp'))).toString('base64');
-art.backdrop =
-  'data:image/webp;base64,' + (await readFile(join(src, 'backdrop.webp'))).toString('base64');
+art.cover = 'data:image/webp;base64,' + (await readFile(join(src, 'cover.webp'))).toString('base64');
+art.backdrop = 'data:image/webp;base64,' + (await readFile(join(src, 'backdrop.webp'))).toString('base64');
+// WebGL renders of the fourteen in-game animals, shared by the trail book and the map.
+art.animals = {};
+for (const name of await readdir(join(src, 'field'))) {
+  if (name.endsWith('.webp'))
+    art.animals[name.slice(0, -5)] =
+      'data:image/webp;base64,' + (await readFile(join(src, 'field', name))).toString('base64');
+}
 // Card illustrations: chance-0…, fate-0…, item-<cardKey>.
 art.cards = {};
 for (const name of await readdir(join(src, 'cards'))) {

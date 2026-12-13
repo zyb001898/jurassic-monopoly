@@ -17,6 +17,9 @@
  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
  <symbol id="down" viewBox="0 0 24 24"><path d="M3 16v4h18v-4M12 3v12l5-5m-5 5-5-5"/></symbol>
  <symbol id="film" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor"/></symbol>
+ <symbol id="trail" viewBox="0 0 24 24"><path d="M7 21V11L3 8l-1-4h5l3 4 2 3 5-6-1-2h6v6l-2-1-6 8v5z"/></symbol>
+ <symbol id="map" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></symbol>
+ <symbol id="laugh" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 9l2-1 1 1m6 0 1-1 2 1M7 13h10Q12 22 7 13Z"/></symbol>
 </defs></svg>
 <div class="shade"></div>
 <main id="hud">
@@ -31,18 +34,34 @@
     <button data-day="1" aria-label="黄昏" aria-pressed="false"><svg><use href="#set"/></svg><span>黄昏</span></button>
     <button data-day="2" aria-label="夜游" aria-pressed="false"><svg><use href="#moon"/></svg><span>夜游</span></button>
    </div>
+   <button id="quality" class="panel" title="切换画质"><span>画质</span><b></b></button>
    <button class="round panel" id="photoBtn" title="拍照模式" aria-label="拍照模式"><svg><use href="#photo"/></svg></button>
    <button class="round panel" id="guideBtn" title="游玩说明" aria-label="游玩说明"><svg><use href="#help"/></svg></button>
   </div>
  <button class="panel" id="exit">返回大厅</button></header>
  <div id="regions" class="panel" aria-label="区域导航"></div>
  <div id="place"><button id="before" class="panel" title="上一格" aria-label="上一格">‹</button><div class="panel"><small></small><b></b></div><button id="after" class="panel" title="下一格" aria-label="下一格">›</button></div>
+ <aside id="directoryKeys" class="panel" aria-label="环岛导览">
+  <button data-directory="crew"><svg><use href="#change"/></svg><span>选旅伴</span></button>
+  <button data-directory="trail"><svg><use href="#trail"/></svg><span>探险线</span></button>
+  <button data-directory="field"><svg><use href="#dino"/></svg><span>栖息地</span></button>
+  <button data-directory="atlas"><svg><use href="#map"/></svg><span>路线图</span></button>
+ </aside>
+ <aside id="speciesFact" class="panel" hidden><small></small><b></b><p></p><button data-directory="field">查看其他动物</button></aside>
+ <div id="outbound" class="panel" hidden><img alt=""><span></span><button aria-label="停止行走" id="stopJourney">停下</button></div>
+ <div id="fork" class="panel" hidden>
+  <small></small><strong></strong>
+  <p></p>
+  <div><button data-route="0"></button><button data-route="1"></button></div>
+  <button id="stopTrail">留在这里</button>
+ </div>
  <footer>
   <div id="cast" class="panel">
    <button id="swap" title="切换角色" aria-label="切换角色">
     <span class="portrait"><img alt=""><i><svg><use href="#change"/></svg></i></span>
     <span class="identity"><strong id="name">奶蛙</strong><span class="where"><svg><use href="#pin"/></svg><span id="location">蕨谷营地</span></span></span>
    </button>
+   <button id="laughBtn" title="捧腹大笑" aria-label="捧腹大笑" hidden><svg><use href="#laugh"/></svg><span>大笑</span></button>
    <button id="act" aria-label="捧腹大笑"><svg><use href="#star"/></svg><span>技能</span></button>
   </div>
   <button id="roll"><svg class="die" viewBox="0 0 64 64"><path d="M8 20 32 7l24 13v26L32 59 8 46Z" fill="#fff3c8"/><path d="M32 34v25L8 46V20Z" fill="#ffd88a"/><path d="m56 20-24 14v25l24-13Z" fill="#fff3cc"/><path d="m8 20 24 14 24-14m-24 14v24"/><g fill="#683923" stroke="none"><ellipse cx="32" cy="21" rx="5" ry="3.3"/><ellipse cx="15" cy="31" rx="2.8" ry="3.7"/><ellipse cx="25" cy="46" rx="2.8" ry="3.7"/><ellipse cx="50" cy="31" rx="2.7" ry="3.4"/><ellipse cx="44" cy="38.5" rx="2.7" ry="3.4"/><ellipse cx="38" cy="46" rx="2.7" ry="3.4"/></g></svg><span>掷骰出发</span></button>
@@ -61,14 +80,20 @@
  <button class="panel" id="back"><svg><use href="#close"/></svg>退出拍照</button>
  <button class="panel" id="save"><svg><use href="#down"/></svg>保存画面</button>
 </div>
+<dialog id="directory" aria-labelledby="indexTitle">
+ <form method="dialog"><button class="round" aria-label="关闭导览"><svg><use href="#close"/></svg></button></form>
+ <small>河谷大富翁　/　自由漫游</small><h2 id="indexTitle">选择旅伴</h2>
+ <div id="pages" role="group" aria-label="切换手册"></div>
+ <div id="pagesBody"></div>
+</dialog>
 <dialog id="helpDialog">
  <form method="dialog"><button class="round" aria-label="关闭说明"><svg><use href="#close"/></svg></button></form>
- <small>河谷大富翁　/　场景试玩</small><h2>六区环岛漫游</h2>
- <p>沿着 36 个地格环岛一周。掷骰时镜头拉近，一路跟随当前伙伴。点区域可转到当地，点地块或左右箭头可带伙伴走过去。</p>
- <p><b>切换伙伴</b>　点左下角头像，或点「伙伴」看近景。试试奶蛙的捧腹大笑和刀盾狗的「我的刀盾」。</p>
- <p><b>观察河谷</b>　拖动旋转，双指或滚轮缩放。点「动物」观察当地动物。点「全岛」恢复视角。</p>
- <p><b>试建楼房</b>　选择区域后，连续点「建筑」逐级预览。达到最高等级后再点一次可收起模型。</p>
- <p><b>拍张照片</b>　切换时段，点相机隐藏界面，再保存画面。</p>
- <small>漫游独立于正式对局，返回大厅后选择「开始游戏」即可体验买地和建造。</small>
+ <small>河谷大富翁　/　自由漫游</small><h2>六区环岛导览</h2>
+ <p><b>漫游 64 站</b>　掷骰沿海岸出发，点地块或路线图可直接走过去。拖动镜头旋转，双指或滚轮缩放。</p>
+ <p><b>选旅伴</b>　从九名旅伴中选一位，点击「技能」看动作。奶蛙家族还可以一起学捧腹大笑。点左下角头像快速换人。</p>
+ <p><b>探险线</b>　跳到任意入口，带着伙伴进岛。在岔口选择营地或寻宝，和幼龙一起从另一出口回到海岸。</p>
+ <p><b>栖息地</b>　打开图册可直接看十四种动物，重复点「动物」轮换近景。</p>
+ <p><b>建筑和拍照</b>　选择区域后，连续点「建筑」可逐级预览和收起。按 P 或点相机进入拍照模式。</p>
+ <small>漫游不会改变对局存档。返回大厅开始对局，就能在经过岔口时做选择、解锁称号、建造和收租。</small>
  <form method="dialog"><button class="go">继续探索</button></form>
 </dialog>

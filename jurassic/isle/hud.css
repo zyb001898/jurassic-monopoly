@@ -1155,3 +1155,485 @@ dialog {
     display: none;
   }
 }
+
+/* Field guide and the in-world choices share a common directory. */
+#directoryKeys {
+  display: flex;
+  position: absolute;
+  top: 49%;
+  left: var(--edge);
+  translate: 0 -50%;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 22px;
+}
+#directoryKeys button {
+  display: flex;
+  gap: 4px;
+  flex-direction: column;
+  border-radius: 16px;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  width: 61px;
+  height: 64px;
+}
+#directoryKeys svg {
+  color: #ffda75;
+  width: 24px;
+  height: 24px;
+}
+#directoryKeys button:hover {
+  background: #fff2ab1f;
+}
+#directoryKeys button:disabled,
+#cast button:disabled,
+nav button:disabled {
+  opacity: 0.48;
+}
+#quality {
+  height: 48px;
+  padding: 0 15px;
+  font-size: 13px;
+}
+#quality b {
+  color: #ffdb79;
+}
+#laughBtn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #ffdf78;
+  padding: 5px 7px;
+  border-radius: 14px;
+  background: #fff2a91c;
+  font-size: 12px;
+}
+#place {
+  top: max(11.5vh, 87px);
+}
+#message {
+  top: 15%;
+  background: #124438f0;
+  box-shadow: 0 3px 12px #122a2059;
+  max-width: 90vw;
+}
+#outbound {
+  position: absolute;
+  left: 50%;
+  top: max(78px, 10vh);
+  translate: -50% 0;
+  padding: 5px 6px 5px 15px;
+  gap: 15px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+#outbound img {
+  width: 51px;
+  height: 35px;
+  object-fit: contain;
+  background: #ffedbe;
+  border-radius: 12px;
+}
+#stopJourney {
+  border-radius: 99px;
+  background: #ffdc79;
+  color: #224236;
+  padding: 7px 14px;
+}
+#fork {
+  position: absolute;
+  bottom: calc(var(--floor) + 94px);
+  left: 50%;
+  translate: -50% 0;
+  max-width: min(445px, 90vw);
+  width: 100%;
+  display: block;
+  padding: 18px 19px 13px;
+  text-align: center;
+}
+#fork small,
+#speciesFact small {
+  color: #ffd66a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+#fork strong {
+  display: block;
+  font-weight: 850;
+  font-size: 22px;
+}
+#fork p,
+#speciesFact p {
+  margin: 5px 0 12px;
+  line-height: 1.62;
+  font-size: 14px;
+}
+#fork > div {
+  display: flex;
+  gap: 10px;
+}
+#fork [data-route] {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-height: 65px;
+  background: #e0efd6;
+  border-radius: 16px;
+  color: #173b2b;
+  box-shadow: 0 3px #98ba98;
+  padding: 8px;
+}
+#fork [data-route='1'] {
+  background: #ffe291;
+  box-shadow: 0 3px #c8893b;
+}
+#fork [data-route] span {
+  font-size: 13px;
+  font-weight: 650;
+}
+#stopTrail {
+  margin-top: 15px;
+  font-size: 13px;
+  color: #d8ddc1;
+}
+#speciesFact {
+  position: absolute;
+  right: var(--edge);
+  top: 48%;
+  translate: 0 -50%;
+  display: block;
+  padding: 19px 21px 17px;
+  width: clamp(212px, 18.4vw, 295px);
+  background: linear-gradient(143deg, #204d40ed, #0c3c39ef);
+}
+#speciesFact b {
+  display: block;
+  font-size: 25px;
+  margin: 6px 0;
+}
+#speciesFact p {
+  color: #fffae7de;
+}
+#speciesFact button {
+  font-size: 13px;
+  padding: 8px 13px;
+  background: #ffe385;
+  color: #194c3f;
+  border-radius: 99px;
+}
+#directory {
+  width: min(804px, 93vw);
+  max-width: none;
+  padding: 25px 28px 29px;
+  max-height: 90dvh;
+  text-align: left;
+  background: radial-gradient(ellipse at 72% 0%, #fff3ca 2%, transparent 61%), #fff9eb;
+  border: 2px solid #e0c488;
+  box-shadow:
+    0 5px 0 #ad8555,
+    0 14px 89px #051c21b3;
+}
+#directory h2 {
+  font-size: 24px;
+  margin: 6px 0 16px;
+}
+#directory[data-tab='atlas'] {
+  width: min(842px, 97vw, 87vh);
+}
+#directory button:focus-visible {
+  outline: 3px solid #247565;
+  outline-offset: 2px;
+}
+#pages {
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 28px;
+  background: #e8e3c9;
+  margin-bottom: 17px;
+}
+#pages button {
+  padding: 9px 5px;
+  border-radius: 22px;
+  flex: 1;
+  font-size: 15px;
+}
+#pages [aria-pressed='true'] {
+  background: #1a5b4f;
+  color: #fff8e0;
+  box-shadow: 0 3px 6px #23594926;
+}
+#pagesBody:not(.atlas) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+#pagesBody button {
+  border-radius: 17px;
+  padding: 10px;
+  justify-content: start;
+  background: #fffcf4;
+  border: 1.5px solid #dfd9c4;
+  color: #183e32;
+  gap: 8px;
+  box-shadow: 0 2px #ddd4b8;
+  transition:
+    transform 0.18s,
+    border-color 0.18s;
+  min-width: 0;
+}
+#pagesBody button:hover {
+  border-color: #44927f;
+  filter: none;
+}
+#pagesBody button[aria-pressed='true'] {
+  border-color: #218073;
+  background: #e2f3dc;
+  box-shadow: 0 2px #85b598;
+}
+#pagesBody b {
+  font-size: 17px;
+  display: block;
+}
+#pagesBody small {
+  font-size: 12px;
+  font-weight: 600;
+  display: block;
+  margin-top: 4px;
+}
+#pagesBody.crew button {
+  text-align: left;
+}
+#pagesBody.crew img {
+  width: min(80px, 38%);
+  border-radius: 13px;
+}
+#pagesBody.trail,
+#pagesBody.field {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#pagesBody.trail button {
+  flex-direction: column;
+  padding: 19px 9px 10px;
+  border-top: 5px solid var(--dye);
+  gap: 3px;
+}
+#pagesBody.trail b {
+  color: var(--dye);
+  font-size: 19px;
+}
+#pagesBody.trail img {
+  width: 100%;
+  margin: auto;
+}
+#pagesBody.trail span {
+  font-size: 13px;
+  width: 100%;
+  font-weight: 720;
+}
+#pagesBody.trail strong {
+  display: block;
+  margin-top: 12px;
+  border-radius: 16px;
+  color: white;
+  background: var(--dye);
+  padding: 7px;
+}
+#pagesBody.trail p,
+#pagesBody.atlas p {
+  margin: 5px;
+  font-size: 13px;
+  grid-column: 1/-1;
+  line-height: 1.6;
+}
+#pagesBody.field button {
+  flex-direction: column;
+  gap: 0;
+}
+#pagesBody.field img {
+  width: 97%;
+  aspect-ratio: 440/288;
+  object-fit: contain;
+}
+#pagesBody.atlas svg {
+  height: auto;
+  width: 100%;
+  stroke: none;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+#pagesBody.atlas [data-place] {
+  cursor: pointer;
+}
+#pagesBody.atlas [data-place]:is(:focus, :hover) > circle:first-of-type {
+  stroke: #ed492e;
+  stroke-width: 6;
+}
+@media (max-width: 1820px) {
+  #regions {
+    top: max(89px, 11vh);
+  }
+}
+@media (max-width: 1130px) {
+  #directoryKeys button {
+    height: 52px;
+    width: 48px;
+    font-size: 11px;
+  }
+  #directoryKeys svg {
+    width: 19px;
+    height: 19px;
+  }
+  #quality {
+    height: 39px;
+    padding: 0 10px;
+  }
+  #quality span {
+    display: none;
+  }
+  #laughBtn {
+    font-size: 11px;
+    padding: 5px;
+  }
+}
+@media (max-width: 940px) {
+  #speciesFact {
+    display: none;
+  }
+  #directoryKeys button {
+    width: 44px;
+    height: 48px;
+  }
+  #directoryKeys {
+    border-radius: 17px;
+    padding: 4px;
+  }
+  #place {
+    top: max(70px, 10vh);
+  }
+  #message {
+    top: 18%;
+  }
+  #directory h2 {
+    font-size: 20px;
+  }
+  #directory {
+    padding: 18px;
+  }
+}
+@media (max-width: 700px) {
+  #pagesBody.crew:not(.atlas),
+  #pagesBody.trail:not(.atlas),
+  #pagesBody.field:not(.atlas) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  #pagesBody.crew button {
+    padding: 6px;
+    gap: 6px;
+  }
+  #pagesBody b {
+    font-size: 13px;
+  }
+  #pagesBody small {
+    font-size: 10px;
+  }
+  #pages button {
+    font-size: 12px;
+  }
+  #directory {
+    padding: 15px;
+  }
+  #directory h2 {
+    font-size: 18px;
+  }
+  #directoryKeys {
+    left: 10px;
+  }
+  #outbound {
+    font-size: 12px;
+    gap: 8px;
+  }
+  #laughBtn {
+    width: 29px;
+    padding: 5px 2px;
+    font-size: 10px;
+  }
+  #quality {
+    font-size: 10px;
+    height: 32px;
+    padding: 0 8px;
+  }
+  #regions {
+    top: 68px;
+  }
+  #fork {
+    bottom: calc(var(--floor) + 138px);
+  }
+  #fork p {
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #directoryKeys button {
+    height: 38px;
+    width: 44px;
+    font-size: 10px;
+    gap: 2px;
+  }
+  #directoryKeys svg {
+    width: 16px;
+    height: 16px;
+  }
+  #regions {
+    top: 9px;
+    left: 44%;
+  }
+  #fork {
+    bottom: calc(var(--floor) + 65px);
+    padding: 8px 12px;
+  }
+  #fork p {
+    font-size: 12px;
+    margin: 3px 0 7px;
+  }
+  #fork strong {
+    font-size: 16px;
+  }
+  #fork [data-route] {
+    min-height: 45px;
+    font-size: 13px;
+    padding: 4px;
+  }
+  #stopTrail {
+    margin-top: 9px;
+  }
+  #outbound,
+  #place {
+    top: 55px;
+  }
+}
+@media (max-width: 840px) and (max-height: 540px) {
+  #regions {
+    top: 55px;
+    left: 50%;
+  }
+}
+@media (max-width: 420px) {
+  .brand {
+    display: none;
+  }
+  .tools {
+    margin-left: 0;
+  }
+  #pagesBody.crew b {
+    font-size: 12px;
+  }
+}
+@media (max-width: 355px) {
+  #laughBtn {
+    display: none;
+  }
+}

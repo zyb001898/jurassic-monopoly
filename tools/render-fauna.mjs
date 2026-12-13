@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { SPECIES } from '../jurassic/species.js';
 const args = process.argv.slice(2),
@@ -23,6 +23,7 @@ renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.setClearColor(0,.0);
 const W=${W},H=${H},cols=${columns};
 renderer.setSize(W,H);
+window.cards={};
 document.body.style='padding:0;margin:0;display:grid;grid-template-columns:repeat('+cols+',1fr);background:#f4efe3;color:#144045';
 function take(id,index) {
  const scene=new T.Scene(),root=group(scene), a=creature(root,id);
@@ -57,6 +58,7 @@ function take(id,index) {
  scene.add(ground);
  ao(scene,.0,box.min.y-.03,0,5.75,2.59,.46);
  renderer.render(scene,camera);
+ if(${!!process.env.CARDS})window.cards[id]=renderer.domElement.toDataURL('image/webp',.956).split(',')[1];
  const f=document.createElement('div');
  f.style='position:relative;height:'+H+'px;overflow:hidden;background:radial-gradient(ellipse at 50% 63%,#fffdf1 8%,#f3ebdb 78%,#e9dfcb);box-shadow:inset 0 0 0 2px #fffcf3';
  const img=document.createElement('img');img.src=renderer.domElement.toDataURL();
@@ -74,7 +76,10 @@ const code = await build({
   minify: true,
   target: 'es2021',
 });
-const b = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+});
 try {
   const p = await b.newPage({
     viewport: { width: W * columns, height: H * Math.ceil(species.length / columns) },
@@ -87,6 +92,12 @@ try {
   await p.addScriptTag({ content: code.outputFiles[0].text });
   await p.evaluate(() => Promise.all(Array.from(document.images, (i) => i.decode())));
   await p.screenshot({ path: target });
+  if (process.env.CARDS) {
+    await mkdir(process.env.CARDS, { recursive: true });
+    const cards = await p.evaluate(() => window.cards);
+    for (const id of species)
+      await writeFile(process.env.CARDS + '/' + id + '.webp', Buffer.from(cards[id], 'base64'));
+  }
   console.log(target);
 } finally {
   await b.close();
