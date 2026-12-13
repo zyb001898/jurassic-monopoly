@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edges, ground, homes, venues, nearestPath } from '../jurassic/isle/landscape.js';
+import { stoneArch } from '../jurassic/isle/terrain.js';
 import { pathHeight } from '../jurassic/isle/paths.js';
 import { places, walkPath } from '../jurassic/isle/route.js';
 import { resolveQuality } from '../jurassic/isle/quality.js';
@@ -60,4 +61,35 @@ test('绘制质量按设备自动选择，显式精细模式保留阴影与景�
     assert.equal(resolveQuality('cinema', sw).finish, true);
     assert.equal(resolveQuality('cinema', sw).samples, 4);
   }
+});
+
+test('石拱两侧深入坡面，拱心贯通，岩层不会拦住栈道', () => {
+  const geo = stoneArch(),
+    v = geo.attributes.position;
+  const sides = new Map();
+  for (let k = 0; k < geo.index.count; k += 3)
+    for (let j = 0; j < 3; j++) {
+      const a = geo.index.getX(k + j),
+        b = geo.index.getX(k + ((j + 1) % 3));
+      if (!sides.delete(b + ',' + a)) sides.set(a + ',' + b, a);
+    }
+  // Only the two unsealed edges of the continuous arch are underground.
+  const bases = [0, 0];
+  for (const i of sides.values()) {
+    const x = v.getX(i),
+      z = v.getZ(i);
+    assert.ok(v.getY(i) < ground(x, z));
+    bases[Number(x > 6.8)]++;
+  }
+  assert.ok(bases[0] > 10 && bases[0] === bases[1]);
+  for (let i = 0; i < v.count; i++) {
+    const x = v.getX(i),
+      y = v.getY(i),
+      z = v.getZ(i);
+    const n = nearestPath(x, z);
+    if (y > n.height + 0.51) assert.ok(n.distance > 0.89);
+    if (Math.abs(x - 6.8) < 0.55) assert.ok(y - ground(x, z) > 2.4);
+    for (const key of ['normal', 'color']) assert.ok(Number.isFinite(geo.attributes[key].getX(i)));
+  }
+  geo.dispose();
 });

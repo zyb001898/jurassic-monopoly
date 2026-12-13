@@ -17,7 +17,8 @@ import {
 } from './kit.js';
 export const times = [
   {
-    sky: '#32ade8',
+    sky: '#449ee1',
+    dawn: '#c1e7ee',
     haze: '#ffefc1',
     mist: '#a6d8e1',
     sun: '#fff0ce',
@@ -32,7 +33,8 @@ export const times = [
     angle: [-9, 13, 6],
   },
   {
-    sky: '#9b79bc',
+    sky: '#8c74bc',
+    dawn: '#ffd49e',
     haze: '#ffcc88',
     mist: '#ffc6a0',
     sun: '#ffb672',
@@ -48,6 +50,7 @@ export const times = [
   },
   {
     sky: '#10173d',
+    dawn: '#394c85',
     haze: '#5e699c',
     mist: '#223862',
     sun: '#87bdff',
@@ -68,11 +71,24 @@ export const tide = {
   dark: { value: 0 },
   dusk: { value: 0 },
   sky: { value: new T.Color() },
+  dawn: { value: new T.Color() },
+  sunPath: { value: vec() },
   haze: { value: new T.Color() },
   raw: { value: new T.Color() },
   water: { value: new T.Color() },
   deep: { value: new T.Color() },
 };
+// The water and the sky use exactly the same colour at the horizon.
+// This keeps a close-up from revealing the edge of the sea on the far plane.
+const atmosphereGLSL = `
+ uniform vec3 dawn, sunPath;
+ vec3 skyline(vec3 d){
+   vec3 col=mix(dawn,sky,smoothstep(-.068,.31,d.y));
+   float r=length(d-sunPath);
+   col=mix(col,haze,.42*exp(-r*2.4)*(1.-dark));
+   col+=mix(vec3(1.,.78,.44),vec3(.27,.4,.85),dark)*(.39+.46*dusk)*exp(-r*9.);
+   return col;
+ }`;
 function skyBox() {
   const m = new T.ShaderMaterial({
     uniforms: tide,
@@ -80,19 +96,51 @@ function skyBox() {
     depthWrite: false,
     vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform vec3 sky,haze; uniform float t,dark,dusk; varying vec3 v;
+  ${atmosphereGLSL}
   float hash(vec2 p){return fract(sin(dot(p,vec2(12.898,78.233)))*43758.5453);}
+  // Soft, sunlit trade-wind clouds. Each row wraps all the way around the
+  // sphere and drifts at its own speed, including across the atan seam.
+  float lobe(vec2 p,vec2 bounds){return 1.-length(p/bounds);}
+  vec3 clouds(vec3 col,vec3 d,float az,float n,float row,float phase){
+    float q=az*n+phase;
+    float u=fract(q)-.5;
+    float r=hash(vec2(mod(floor(q),n),row));
+    float h=.017+row*.046+.032*r;
+    vec2 p=vec2(u,(d.y-h)*n*.201);
+    p.x+=.04*sin(p.y*6.+r*17.);
+    float k=.79+.2*r;
+    float s=lobe(p-vec2(-.187,0.),vec2(.175,.092)*k);
+    s=max(s,lobe(p-vec2(.192,.024),vec2(.165,.114)*k));
+    s=max(s,lobe(p-vec2(-.039,.035),vec2(.21,.145+.073*r)*k));
+    s=max(s,lobe(p-vec2(.103,.077),vec2(.135,.11)*k));
+    s=min(s,5.*(p.y+.052+.013*cos(u*13.)));
+    float cover=smoothstep(-.05,.067,s)*smoothstep(.108,.36,r)*smoothstep(.002,.039,d.y);
+    float edge=smoothstep(-.015,.151,p.y)+.12*(1.-smoothstep(.01,.36,s));
+    vec3 bottom=mix(vec3(.68,.83,.94),vec3(.662,.402,.428),dusk);
+    vec3 sunlit=mix(vec3(1.,.982,.935),vec3(1.,.751,.398),dusk);
+    vec3 c=mix(bottom,sunlit,min(edge,1.));
+    c=mix(c,vec3(.109,.152,.308)*(.43+.42*edge),dark);
+    return mix(col,c,cover*(.77-.19*row-.36*dark));
+  }
   void main(){
-   vec3 d=normalize(v);float a=smoothstep(-.223,-.048,d.y);
-   vec3 col=mix(haze,sky,a);
-   vec2 uv=d.xy/max(.1,-d.z);
-   vec2 center=vec2(-.19,-.105);
-   float r=length(uv-center);
-   col+=vec3(1.,.79,.39)*.28*exp(-r*10.)*(1.-dark);
-   float moon=smoothstep(.021,.022,length(uv-center-vec2(.011,.008)));
-   col+=mix(vec3(1.,.77,.48)*(.73+.43*dusk),vec3(1.,.93,.72)*moon,dark)*(1.-smoothstep(.023,.024,r));
-   col+=vec3(.24,.45,1.)*.32*dark*exp(-r*31.);
-   vec2 cell=uv*77.;float k=hash(floor(cell));float l=length(fract(cell)-.5);
-   col+=dark*vec3(.9,.97,1.)*smoothstep(.949,1.,k)*(1.-smoothstep(.015,.17,l))*(1.5+sin(t*1.44+k*553.))*(1.-step(-.01,d.z));
+   vec3 d=normalize(v);
+   vec3 col=skyline(d);
+   if(d.y>0.){
+     float r=length(d-sunPath);
+     float moon=smoothstep(.021,.023,length(d-sunPath-vec3(.008,.009,-.009)));
+     col+=mix(vec3(1.,.878,.579),vec3(1.,.93,.72)*moon,dark)*(1.-smoothstep(.022,.024,r));
+     if(dark>0.){
+       vec2 cell=d.xz/(1.+d.y)*94.;
+       float k=hash(floor(cell)), l=length(fract(cell)-.5);
+       col+=dark*vec3(.9,.97,1.)*smoothstep(.92,1.,k)*(1.-smoothstep(.012,.159,l))*
+         (1.2+.62*sin(t*1.44+k*553.))*smoothstep(.002,.073,d.y);
+     }
+     if(d.y<.39){
+       float az=atan(d.x,d.z)/6.2831853;
+       col=clouds(col,d,az,12.,1.,.038+t*.0025);
+       col=clouds(col,d,az,22.,.0,.41+t*.0037);
+     }
+   }
    gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>
   }`,
@@ -102,6 +150,41 @@ function skyBox() {
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   return sky;
+}
+
+// Preserve a little contrast on the outlying islets even when the close
+// camera is fogging the inland scenery. Their bases fade into the same sea.
+export function isletMaterial() {
+  return new T.ShaderMaterial({
+    uniforms: tide,
+    vertexColors: true,
+    side: T.DoubleSide,
+    vertexShader: `
+      varying vec3 vColor,vPos;
+      void main(){
+        vPos=(modelMatrix*vec4(position,1.)).xyz;
+        vColor=color*(.76+.34*dot(normal,normalize(vec3(-.37,1.,.45))));
+        gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 sky,haze,deep; uniform float dark,dusk;
+      varying vec3 vColor,vPos;
+      ${atmosphereGLSL}
+      void main(){
+        vec3 v=vPos-cameraPosition;
+        float depth=length(v);
+        float sun=1.-dark*.77-dusk*.19;
+        float luma=dot(vColor,vec3(.2126,.7152,.0722));
+        vec3 shaded=mix(vColor,vec3(luma)*vec3(.46,.866,1.),.6)*sun;
+        float altitude=smoothstep(.012,1.22,vPos.y);
+        float mist=smoothstep(25.,107.,depth);
+        vec3 air=skyline(normalize(v));
+        vec3 col=mix(shaded,mix(deep,air,.25+.75*mist),.52+.473*mist);
+        col=mix(col,air,.13*(1.-altitude));
+        gl_FragColor=vec4(col,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 export function atmosphere() {
   const sky = skyBox();
@@ -138,7 +221,7 @@ export function atmosphere() {
       b = times[f + 1],
       u = x - f;
     const C = (dst, k) => dst.set(a[k]).lerp(c.set(b[k]), u);
-    for (const k of ['sky', 'haze', 'raw', 'water', 'deep']) C(tide[k].value, k);
+    for (const k of ['sky', 'haze', 'dawn', 'raw', 'water', 'deep']) C(tide[k].value, k);
     C(world.fog.color, 'mist');
     C(key.color, 'sun');
     C(hemi.color, 'top');
@@ -151,6 +234,7 @@ export function atmosphere() {
     hemi.intensity = mix(a.hemi, b.hemi, u);
     rim.intensity = 1.31 + 0.59 * dusk - 0.4 * night;
     fill.intensity = 0.42 - 0.34 * night;
+    tide.sunPath.value.set(-0.94, 0.151 - 0.103 * dusk, -0.34).normalize();
     tide.dark.value = night;
     tide.dusk.value = dusk;
     lamp.intensity = 11 * (night + 0.16 * dusk);
@@ -172,6 +256,7 @@ export function water(sea = false) {
  uniform float t,dark,dusk;
  uniform vec3 raw,deep,water,sky,haze;uniform sampler2D coastMap;
  varying vec3 wp;varying vec2 vUv;
+ ${atmosphereGLSL}
  float hash(vec2 v){return fract(sin(dot(v,vec2(27.1,65.191)))*4434.91);}
  float noise(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}
  void main(){
@@ -205,10 +290,20 @@ export function water(sea = false) {
   float lace=1.-smoothstep(.05,.16+.2*v,abs(breakR-.35));
   float wake=1.-smoothstep(.02,.125,abs(breakR-1.17-.16*band));
   surf=mix(surf,water,.83*lace+.49*wake*smoothstep(.21,.51,swell));
-  float d=length(cameraPosition-wp);
-  float mist=smoothstep(35.,90.,d)*smoothstep(36.,73.,radius);
-  float aerial=smoothstep(72.,106.,cameraPosition.y);
-  col=mix(surf, mix(sky,haze,.61),mist*(1.-.9*aerial*(1.-smoothstep(145.,288.,radius))));`
+  vec3 eye=wp-cameraPosition;
+  float d=length(eye);
+  vec3 dir=eye/d;
+  // Long ripples of reflected daylight, fire-gold at sunset.
+  float reflectSun=max(0.,dot(normalize(dir.xz+vec2(1e-6)),normalize(sunPath.xz)));
+  float grazing=pow(1.-min(1.,abs(dir.y)),3.);
+  float glare=pow(reflectSun,63.)*grazing;
+  float jitter=smoothstep(.51,.862,.48*w+.31*v+.21*u);
+  surf=mix(surf,skyline(dir),(.18+.24*u)*grazing);
+  surf+=mix(vec3(1.,.882,.524),vec3(.313,.593,1.),dark)*glare*(.09+.76*jitter)*(1.+.6*dusk);
+  float mist=smoothstep(35.,96.,d)*smoothstep(36.,79.,radius);
+  float aerial=smoothstep(49.,106.,cameraPosition.y);
+  float blend=mist*(1.-.94*aerial*(1.-smoothstep(145.,288.,radius)));
+  col=mix(surf,skyline(dir),blend);`
        : ''
    }
   gl_FragColor=vec4(col,1.);

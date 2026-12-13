@@ -28,7 +28,7 @@ import {
   ao,
   clamp,
 } from './kit.js';
-import { water, falls, fireflies, tide } from './weather.js';
+import { water, falls, fireflies, tide, isletMaterial } from './weather.js';
 import { radial, angleOf, radius, diff } from './route.js';
 import {
   coastline,
@@ -470,22 +470,84 @@ function canyon() {
       );
     }
   }
-  // Naturally eroded arch beyond the high nest.
-  const ribs = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i * pi) / 8;
-    ribs.push([6.872 + 1.915 * cos(a), 3.817 + 3.11 * sin(a), -7.835 + 0.365 * cos(a)]);
-  }
-  pipe(g, '#bf542e', ribs, [0.768, 0.694, 0.515, 0.391, 0.361, 0.451, 0.472, 0.623, 0.827], 24, 11);
-  pipe(
-    g,
-    '#ed9c44',
-    ribs.map(([x, y, z]) => [x, y + 0.192, z + 0.161]),
-    0.284,
-    24,
-    9,
-  );
+  mesh(g, stoneArch(), '#ffffff');
   bake(g);
+}
+
+// Sandstone has horizontal, discontinuous sediment bands. The arch grows
+// out of the hillside at both ends, with a broader darker foot, undercut
+// sides and a hard sunlit cap. Angles run through the crest in one mesh.
+const rockPalette = ['#8b3c34', '#ad4931', '#ce6033', '#de773e', '#f2a453', '#ffcb7f'].map(
+  (c) => new T.Color(c),
+);
+export function stoneArch() {
+  const v = [],
+    ix = [],
+    colors = [];
+  const slices = 86,
+    sides = 27;
+  const dx = 1.893,
+    dz = 0.366,
+    cx = 6.872,
+    cz = -7.835;
+  const footR = ground(cx + dx, cz + dz) - 0.891,
+    footL = ground(cx - dx, cz - dz) - 0.914;
+  const crown = (a) => {
+    const h = Math.sqrt(Math.max(0, sin(a)));
+    const foot = mix(footL, footR, (cos(a) + 1) * 0.5);
+    const shoulder = 0.15 * sin(5 * a + 0.77) + 0.089 * cos(9 * a - 0.58);
+    return foot + (6.962 - foot + shoulder) * (0.72 * sin(a) + 0.28 * h);
+  };
+  for (let i = 0; i <= slices; i++) {
+    const a = (0.5 - 0.5 * cos((pi * i) / slices)) * pi,
+      sa = sin(a),
+      ca = cos(a);
+    const y = crown(a),
+      x = cx + dx * ca + 0.092 * sin(4 * a),
+      z = cz + dz * ca + 0.122 * sa;
+    const vert = crown(Math.min(pi, a + 0.005)) - crown(Math.max(0, a - 0.005)),
+      horiz = 0.01 * dx * sa,
+      inv = 1 / Math.hypot(vert, horiz);
+    const foot = 1 - smooth((y - 2.28) / 2.676);
+    const radius = 0.431 + 0.13 * ca * ca + 0.381 * foot + 0.151 * Math.pow(sa, 6);
+    for (let j = 0; j < sides; j++) {
+      const b = (j * TAU) / sides;
+      const wrinkled =
+        1 + 0.091 * sin(5 * b + ca * 2) + 0.077 * cos(3 * b - sa * 3) + 0.036 * sin(7 * b + y * 0.7);
+      const h = y + 0.057 * sin(x * 2.103) + 0.036 * cos(b * 2.4);
+      const band = 0.049 * sin(h * 17) + 0.044 * sin(h * 7.03 + 0.803) + 0.073 * cos(4.11 * h);
+      const r = radius * (wrinkled + band * abs(ca) + 0.12 * cos(6 * a));
+      const bx = cos(b),
+        bz = sin(b);
+      const offset = r * bx * (1 + 0.18 * abs(bz));
+      const X = x + offset * vert * inv,
+        Y = y + offset * horiz * inv,
+        Z = z + r * bz * (1 + 0.26 * abs(bx));
+      v.push(X, Y, Z);
+      const layer = Y + 0.044 * cos(X * 3.24) + 0.072 * sin(Z * 1.427);
+      const cap = smooth((layer - 7.017) * 3.9);
+      const relief =
+        0.334 * sin(layer * 13.63) + 0.347 * cos(layer * 6.54 + 1.73) + 0.165 * sin(layer * 29.5);
+      const ridge = smooth((sin(layer * 8.477 + 0.419) - 0.795) / 0.205);
+      const value = clamp(
+        2.02 + relief + 1.075 * ridge + 0.626 * bx - 0.46 * foot + 0.78 * band + cap * 2.15,
+        0,
+        4.999,
+      );
+      const k = Math.floor(value);
+      const color = rockPalette[k]
+        .clone()
+        .lerp(rockPalette[k + 1], value - k)
+        .multiplyScalar(0.92 - 0.15 * foot + 0.13 * bx);
+      colors.push(color.r, color.g, color.b);
+      if (i) {
+        const here = i * sides + j,
+          next = i * sides + ((j + 1) % sides);
+        ix.push(here - sides, here, next, next, next - sides, here - sides);
+      }
+    }
+  }
+  return surface(v, ix, null, colors);
 }
 
 function plants() {
@@ -597,7 +659,8 @@ function plants() {
 }
 
 function horizon() {
-  const islands = group();
+  const islands = group(),
+    pigment = isletMaterial();
   for (let j = 0; j < 24; j++) {
     const g = group(islands);
     const a = j * 2.4,
@@ -626,7 +689,9 @@ function horizon() {
     );
     for (let k = 0; k < 2; k++)
       tree(g, x + 0.658 * cos(k * 2), h - 0.41, z + 0.61 * sin(k * 2), rand(0.617, 0.995), 1);
-    bake(g, false);
+    const outcrop = bake(g, false);
+    outcrop.material.dispose();
+    outcrop.material = pigment;
   }
   return islands;
 }
