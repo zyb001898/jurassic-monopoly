@@ -65,6 +65,32 @@ const tones = {
     [600, 860, 0.12],
   ],
 };
+// The live game and the offline model reel share the contact times.
+export function scheduleCue(ctx, kind, start, pending = new Set()) {
+  const notes = [];
+  let at = start,
+    beat = 0;
+  for (const [from, to, len] of tones[kind === 'shieldRent' || kind === 'scale' ? 'guard' : kind] || []) {
+    if (kind === 'bowl') at = start + KNOCKS[beat++];
+    const osc = ctx.createOscillator(),
+      gain = ctx.createGain();
+    osc.type = ['bowl', 'coin', 'chirp'].includes(kind) ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + len);
+    gain.gain.setValueAtTime(0.001, at);
+    gain.gain.exponentialRampToValueAtTime(kind === 'step' ? 0.028 : 0.105, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + len);
+    osc.connect(gain).connect(ctx.destination);
+    pending.add(osc);
+    notes.push(osc);
+    osc.onended = () => pending.delete(osc);
+    osc.start(at);
+    osc.stop(at + len + 0.02);
+    at += len + 0.025;
+  }
+  return notes;
+}
+
 export function soundBank() {
   let ctx,
     enabled = true;
@@ -100,27 +126,7 @@ export function soundBank() {
     play(kind, delay = 0) {
       if (!enabled || !ctx || ctx.state !== 'running') return;
       const start = ctx.currentTime + 0.008 + delay;
-      const notes = [];
-      let at = start,
-        beat = 0;
-      for (const [from, to, len] of tones[kind === 'shieldRent' || kind === 'scale' ? 'guard' : kind] || []) {
-        if (kind === 'bowl') at = start + KNOCKS[beat++];
-        const osc = ctx.createOscillator(),
-          gain = ctx.createGain();
-        osc.type = ['bowl', 'coin', 'chirp'].includes(kind) ? 'sine' : 'triangle';
-        osc.frequency.setValueAtTime(from, at);
-        osc.frequency.exponentialRampToValueAtTime(to, at + len);
-        gain.gain.setValueAtTime(0.001, at);
-        gain.gain.exponentialRampToValueAtTime(kind === 'step' ? 0.028 : 0.105, at + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.001, at + len);
-        osc.connect(gain).connect(ctx.destination);
-        pending.add(osc);
-        notes.push(osc);
-        osc.onended = () => pending.delete(osc);
-        osc.start(at);
-        osc.stop(at + len + 0.02);
-        at += len + 0.025;
-      }
+      const notes = scheduleCue(ctx, kind, start, pending);
       return () => silence(notes);
     },
   };
