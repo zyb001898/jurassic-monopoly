@@ -18,6 +18,7 @@ import {
   canvasTexture,
   bake,
 } from './kit.js';
+import { archway, porthole, balustrade, ridgeTiles, lagoonGlass, skylight, candle } from './joinery.js';
 import { SEATS } from '../park.js';
 
 const ink = '#133f38',
@@ -42,15 +43,60 @@ function propertyModel(tower, t, n, color) {
       cube(tower, rim, 0, y + 0.129, 0, 0.655, 0.061, 0.64, 0.025);
       for (const x of [-1, 1]) cube(tower, wood, x * 0.275, y, 0.305, 0.042, 0.32, 0.048);
     }
-    for (const k of [-1, 1]) {
-      const z = t.group === 4 ? 0.266 : 0.304;
-      const window = group(tower, 0.125 * k, y, z);
-      if (t.group === 4) window.rotation.y = k * 0.409;
-      cube(window, ink, 0, 0, 0, 0.184, 0.182, 0.046, 0.018);
-      cube(window, i % 2 ? '#ffdb79' : '#76dadd', 0, 0.006, 0.023, 0.122, 0.109, 0.042, 0.013);
+    const light = (i + t.id) % 3 ? lagoonGlass : candle;
+    if (!i) {
+      archway(tower, 0, y - 0.004, t.group === 4 ? 0.326 : 0.303, 0.197, 0.267, {
+        frame: ink,
+        door: true,
+        light,
+      });
+      for (const s of [-1, 1]) {
+        const x = s * 0.203;
+        const z = t.group === 4 ? 0.247 : 0.323;
+        cube(tower, wood, x, y + 0.018, z, 0.057, 0.115, 0.056);
+        cube(tower, candle, x, y + 0.016, z + 0.023, 0.042, 0.076, 0.037);
+      }
+      cube(tower, '#f6c987', 0, 0.051, 0.362, 0.289, 0.049, 0.106, 0.014);
+    } else if (t.group === 4) {
+      for (const k of [-1, 1])
+        porthole(tower, 0.126 * k, y, 0.289, 0.097, ink, light).rotation.y = k * 0.404;
+    } else if (t.group === 1 || t.group === 0 || t.group === 5) {
+      for (const k of [-1, 1])
+        archway(tower, 0.122 * k, y - 0.009, 0.298, 0.161, 0.216, { light, frame: ink });
+      if ((i === n - 1 || (i % 2 && t.group === 1)) && !t.meal)
+        balustrade(tower, 0, y - 0.13, 0.387, 0.576, 0.092, 5, wood, ivory);
+    } else {
+      // Vertical, deeply recessed windows on the canyon towers. Horizontal
+      // copper-framed strip windows distinguish the geothermal lodges.
+      if (t.group === 2) {
+        for (const k of [-1, 0, 1]) {
+          cube(tower, wood, k * 0.164, y, 0.301, 0.117, 0.215, 0.041);
+          cube(tower, light, k * 0.164, y, 0.324, 0.079, 0.167, 0.023);
+          cube(tower, ivory, k * 0.164, y + 0.082, 0.344, 0.112, 0.042, 0.046);
+        }
+      } else {
+        cube(tower, ink, 0, y, 0.309, 0.493, 0.169, 0.043);
+        for (let k = -1; k <= 1; k++) cube(tower, light, k * 0.149, y, 0.33, 0.125, 0.119, 0.021);
+        cube(tower, '#ed9950', 0, y - 0.093, 0.319, 0.515, 0.026, 0.05);
+      }
     }
-    if (t.group === 1)
-      for (let j = -1; j <= 1; j++) cube(tower, '#ffcb7d', 0.18 * j, y - 0.113, 0.337, 0.063, 0.119, 0.055);
+    for (const k of [-1, 1]) {
+      const wing = group(tower, k * (t.group === 4 ? 0.318 : 0.302), y, 0);
+      wing.rotation.y = (k * pi) / 2;
+      if (t.group === 1) {
+        for (const d of [-1, 1])
+          rod(wing, wood, [d * 0.234, -0.141, 0], [-d * 0.231, 0.122, 0], 0.018, 0.019, 6);
+      } else if (t.group === 4 || t.group === 5) {
+        porthole(wing, 0, 0, 0, 0.087, t.group === 4 ? ink : rim, skylight);
+      } else {
+        cube(wing, wood, 0, 0, 0, 0.298, 0.158, 0.029);
+        for (const s of [-1, 1]) cube(wing, light, s * 0.067, 0, 0.018, 0.111, 0.12, 0.024);
+      }
+    }
+    if (t.group !== 4) {
+      cube(tower, wood, 0, y, -0.299, 0.216, 0.164, 0.027);
+      cube(tower, light, 0, y, -0.325, 0.155, 0.112, 0.025);
+    }
   }
   if (!n) return;
   const cap = group(tower, 0, roof, 0);
@@ -61,16 +107,28 @@ function propertyModel(tower, t, n, color) {
       cube(cap, c, k * 0.1, 0.067, 0.359, 0.102, 0.056, 0.288, 0.019).rotation.x = 0.42;
       ball(cap, c, k * 0.1, 0.001, 0.489, 0.052, 0.063, 0.042, 7);
     }
-    cyl(cap, '#a85823', 0, 0.198, 0, 0.219, 0.226, 0.083, 12);
-    ball(cap, gold, 0, 0.257, 0, 0.225, 0.095, 0.225, 10);
+    if (t.tag === 'cafe') {
+      cyl(cap, ivory, 0, 0.249, 0, 0.183, 0.128, 0.193, 20);
+      cyl(cap, '#6b3a25', 0, 0.346, 0, 0.146, 0.144, 0.011, 20);
+      ring(cap, ivory, 0, 0.34, 0, 0.167, 0.023, 18);
+      ring(cap, ivory, 0.179, 0.257, 0, 0.067, 0.021, 14).rotation.x = 0;
+    } else {
+      for (const [i, c] of ['#f8a839', '#743e25', '#8ca626', '#fdca40'].entries())
+        cyl(cap, c, 0, 0.172 + i * 0.04, 0, 0.219, 0.229, 0.042, 16);
+      ball(cap, gold, 0, 0.32, 0, 0.221, 0.098, 0.221, 16);
+    }
   } else if (t.group === 0) {
     cyl(cap, wood, 0, 0.016, 0, 0.549, 0.549, 0.074, 4).rotation.y = pi / 4;
     cyl(cap, rim, 0, 0.181, 0, 0.098, 0.58, 0.311, 4).rotation.y = pi / 4;
+    for (const s of [-1, 1])
+      for (const k of [-1, 1])
+        rod(cap, '#db6236', [s * 0.41, 0.029, k * 0.41], [s * 0.066, 0.344, k * 0.066], 0.025, 0.017, 8);
     cube(cap, ink, -0.196, 0.26, -0.119, 0.114, 0.262, 0.126, 0.02);
+    cube(cap, ivory, -0.196, 0.394, -0.119, 0.151, 0.059, 0.156, 0.013);
   } else if (t.group === 1) {
-    for (const x of [-1, 1])
-      cube(cap, rim, x * 0.185, 0.158, 0, 0.591, 0.1, 0.762, 0.021).rotation.z = -x * 0.837;
-    cube(cap, wood, 0, 0.351, 0, 0.105, 0.115, 0.779, 0.034);
+    cyl(cap, '#e4b572', 0, 0.148, 0, 0.013, 0.461, 0.34, 4).rotation.y = pi / 4;
+    ridgeTiles(cap, 0.185, 0.158, 0.771, 0.837, 0.591, rim, '#165843');
+    porthole(cap, 0, 0.098, 0.34, 0.076, wood, skylight);
   } else if (t.group === 2) {
     cube(cap, wood, 0, 0.032, 0, 0.764, 0.101, 0.742, 0.023);
     for (let i = -1; i <= 1; i++)
@@ -85,14 +143,31 @@ function propertyModel(tower, t, n, color) {
     }
   } else if (t.group === 4) {
     cyl(cap, rim, 0, 0.044, 0, 0.412, 0.412, 0.1, 12);
-    cyl(cap, gold, 0, 0.216, 0, 0.176, 0.177, 0.24, 8);
+    cyl(cap, candle, 0, 0.216, 0, 0.176, 0.177, 0.24, 12);
+    ring(cap, ink, 0, 0.155, 0, 0.358, 0.022, 21);
+    for (let i = 0; i < 8; i++)
+      cyl(cap, ink, 0.358 * sin((i * pi) / 4), 0.116, 0.358 * cos((i * pi) / 4), 0.014, 0.018, 0.104, 6);
     for (const x of [-1, 1])
       for (const z of [-1, 1]) cyl(cap, ink, x * 0.136, 0.201, z * 0.136, 0.022, 0.022, 0.216, 6);
     cyl(cap, '#ee452f', 0, 0.393, 0, 0.061, 0.331, 0.17, 8);
   } else {
     cyl(cap, ink, 0, 0.041, 0, 0.398, 0.399, 0.1, 12);
     ball(cap, rim, 0, 0.054, 0, 0.358, 0.319, 0.358, 16);
-    ring(cap, gold, 0, 0.139, 0, 0.349, 0.026, 16);
+    ring(cap, gold, 0, 0.139, 0, 0.349, 0.026, 24);
+    for (let k = 0; k < 8; k++) {
+      const a = k * pi * 0.25;
+      pipe(
+        cap,
+        '#ffc876',
+        Array.from({ length: 7 }, (_, j) => {
+          const u = (j * pi) / 12;
+          return [0.361 * cos(u) * sin(a), 0.055 + 0.319 * sin(u), 0.361 * cos(u) * cos(a)];
+        }),
+        0.009,
+        10,
+        5,
+      );
+    }
     cube(cap, ivory, 0, 0.282, 0.146, 0.089, 0.231, 0.214, 0.044).rotation.x = 0.59;
   }
   cube(tower, color, 0, 0.019, 0, 0.712, 0.068, 0.711, 0.021);

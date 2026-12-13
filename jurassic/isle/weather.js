@@ -13,6 +13,7 @@ import {
   max,
   surface,
   lamps,
+  windowLight,
   motions,
 } from './kit.js';
 export const times = [
@@ -235,6 +236,7 @@ export function atmosphere() {
     rim.intensity = 1.31 + 0.59 * dusk - 0.4 * night;
     fill.intensity = 0.42 - 0.34 * night;
     tide.sunPath.value.set(-0.94, 0.151 - 0.103 * dusk, -0.34).normalize();
+    windowLight.value = night * 1.863 + dusk * 0.674;
     tide.dark.value = night;
     tide.dusk.value = dusk;
     lamp.intensity = 11 * (night + 0.16 * dusk);

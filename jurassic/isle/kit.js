@@ -294,6 +294,32 @@ export function luminous(c = '#ffcd55', night = '#fff1a0', day = 0.12) {
   lamps.push({ mat, day });
   return mat;
 }
+// A facade is one draw call even if it has dozens of windows. Only its
+// pane vertices pick up the amber night light. There is no per-lot lamp
+// subscription to release on sale.
+export const windowLight = { value: 0 };
+export function windowGlass(color, gain = 1) {
+  const glass = glaze(color);
+  glass.userData.windowGlow = gain;
+  return glass;
+}
+function lightPanes(material) {
+  const original = material.onBeforeCompile;
+  material.customProgramCacheKey = () => 'park-lit-windows-v1';
+  material.onBeforeCompile = (shader) => {
+    original(shader);
+    shader.uniforms.evening = windowLight;
+    shader.vertexShader =
+      'attribute float pane; varying float warm;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n warm=pane;');
+    shader.fragmentShader =
+      'uniform float evening; varying float warm;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.0,0.447,0.109)*warm*evening;',
+      );
+  };
+}
 // Freeze rigid pieces into one mesh in parent space. Animated joints are left intact.
 export function bake(root, shadow = true, skip = new Set()) {
   root.updateWorldMatrix(true, true);
@@ -312,6 +338,7 @@ export function bake(root, shadow = true, skip = new Set()) {
   }
   walk(root);
   if (!items.length) return;
+  const panes = items.some((o) => o.material.userData.windowGlow) ? new Float32Array(nv) : null;
   const xyz = new Float32Array(nv * 3),
     nor = new Float32Array(nv * 3),
     rgb = new Float32Array(nv * 3),
@@ -327,6 +354,8 @@ export function bake(root, shadow = true, skip = new Set()) {
       ns = g.attributes.normal,
       cv = g.attributes.color,
       c = el.material.color;
+    if (panes && el.material.userData.windowGlow)
+      panes.fill(el.material.userData.windowGlow, vo, vo + src.count);
     matrix.multiplyMatrices(inv, el.matrixWorld);
     normal.getNormalMatrix(matrix);
     for (let j = 0; j < src.count; j++) {
@@ -354,5 +383,9 @@ export function bake(root, shadow = true, skip = new Set()) {
   const m = mesh(root, g, glaze(0xffffff, true));
   m.castShadow = m.receiveShadow = shadow;
   m.material.userData.bake = false;
+  if (panes) {
+    g.setAttribute('pane', new T.BufferAttribute(panes, 1));
+    lightPanes(m.material);
+  }
   return m;
 }

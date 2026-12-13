@@ -23,6 +23,7 @@ import {
   ao,
   plaque,
 } from './kit.js';
+import { archway, balustrade, lagoonGlass, skylight } from './joinery.js';
 const wood = '#85472c',
   cedar = '#ae6439',
   pine = '#154d43',
@@ -184,8 +185,14 @@ function ropeway() {
 const glass = luminous('#8ad2da', '#ffad32', 0.045),
   honey = luminous('#ffd54b', '#ff9911', 0.35);
 function sign(g, name, y, z, w = 2.01) {
+  cube(g, wood, 0, y, z - 0.048, w + 0.121, 0.611, 0.129, 0.058);
+  cube(g, gold, 0, y, z - 0.018, w + 0.065, 0.546, 0.106, 0.047);
   cube(g, pine, 0, y, z, w, 0.487, 0.104, 0.039);
-  plaque(g, name, 0, y, z + 0.06, w * 0.91, 0.414, ivory, 130);
+  for (const side of [-1, 1]) {
+    ball(g, gold, side * (w * 0.5 - 0.082), y, z + 0.058, 0.032, 0.032, 0.018, 8);
+    cube(g, wood, side * w * 0.401, y + 0.125, z - 0.192, 0.084, 0.221, 0.304);
+  }
+  plaque(g, name, 0, y, z + 0.06, w * 0.849, 0.414, ivory, 130);
 }
 function tent(groupX, color) {
   const g = groupX;
@@ -230,27 +237,89 @@ function hall(g, id) {
       0.037,
     );
   cube(g, greenhouse ? glass : ivory, 0, 1.368, -0.128, 2.61, 1.893, 1.794, 0.112);
-  cube(g, pine, 0, 1.25, 0.818, 0.763, 1.32, 0.132, 0.055);
+  const moulding = bank ? '#bc8441' : greenhouse ? pine : wood;
+  archway(g, 0, 1.184, 0.793, 0.791, 1.416, { frame: pine, door: true });
   for (let i of [-1, 1]) {
-    cube(g, glass, i * 0.844, 1.363, 0.785, 0.52, 0.849, 0.093, 0.046);
-    cube(g, glass, i * 1.322, 1.322, -0.06, 0.084, 0.874, 1.043);
-    for (let j of [0.51, 1.237])
-      cyl(g, bank ? '#fff7dd' : cedar, i * j, 1.335, 1.023, 0.099, 0.131, 1.898, 9);
+    archway(g, i * 0.85, 1.286, 0.792, 0.521, 1.04, {
+      frame: moulding,
+      light: skylight,
+      bars: id === 30 ? 3 : 0,
+    });
+    const facade = group(g, i * 1.303, 1.311, -0.103);
+    facade.rotation.y = i * pi * 0.5;
+    for (const k of [-1, 1])
+      archway(facade, k * 0.379, 0, 0, 0.573, 1.096, {
+        frame: moulding,
+        light: lagoonGlass,
+        bars: id === 30 ? 3 : 0,
+      });
+    for (let j of [0.51, 1.237]) {
+      cyl(g, bank ? '#fff7dd' : cedar, i * j, 1.335, 1.023, 0.085, 0.111, 1.898, 12);
+      for (const y of [0.569, 0.736, 1.925, 2.087]) {
+        cyl(g, bank ? '#f6cf78' : moulding, i * j, y, 1.023, 0.141, 0.154, 0.082, 12);
+        cyl(g, ivory, i * j, y - 0.058, 1.023, 0.147, 0.147, 0.052, 12);
+      }
+    }
   }
+  for (let j = -5; j <= 5; j++) cube(g, moulding, j * 0.259, 2.076, 1.038, 0.12, 0.212, 0.344, 0.016);
+  cube(g, wood, 0, 2.133, 0, 3.026, 0.105, 2.406, 0.035);
   cube(g, col, 0, 2.308, 0, 3.103, 0.278, 2.479, 0.094);
   cube(g, ivory, 0, 2.49, 0, 2.875, 0.142, 2.29, 0.047);
   if (hospital) {
-    cube(g, '#fff8eb', 0, 2.81, 0, 0.966, 0.955, 0.286, 0.071);
+    // Isolated infirmary: a raised red cross and two roof terraces.
+    balustrade(g, 0, 2.581, -0.996, 2.671, 0.263, 9, wood, ivory);
+    for (const side of [-1, 1]) {
+      balustrade(g, side * 1.023, 2.581, 0.914, 0.689, 0.263, 3, wood, ivory);
+      cube(g, '#ffcec0', side * 0.912, 2.673, 0, 0.558, 0.255, 0.744, 0.072);
+      cube(g, col, side * 0.912, 2.824, 0, 0.608, 0.127, 0.816, 0.044);
+    }
+    cyl(g, col, 0, 2.973, 0, 0.636, 0.636, 0.307, 36).rotation.x = pi / 2;
+    cyl(g, '#fff8eb', 0, 2.973, 0, 0.56, 0.56, 0.356, 36).rotation.x = pi / 2;
     for (let s of [-1, 1]) {
-      cube(g, col, 0, 2.821, 0.177 * s, 0.192, 0.686, 0.091);
-      cube(g, col, 0, 2.821, 0.177 * s, 0.69, 0.193, 0.091);
+      cube(g, col, 0, 2.973, 0.197 * s, 0.192, 0.686, 0.091);
+      cube(g, col, 0, 2.973, 0.197 * s, 0.69, 0.193, 0.091);
     }
   } else if (bank || geo || greenhouse) {
     ball(g, greenhouse ? glass : col, 0, 2.548, 0, 1.108, 0.968, 1.06, 20);
     for (let j = 0; j < 5; j++)
       torus(g, greenhouse ? pine : gold, 0, 2.554, 0, 1.071, 0.032, 24).rotation.y = j * 0.628;
-    cyl(g, wood, 0, 3.64, 0, 0.062, 0.092, 0.527, 8);
-    ball(g, gold, 0, 3.95, 0, 0.189);
+    ring(g, greenhouse ? pine : wood, 0, 2.601, 0, 1.102, 0.046);
+    cyl(g, wood, 0, 3.533, 0, 0.173, 0.261, 0.116, 12);
+    if (bank) {
+      const coin = group(g, 0, 3.946, 0);
+      cyl(coin, '#be6a22', 0, 0, 0, 0.422, 0.422, 0.132, 36).rotation.x = pi / 2;
+      cyl(coin, gold, 0, 0, 0, 0.388, 0.388, 0.152, 36).rotation.x = pi / 2;
+      for (const s of [-1, 1]) {
+        torus(coin, '#ffed8f', 0, 0, s * 0.078, 0.346, 0.026);
+        for (const k of [-1, 1]) {
+          rod(coin, '#89462b', [k * 0.168, 0.209, s * 0.081], [0, -0.005, s * 0.081], 0.026, 0.034, 7);
+          cube(coin, '#89462b', 0, k * 0.049 - 0.062, s * 0.081, 0.322, 0.042, 0.039);
+        }
+        cube(coin, '#89462b', 0, -0.114, s * 0.081, 0.057, 0.241, 0.047);
+      }
+    } else if (geo) {
+      for (const j of [-1, 0, 1]) {
+        const crystal = group(g, j * 0.057, 3.538, 0.034 * j);
+        crystal.rotation.z = -j * 0.591;
+        const h = j ? 0.41 : 0.654;
+        cyl(crystal, j ? '#5ebaa7' : '#79cfe1', 0, h / 2, 0, 0.134, 0.141, h, 6);
+        cyl(crystal, j ? '#98dfcf' : '#a7eefa', 0, h + 0.127, 0, 0.003, 0.134, 0.254, 6);
+      }
+    } else {
+      cyl(g, wood, 0, 3.756, 0, 0.049, 0.077, 0.536, 8);
+      for (const i of [-1, 1])
+        ball(
+          g,
+          i < 0 ? '#49a05a' : '#a2c752',
+          i * 0.177,
+          3.903 + i * 0.078,
+          0,
+          0.142,
+          0.316,
+          0.086,
+          13,
+        ).rotation.z = -i * 0.722;
+    }
   } else {
     for (let i = -3; i <= 3; i++) cube(g, cedar, i * 0.364, 2.77, 0, 0.235, 0.581, 0.204);
   }
@@ -268,19 +337,59 @@ function cottage(g, id) {
     cube(g, glass, s * 1.262, 1.056, 0, 0.102, 0.66, 1.266);
     cube(g, color, 0, 2.123, 0.62 * s, 3.083, 0.204, 1.608, 0.061).rotation.x = s * 0.58;
   }
-  cube(g, wood, 0, 0.88, 1, 0.722, 1.404, 0.163, 0.059);
-  ball(g, gold, 0.218, 0.953, 1.113, 0.064);
+  archway(g, 0, 0.869, 0.991, 0.786, 1.31, { door: true, frame: wood });
+  // Ridge cap and rows of ceramic roofing tiles, perpendicular to the ridge.
+  for (const s of [-1, 1]) {
+    for (let j = -6; j <= 6; j++)
+      rod(g, j % 2 ? color : cedar, [j * 0.239, 2.627, 0], [j * 0.239, 1.79, s * 1.282], 0.044, 0.055, 8);
+    for (const j of [-1, 1]) cube(g, wood, s * 1.306, 1.047, j * 0.227, 0.059, 0.675, 0.049);
+    cube(g, cedar, s * 0.834, 0.587, 1.127, 0.726, 0.14, 0.308, 0.034);
+    for (let j = -2; j <= 2; j++) {
+      const x = s * 0.838 + j * 0.117;
+      ball(g, '#5b903d', x, 0.72, 1.132, 0.094, 0.116 + abs(j % 2) * 0.035, 0.116, 9);
+      ball(g, j % 2 ? '#fc7751' : gold, x, 0.775, 1.236, 0.043, 0.048, 0.043, 7);
+    }
+  }
+  rod(g, wood, [-1.604, 2.663, 0], [1.604, 2.663, 0], 0.086, 0.086, 10);
+  cube(g, wood, 0.93, 3.032, -0.303, 0.457, 0.112, 0.494, 0.034);
   cube(g, wood, 0.93, 2.55, -0.303, 0.338, 0.956, 0.416, 0.035);
   if (id === 21 || id === 5 || id === 25) {
-    for (let i = -4; i <= 4; i++)
-      cube(g, i % 2 ? ivory : color, i * 0.306, 1.666, 1.26, 0.312, 0.114, 0.83, 0.035).rotation.x = 0.214;
+    for (let i = -4; i <= 4; i++) {
+      const awning = i % 2 ? ivory : color;
+      cube(g, awning, i * 0.306, 1.666, 1.26, 0.312, 0.114, 0.83, 0.035).rotation.x = 0.214;
+      ball(g, awning, i * 0.306, 1.562, 1.637, 0.155, 0.129, 0.06, 12);
+    }
     if (id === 21) {
       cyl(g, ivory, 0, 2.873, 0, 0.484, 0.354, 0.59, 21);
       ring(g, ivory, 0, 2.573, 0, 0.577, 0.06);
       torus(g, ivory, 0.429, 2.941, 0.023, 0.186, 0.044);
+      ring(g, ivory, 0, 3.157, 0, 0.466, 0.039);
+      cyl(g, '#69381f', 0, 3.169, 0, 0.426, 0.421, 0.016, 30);
+      for (let i = -1; i <= 1; i++) {
+        const x = i * 0.181;
+        pipe(
+          g,
+          '#fff2d5',
+          [
+            [x, 3.181, 0],
+            [x + 0.063, 3.304, 0],
+            [x - 0.044, 3.442, 0],
+            [x + 0.04, 3.584 + (i ? 0 : 0.149), 0],
+          ],
+          [0.013, 0.038, 0.028, 0.003],
+          13,
+          6,
+        );
+      }
     }
     if (id === 5) {
       ball(g, '#e8963e', 0, 2.771, 0, 0.645, 0.269, 0.621);
+      for (let j = 1; j <= 14; j++) {
+        const u = j * 2.4,
+          r = 0.529 * Math.sqrt(j / 15);
+        const h = 2.771 + 0.269 * Math.sqrt(1 - (r * r) / 0.386);
+        ball(g, ivory, r * cos(u), h, r * sin(u), 0.039, 0.018, 0.061, 7).rotation.y = u;
+      }
       for (let j = 0; j < 3; j++)
         cyl(g, ['#ffd25d', '#75a92b', '#803417'][j], 0, 2.634 - j * 0.108, 0, 0.667, 0.665, 0.11);
     }
@@ -376,9 +485,6 @@ export function sites() {
       g.rotation.y += 0.422;
     }
     if (id === 30) {
-      for (const x of [-0.844, 0.844]) {
-        for (const k of [-1, 0, 1]) cyl(g, pine, x + k * 0.133, 1.356, 0.855, 0.033, 0.033, 0.996, 8);
-      }
       cube(g, wood, 0.922, 2.849, 0.259, 0.752, 0.673, 0.718, 0.046);
       cube(g, honey, 0.922, 2.942, 0.616, 0.598, 0.256, 0.049);
       cyl(g, pine, 0.922, 3.355, 0.261, 0.1, 0.744, 0.441, 4).rotation.y = pi * 0.25;
