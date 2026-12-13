@@ -73,11 +73,11 @@ export function createRig(host, animals, reduced) {
         yaw = tile.a;
       }
     } else if (target === 'build') {
-      const [x, z] = point(id, -tile.width * 0.5 + 0.648, 0.518);
-      at.set(x, tile.y + 1.925, z);
-      yaw = tile.a - 0.277;
+      const [x, z] = point(id, -tile.width * 0.021, 0.057);
+      at.set(x, tile.y + 1.674, z);
+      yaw = tile.a - 0.239;
       tilt = 0.26;
-      dist = port ? 8.163 : 6.761;
+      dist = port ? Math.max(7.3, 6.122 / ratio) : Math.max(8.12, 8.97 / ratio);
     } else if (target === 'junction') {
       const choices = tile.next.map((key) => route[key]);
       const mid = vec();

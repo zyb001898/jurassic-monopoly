@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { edges, ground, homes, venues, nearestPath } from '../jurassic/isle/landscape.js';
 import { stoneArch } from '../jurassic/isle/terrain.js';
 import { pathHeight } from '../jurassic/isle/paths.js';
-import { places, walkPath } from '../jurassic/isle/route.js';
+import { places, point, walkPath } from '../jurassic/isle/route.js';
 import { resolveQuality } from '../jurassic/isle/quality.js';
 import { createRig } from '../jurassic/isle/camera.js';
 import { T, world, vec } from '../jurassic/isle/kit.js';
@@ -92,4 +92,34 @@ test('石拱两侧深入坡面，拱心贯通，岩层不会拦住栈道', () =>
     for (const key of ['normal', 'color']) assert.ok(Number.isFinite(geo.attributes[key].getX(i)));
   }
   geo.dispose();
+});
+
+test('建筑特写在宽屏、窄窗同时容纳旗尖和正面地名', () => {
+  const saved = world.fog;
+  world.fog = new T.Fog('#ffffff', 2, 100);
+  try {
+    const rig = createRig({ dataset: {} }, new Map(), true);
+    for (const aspect of [0.45, 0.8, 0.93, 1, 1.25, 1.6, 2.11]) {
+      rig.lens.aspect = aspect;
+      for (const t of places.filter((t) => t.kind === 'property')) {
+        rig.view('build', t.id);
+        rig.frame(0.016, {}, false);
+        for (const [side, y, depth] of [
+          [-t.width / 2 + 0.357, 3.57, 0.611],
+          [0, 3.48, 0.611],
+          [t.width / 2 - 0.25, 0.1, -1.15],
+          [-t.width / 2 + 0.25, 0.1, -1.15],
+        ]) {
+          const [x, z] = point(t.id, side, depth);
+          const ndc = vec(x, t.y + y, z).project(rig.lens);
+          assert.ok(
+            Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < 0.93,
+            t.name + ' ' + aspect + ' ' + ndc.toArray(),
+          );
+        }
+      }
+    }
+  } finally {
+    world.fog = saved;
+  }
 });
