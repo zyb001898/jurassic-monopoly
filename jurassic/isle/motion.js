@@ -39,6 +39,7 @@ export function shotTiming(kind, walkingMs = 0) {
     chirp: SKILL_TIME * 1000,
     shieldRent: SKILL_TIME * 1000,
     bond: 1380,
+    badge: SKILL_TIME * 1000,
   }[kind];
   if (!duration) return null;
   const lead = walkingMs ? walkingMs + 128 : kind === 'laugh' ? 240 : 80;

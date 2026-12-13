@@ -230,7 +230,9 @@ export function tokens(reduced) {
       !['cable', 'flight', 'scout'].includes(state.cue.kind)
     ) {
       const p = pieces[state.cue.player];
-      if (
+      if (p && state.cue.kind === 'badge') {
+        p.act((now + leadMs) * 0.001, signature[p.character]);
+      } else if (
         p &&
         (['guard', 'blade', 'shieldRent'].includes(state.cue.kind)
           ? p.character === 'dog'

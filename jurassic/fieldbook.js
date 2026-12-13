@@ -5,6 +5,7 @@ import { PLACES, CAST, ZONES, SEATS, money } from './park.js';
 import { TRAILS, ENTRIES, MAX_AFFINITY, affinityTier } from './expeditions.js';
 import { SPECIES, HABITATS } from './species.js';
 import { optionsAt, permits } from './coast.js';
+import { BADGES, progress, rebate } from './badges.js';
 import { renderAtlas } from './atlas.js';
 import {
   stockOf,
@@ -81,6 +82,42 @@ function meter(value, total = MAX_AFFINITY) {
 export function fieldBook({ art, btn }) {
   const animal = (d) =>
     '<img class="field-pet" alt="' + petName(d) + '" src="' + art.animals[d.companion] + '">';
+  function badge(g, p) {
+    const { friends, plots, ready } = progress(g, p);
+    const skill = BADGES[p.character];
+    const active = !!p.badgeRound;
+    const label = active
+      ? '第 ' + p.badgeRound + ' 轮获章 · 已触发 ' + p.badgeUses + ' 次'
+      : ready
+        ? '下次出发自动升级'
+        : '集齐后出发升级';
+    const condition = (name, met) =>
+      '<span class="' + (met ? 'earned' : '') + '">' + (met ? '✓ ' : '○ ') + name + '</span>';
+    return (
+      '<section class="keeper-badge' +
+      (active || ready ? ' gilded' : '') +
+      '">' +
+      '<svg viewBox="0 0 60 70" aria-hidden="true">' +
+      '<path fill="#227666" d="M15 37h30l11 28-12-5-6 9-8-23-8 23-6-9-12 5z"/>' +
+      '<circle cx="30" cy="27" r="24" fill="currentColor" stroke="#805530" stroke-width="2"/>' +
+      '<circle cx="30" cy="27" r="20" fill="none" stroke="#fff5ce" stroke-width="2"/>' +
+      '<g fill="#825030"><ellipse cx="19" cy="24" rx="3" ry="5" transform="rotate(-24 19 24)"/>' +
+      '<ellipse cx="30" cy="18" rx="4" ry="6"/><ellipse cx="41" cy="24" rx="3" ry="5" transform="rotate(24 41 24)"/>' +
+      '<path d="M20 35q10-18 20 0c3 8-6 4-10 4s-13 4-10-4"/></g></svg>' +
+      '<div><header><b>园长徽章 · ' +
+      skill.name +
+      '</b><small>' +
+      label +
+      '</small></header>' +
+      '<p>' +
+      skill.rule +
+      '</p>' +
+      (active
+        ? ''
+        : '<footer>' + condition('拥有地产', plots) + condition('解锁称号', friends) + '</footer>') +
+      '</div></section>'
+    );
+  }
   function chosen(g) {
     const t = PLACES[g.player.pos],
       d = trailAt(t),
@@ -209,6 +246,7 @@ export function fieldBook({ art, btn }) {
       const before = g.s.visitors[tile.group];
       const { tariff, heat: after, ownGain, rivalGain } = g.investmentQuote(tile, level);
       const impact = [
+        rebate(p, price) ? '付款后返 ' + money(rebate(p, price)) : '',
         ownGain ? '自家邻地 +' + money(ownGain) : '',
         rivalGain ? '对手 +' + money(rivalGain) : '',
       ]
@@ -442,6 +480,7 @@ export function fieldBook({ art, btn }) {
       '<p>亲和 3 点解锁，6 点升阶。出发前可戴一个称号。每圈在同一站只能领奖一次。</p></div>' +
       (rolling ? flight(p) : '') +
       '</div>' +
+      badge(g, p) +
       scout(g, p) +
       '<div class="book-cards">' +
       blocks +
@@ -533,5 +572,5 @@ export function fieldBook({ art, btn }) {
       '</div></div>'
     );
   }
-  return { chosen, shore, flight, notes, forecastText, district, site, map, journal, scout };
+  return { chosen, shore, flight, notes, forecastText, district, site, map, journal, scout, badge };
 }

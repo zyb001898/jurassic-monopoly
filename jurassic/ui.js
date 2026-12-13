@@ -21,6 +21,7 @@ import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
 import { startRoam } from './isle/roam.js';
 import { permits } from './coast.js';
+import { BADGES, BADGE_GOAL, friendsMade, progress, rebate } from './badges.js';
 import { exchange } from './exchange.js';
 import { fieldBook, stopText, trailAt } from './fieldbook.js';
 import { TRAILS, ENTRIES } from './expeditions.js';
@@ -516,10 +517,11 @@ function showSkill(cue, walked) {
   clearShot(true);
   if (cue.player !== g.s.current || g.s.handoff || effectiveSpeed() || !follow || reducedMotion() ||
       !$('scene').querySelector('canvas')) return;
-  const timing = shotTiming(cue.kind, walked ? stepDelay(g.player.human, 0) : 0);
+  const performanceKind = cue.kind === 'badge' && g.player.character === 'frog' ? 'laugh' : cue.kind;
+  const timing = shotTiming(performanceKind, walked ? stepDelay(g.player.human, 0) : 0);
   if (!timing) return;
   const el = $('skillShot');
-  const title = cue.kind === 'bond' ? '伙伴相遇' : CAST[g.player.character].skill;
+  const title = cue.kind === 'bond' ? '伙伴相遇' : cue.kind === 'badge' ? '园长徽章' : CAST[g.player.character].skill;
   el.innerHTML = icon(cue.kind === 'bond' ? 'egg' : 'foot') +
     '<span><b>' + title + '</b><small>' + esc(cue.caption) + '</small></span><em>跳过</em>';
   el.hidden = false;
@@ -579,7 +581,7 @@ function actionBox() {
     title = '出发准备中';
     desc = '正在结算出发效果。';
   } else if (ph === 'roll') {
-    title = p.skip ? '本回合休养' : '准备出发';
+    title = p.skip ? '本回合休养' : progress(g, p).ready ? '出发升级 · ' + BADGES[p.character].name : '准备出发';
     desc = p.skip ? '可先在道具包中使用恢复卡。' : t.name + ' · ' + stat(p);
     if (h && !p.skip) {
       const fly = expeditions.flight(p);
@@ -613,6 +615,7 @@ function actionBox() {
           : '按计餐骰 × ' + mealFee(t.id) + ' 收费'
         : '初始租金 ' + money(t.baseRent)) +
       (heatPct(g, t.id) ? ' · 客流另加 ' + heatPct(g, t.id) + '%' : '');
+    if (rebate(p,t.price)) desc += ' · 付款后返 ' + money(rebate(p,t.price));
     action('buy', '购买 ' + money(t.price), 'primary', p.money < t.price);
     action('skipBuy', '放弃购买', 'secondary');
   } else if (ph === 'auction') {
@@ -710,7 +713,8 @@ function actionBox() {
       action(
         'upgrade:' + id,
         (here ? '' : '途经 · ' + TILES[id].name + ' ') +
-          (TILES[id].meal ? '扩建 ' : '建设 ') + (lv + 1) + ' 级 ' + money(g.buildPrice(TILES[id])),
+          (TILES[id].meal ? '扩建 ' : '建设 ') + (lv + 1) + ' 级 ' + money(g.buildPrice(TILES[id])) +
+          (rebate(p,g.buildPrice(TILES[id])) ? ' · 返 ' + money(rebate(p,g.buildPrice(TILES[id]))) : ''),
         'secondary',
       );
     }
@@ -786,6 +790,7 @@ function gamePanel() {
     (p.human ? '玩家' : '电脑') +
     '</small><strong>' +
     shortName(p.character) +
+    (p.badgeRound ? '<i class="badge-on" title="' + BADGES[p.character].name + '" aria-label="已获园长徽章">★</i>' : '') +
     '</strong><span>' +
     money(p.money) +
     '</span>' + (!withheld && p.title >= 0 ? expeditions.notes(p) : '') + '</div></div></div>' +
@@ -1135,6 +1140,7 @@ function change(fn) {
     actor = g.actor.id,
     oldCurrent = s.current,
     cash = s.players.map((p) => p.money),
+    guardFee = s.invoice ? g.payment(Math.ceil(s.invoice.raw/2), s.invoice.owner) : 0,
     adventureBefore = s.adventure?.id,
     cueBefore = s.cue?.id;
   const ok = fn();
@@ -1149,13 +1155,12 @@ function change(fn) {
   }
   if (before === 'rent' && s.phase !== 'rent')
     billStamp = s.cue && s.cue.id !== cueBefore && ['laugh', 'scale'].includes(s.cue.kind) ? '免单' : s.cue?.kind === 'shieldRent' && s.cue.id !== cueBefore
-      ? '减半' + (cash[oldCurrent] > s.players[oldCurrent].money
-        ? ' · 实付 ' + money(cash[oldCurrent] - s.players[oldCurrent].money) : '')
+      ? '减半' + (s.phase === 'debt' ? ' · 待清偿' : ' · 实付 ' + money(guardFee))
       : '已付';
   if (s.cue && s.cue.id !== lastCue) {
     lastCue = s.cue.id;
     showSkill(s.cue, g.player.pos !== pos && ['moving', 'branch'].includes(before));
-    const stopAudio = audio.play(s.cue.kind, (shot?.lead ?? 0) / 1000);
+    const stopAudio = audio.play(s.cue.kind === 'badge' ? 'bond' : s.cue.kind, (shot?.lead ?? 0) / 1000);
     if (shot) shot.stopAudio = stopAudio;
     if (!shot) toast(s.cue.caption || '索道已抵达');
   } else if (s.adventure && s.adventure.id !== adventureBefore && !s.handoff) {
@@ -1892,6 +1897,7 @@ function fillModal() {
       '<div class="item"><b>沿海招商</b><p>在入口选择继续环岛，行动结束前可按标价买入这段海岸的空地，或远程扩建本区自有地产。每个入口每圈开放一次，和普通建设共用一次机会。签约带来 1 级客流，扩建带来 2 级。经过多个入口也只能选一处。</p></div>' +
       '<div class="item"><b>伙伴与称号</b><p>足迹加 1 点亲和，相遇加 2 点。每圈同一站的奖励限领一次。3 点解锁称号，6 点升阶。出发前在探险手册切换称号、使用宝物。经过迅猛龙谷可侦察前方六站，本圈还能绕过一次围栏。</p></div>' +
       '<div class="item"><b>谁能从导览中获益</b><p>照护能拿点券并吸引少量客流。开放导览可获得行业股，更多游客也会抬高对手的租金。每级客流给全区地租加 5%，给对应股票下轮行情加 1%。股票也受全体买卖和园区新闻影响。开盘后客流回落一级。</p></div>' +
+      '<div class="item"><b>园长徽章</b><p>' + BADGE_GOAL + '</p></div>' +
       ORDER.map(
         (c) =>
           '<div class="item"><b>' +
@@ -1900,7 +1906,7 @@ function fillModal() {
           CAST[c].skill +
           '</b><p>' +
           CAST[c].rules +
-          '</p></div>',
+          '</p><p class="upgrade-copy">★ ' + BADGES[c].name + ' · ' + BADGES[c].rule + '</p></div>',
       ).join('') +
       '<p class="hint">拖动棋盘旋转，滚轮缩放，点地格查看地价。键盘聚焦棋盘后，用方向键选格、回车打开索引。对局菜单可开启镜头跟随或电脑自动快进，涉及真人的选择会停下等待。音效为本地合成。基于 taoyuchen74/naiwa-monopoly（MIT）及 Three.js；角色造型参考与制作来源见项目书。</p>';
   } else if (modal === 'replace') {
@@ -1952,7 +1958,9 @@ function fillModal() {
       return '<div class="item result-seat"><b>第 ' + rank + ' 名 · ' + displayName(p) +
        '（' + (p.id + 1) + ' 席）</b><strong>净资产 ' + money(a.total) +
        '</strong><p>过圈 ' + p.laps + ' 次 · 地产 ' + g.owned(p).length + ' 处' +
-       (p.alive ? '' : ' · 已退场') + '</p><dl>' +
+       (p.alive ? '' : ' · 已退场') + '</p>' +
+       '<p class="upgrade-copy">称号 ' + friendsMade(p) + '/4 · 满阶 ' + p.affinity.filter(v => v===6).length +
+       (p.badgeRound ? ' · ★ ' + BADGES[p.character].name + '触发 ' + p.badgeUses + ' 次' : '') + '</p><dl>' +
        parts.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
        '</dl><details class="breakdown"><summary>收支明细</summary><p class="hint">各项加起来正好等于净资产；其他收支包括罚款、利息、变卖折价等。</p><dl>' +
        breakdown.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + money(value) + '</dd></div>').join('') +
@@ -2070,7 +2078,7 @@ function fillModal() {
       CAST[p.character].skill +
       '</b><p>' +
       CAST[p.character].rules +
-      '</p></div>';
+      '</p></div>' + expeditions.badge(g,p);
   }
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = body;

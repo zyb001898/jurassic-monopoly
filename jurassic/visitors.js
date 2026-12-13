@@ -47,6 +47,8 @@ export function prepareIsland(s) {
     p.flying ??= false;
     p.flyWith ??= '';
     p.visits ??= 0;
+    p.badgeRound ??= 0;
+    p.badgeUses ??= 0;
     p.scouting ??= false;
     p.stockBook ??= p.stocks.map((q) => ({ cost: q ? null : 0, realized: 0, unpriced: 0 }));
     p.stockTrades ??= [];

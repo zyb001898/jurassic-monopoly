@@ -169,6 +169,43 @@ async function coast() {
   await act('lobby');
   assert.equal(await state(), null);
 }
+async function badge() {
+  const g = ParkGame.start({ characters: ['naishu', 'frog'], humans: [true, false], seed: 297 });
+  g.s.ownership[6] = { player: 0, level: 0, buildingType: 'residence', mortgaged: false };
+  g.player.affinity[2] = 3;
+  g.player.forced = 1;
+  await restore(g);
+  await expectText('.actionbox', /出发升级 · 精明采购/);
+  await act('adventure');
+  await expectText('.keeper-badge', /下次出发自动升级/);
+  await shot('badge-ready');
+  await close();
+  await $('#rollPrompt [data-act=roll]').click();
+  await until('departure');
+  assert.equal((await state()).players[0].badgeRound, 1);
+  assert.equal(await $('#skillShot').isVisible(), !flat);
+  if (!flat) {
+    await tick(3, 325);
+    await expectText('#skillShot', /园长徽章[\s\S]*精明采购/);
+    await shot('badge-shot');
+    await act('skipSkill');
+  }
+  await until('buy');
+  await expectText('.actionbox', /付款后返/);
+  await shot('badge-buy');
+  await act('buy');
+  const after = await state();
+  assert.equal(after.players[0].money, g.player.money - PLACES[1].price + 300);
+  assert.equal(after.players[0].badgeUses, 1);
+  await page.reload();
+  await enter('resume');
+  await act('adventure');
+  await expectText('.keeper-badge', /第 1 轮获章 · 已触发 1 次/);
+  await shot('badge-earned');
+  await close();
+  assert.equal((await state()).players[0].money, after.players[0].money);
+  console.log('PASS badge in journal, departure, rebate preview, persistence and no duplicate payout');
+}
 async function run() {
   const start = new Date('2026-12-13T12:00:00Z');
   await page.clock.install({ time: start });
@@ -181,6 +218,7 @@ async function run() {
       };
     });
   await page.goto(source);
+  if (process.env.BADGE === 'only') return badge();
   if (process.env.COAST === 'only') {
     await coast();
     console.log('PASS one coastal enterprise per turn, optional investment pauses auto-end');
@@ -189,6 +227,7 @@ async function run() {
   if (process.env.SIGNS !== 'only') {
     await demo();
     await coast();
+    await badge();
   }
   if (flat) await decisions();
   else if (process.env.SIGNS) await signs();

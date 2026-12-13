@@ -17,6 +17,7 @@ import {
   useRelic,
 } from './visitors.js';
 import { permits, optionsAt } from './coast.js';
+import { rebate } from './badges.js';
 
 export const AI_BUDGET = {
   easy: { buy: 760, build: 1350, takeover: 1100, invest: 4800, lot: 1 },
@@ -94,12 +95,13 @@ export function chooseProject(g, budget) {
   let best = null;
   for (const o of options) {
     const { tile, price, level } = o;
-    if (g.player.money - price < (level ? budget.build : budget.buy)) continue;
+    const net = price - rebate(g.player, price);
+    if (g.player.money < price || g.player.money - net < (level ? budget.build : budget.buy)) continue;
     const quote = g.investmentQuote(tile, level);
     const old = level ? g.rent(tile.id, undefined, null, 1) : 0;
     const growth = quote.tariff - old + quote.ownGain - 0.38 * quote.rivalGain;
     const value =
-      growth / (price + 240) +
+      growth / (net + 240) +
       (level ? 0 : 0.103) +
       0.016 * Math.min(3, g.player.stocks[stockOf(tile.group)]);
     if (value > (best?.value ?? 0)) best = { ...o, value };

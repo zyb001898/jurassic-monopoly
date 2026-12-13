@@ -1192,3 +1192,71 @@ button.route-option:disabled {
   font-size: 12px;
   color: #995421;
 }
+
+/* A stamp in the journal keeps the permanent upgrade distinct from the
+   switchable title. Both are readable even with motion disabled. */
+.keeper-badge {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  color: #244b40;
+  background: #f0f3e6;
+  border: 1px solid #c7d1b0;
+}
+.keeper-badge.gilded {
+  background: linear-gradient(118deg, #ffedb7, #fff9e6 62%);
+  border-color: #ddbd71;
+}
+.keeper-badge svg {
+  width: 100%;
+  height: auto;
+  color: #ffca55;
+  filter: saturate(0.15);
+}
+.keeper-badge.gilded svg {
+  filter: drop-shadow(0 2px 1px #7d511936);
+}
+.keeper-badge header,
+.keeper-badge footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.keeper-badge header {
+  justify-content: space-between;
+}
+.keeper-badge small {
+  color: #805324;
+  font-size: 12px;
+  font-weight: 750;
+}
+#modalBody .keeper-badge p,
+#modalBody p.upgrade-copy {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 3px 0;
+  color: #455647;
+}
+#modalBody p.upgrade-copy {
+  color: #805421;
+}
+.keeper-badge footer {
+  color: #696757;
+  font-size: 12px;
+  font-weight: 650;
+}
+.keeper-badge .earned {
+  color: #006447;
+}
+.badge-on {
+  margin-left: 4px;
+  color: #fcd462;
+  font-size: 0.85em;
+  text-shadow: 0 1px 2px #794820ad;
+  font-style: normal;
+}

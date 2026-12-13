@@ -4,6 +4,7 @@ import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
 import { permits, covers, grantPermit, optionsAt } from './coast.js';
 import { AI_BUDGET, autoPrep, autoPath, autoEncounter, develop, invest } from './strategy.js';
+import { badgeDeparture, badgeLap, badgeVisit, patrol, rebate, reimburse, validBadge } from './badges.js';
 import { TRAILS } from './expeditions.js';
 import { SECTORS, MAX_HEAT, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
   takeFlight, encounter, equip, useRelic, readyFlight } from './visitors.js';
@@ -40,7 +41,7 @@ const MARKET_NEWS = [
   ['保育基金获新赞助', '幼龙救护成本上升'],
 ];
 // Character numbers, tuned with tools/balance-sim.mjs (4-player AI games).
-export const BALANCE = { riceFloor: 170, riceDouble: true, riceBoost: 1.5, penguinUnit: 200, penguinCap: 6, dogEvery: 5, riceStocks: 1, riceShares: 1 };
+export const BALANCE = { riceFloor: 170, ricePortions: 3, riceDouble: true, riceBoost: 1.5, penguinUnit: 200, penguinCap: 6, dogEvery: 5, riceStocks: 1, riceShares: 1 };
 // 抵押：银行按当前造价的一半放款，赎回付 110%；园区稽查按净资产 3% 与 200 元取高。
 export const MORTGAGE_RATE = 0.5,
   REDEEM_RATE = 1.1,
@@ -190,7 +191,7 @@ export class ParkGame extends Game {
       if (!Array.isArray(p.heldEvents) || !p.heldEvents.every((id) => BAG_EVENTS.has(id)))
         return null;
     }
-    if (!validateIsland(s)) return null;
+    if (!validateIsland(s) || !s.players.every(p=>validBadge(p,s.round))) return null;
     prepareIsland(s);
     s.difficulty ??= 'normal';
     s.randomStart ??= false;
@@ -251,6 +252,7 @@ export class ParkGame extends Game {
       this.s.rolledBy = this.s.current;
       takeFlight(this);
     }
+    if (ok && fresh && p.talentReady) badgeDeparture(this);
     if (ok && fresh && p.talentReady && p.character === 'dog' && p.departures % BALANCE.dogEvery === 0) {
       p.blade++;
       p.guard++;
@@ -345,6 +347,7 @@ export class ParkGame extends Game {
     this.log(msg + ' −' + money(price));
     this.parkFeed(msg, 'trade');
     attract(this,tile.group,1,tile.name+'开业');
+    reimburse(this,price);
     return true;
   }
   // Construction is possible at the stop, along the path or within a licensed strip.
@@ -372,14 +375,18 @@ export class ParkGame extends Game {
       all.indexOf(id) === i && this.canUpgrade(id));
   }
   construct(id, type) {
+    const cash = this.player.money;
     if (!super.construct(id, type)) return false;
+    reimburse(this,cash-this.player.money);
     this.afterBuild(id);
     return true;
   }
   upgrade(id) {
     const level = this.s.ownership[id]?.level;
     if (level === 0) return this.construct(id, 'residence');
+    const cash = this.player.money;
     if (!super.upgrade(id)) return false;
+    reimburse(this,cash-this.player.money);
     this.afterBuild(id);
     return true;
   }
@@ -458,7 +465,11 @@ export class ParkGame extends Game {
   }
   buy(yes) {
     const ok = super.buy(yes);
-    if (ok && yes) this.parkFeed(this.char().name + '购入「' + TILES[this.player.pos].name + '」', 'trade');
+    if (ok && yes) {
+      const t = TILES[this.player.pos];
+      this.parkFeed(this.char().name + '购入「' + t.name + '」', 'trade');
+      reimburse(this,t.price);
+    }
     return ok;
   }
   // 变卖已抵押的地产时，先从卖价里还清银行的抵押款。
@@ -794,6 +805,7 @@ export class ParkGame extends Game {
       const available = optionsAt(this,from).length;
       if (available) this.log('沿海招商开放 · 本回合可在沿岸 ' + available + ' 处地产中选择一处签约或扩建。');
     }
+    badgeVisit(this,TILES[p.pos]);
     visitSite(this, TILES[p.pos]);
     if (from === 0 && p.reverse) p.backtracks++;
     if (p.pos === 0 && !p.reverse) {
@@ -818,6 +830,7 @@ export class ParkGame extends Game {
     if (p.character === 'frog') {
       p.laugh++;
       this.log('奶蛙获得一次「捧腹大笑」。');
+      badgeLap(this);
     }
     if (p.character === 'penguin') {
       // 走过起点时按本回合移动骰点数之和计，封顶 penguinCap 点；没有本回合骰子时另掷一枚。
@@ -831,6 +844,7 @@ export class ParkGame extends Game {
       const msg = '奖励骰 ' + (dice.length > 1 ? dice.join('+') + ' = ' : '') + sum +
         (sum > pts ? '（封顶 ' + pts + '）' : '') + ' × ' + unit + ' = ' + money(pts * unit);
       this.log('咕咕嘎嘎！' + msg);
+      badgeLap(this,pts);
       this.cue('chirp', p.id, msg);
     }
     if (p.character === 'whale') {
@@ -839,9 +853,11 @@ export class ParkGame extends Game {
         (_, i) => (p.id + i + 1) % s.players.length,
       ).filter((i) => s.players[i].alive);
       const boost = received || !BALANCE.riceDouble ? 1 : BALANCE.riceBoost;
-      const rate = Math.round(Math.max(BALANCE.riceFloor, this.minimumRent()) * boost);
+      // Share at most three servings. Extra guests lower each person's bill.
+      const unit = Math.round(Math.max(BALANCE.riceFloor, this.minimumRent()) * boost);
+      const shared = payers.length > BALANCE.ricePortions;
+      const rate = shared ? Math.floor(unit * BALANCE.ricePortions / payers.length) : unit;
       // 敲盆时顺手收下 riceStocks 支不同的随机股票，各 riceShares 股（零成本，计入持仓）。
-      // 模拟：两支各 1 股时胜率约 32%，一支 1 股约 25%。
       if (BALANCE.riceStocks > 0) {
         const pool = s.market.map((_, i) => i),
           picks = Array.from({ length: Math.min(pool.length, BALANCE.riceStocks) }, () => pool.splice(this.int(pool.length), 1)[0]);
@@ -851,8 +867,10 @@ export class ParkGame extends Game {
       }
       s.rice = { owner: p.id, payers, rate };
       s.phase = 'rice';
-      this.log('敲盆收大米饭' + (boost > 1 ? '（整圈没收到租金，按 ' + boost + ' 倍收）' : '') + '，每位游客支付 ' +
-        money(rate) + '。');
+      this.log('敲盆收大米饭' + (boost > 1 ? '（整圈没收到租金，按 ' + boost + ' 倍收）' : '') +
+        (shared ? '，' + payers.length + ' 位游客平摊 ' + BALANCE.ricePortions + ' 份饭钱' : '') +
+        '，每位支付 ' + money(rate) + '。');
+      badgeLap(this);
       this.cue('bowl', p.id, '开饭啦，收大米饭！');
     }
   }
@@ -955,6 +973,7 @@ export class ParkGame extends Game {
     let raw = i.raw;
     if (useGuard) {
       p.guard--;
+      patrol(this,p);
       const saved = this.payment(raw, i.owner) - this.payment(Math.ceil(raw / 2), i.owner);
       raw = Math.ceil(raw / 2);
       if (p.stats) p.stats.skillIncome += saved;
@@ -1063,6 +1082,7 @@ export class ParkGame extends Game {
     const id = d.candidates.shift();
     if (take) {
       s.players[id].blade--;
+      patrol(this,s.players[id]);
       d.holder = id;
       d.candidates = [];
       this.log(this.char(s.players[id]).name + '举刀抢走一张未揭晓的牌。');
@@ -1121,8 +1141,10 @@ export class ParkGame extends Game {
     s.phase = d.resume || 'end';
     s.draw = null;
     if (defense) {
-      if (defense === 'guard') p.guard--;
-      else p.eventWard = false;
+      if (defense === 'guard') {
+        p.guard--;
+        patrol(this,p);
+      } else p.eventWard = false;
       this.log(this.char(p).name + '挡下「' + e.name + '」，免除惩罚。');
       this.cue('guard', p.id, '挡住了！');
       return true;
@@ -1302,7 +1324,7 @@ export class ParkGame extends Game {
       autoPrep(this);
       return this.roll();
     }
-    if (s.phase === 'buy') return this.buy(p.money >= t.price + budget.buy);
+    if (s.phase === 'buy') return this.buy(p.money >= t.price && p.money - t.price + rebate(p, t.price) >= budget.buy);
     if (s.phase === 'auction') return this.aiAuction();
     if (s.phase === 'estate') return this.resolveEstate(p.money > this.takeoverPrice(p.pos) + budget.takeover);
     if (s.phase === 'rent') {
