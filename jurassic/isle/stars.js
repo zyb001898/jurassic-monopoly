@@ -97,7 +97,7 @@ function bonnet(head) {
     const scallop = 0.041 * ruffle;
     for (let j = 0; j <= m; j++) {
       const u = j / m;
-      const r = 0.471 + u * (0.128 + scallop * 0.447) + 0.019 * sin(u * pi);
+      const r = 0.484 + u * (0.149 + scallop * 0.447) + 0.019 * sin(u * pi);
       const x = r * sin(a),
         y = 0.057 + r * cos(a);
       const z = 0.184 - u * 0.092 + sin(u * pi) * 0.045 + 0.047 * ruffle * (0.4 + u * 0.81);
@@ -106,7 +106,7 @@ function bonnet(head) {
       c.push(tmp.r, tmp.g, tmp.b);
       const k = i * (m + 1) + j;
       if (j && i) ix.push(k - m - 2, k - 1, k - m - 1, k - 1, k, k - m - 1);
-      if (!j) pts.push([x, y, z + 0.041]);
+      if (!j) pts.push([x * 1.042, 0.057 + (y - 0.057) * 1.042, 0.239]);
       if (j === m) rim.push([x, y, z]);
     }
     if (i > 0 && i < n && i % 12 === 0) {
@@ -121,8 +121,8 @@ function bonnet(head) {
   pipe(cap, shadow, pts, 0.035, 73, 11);
   pipe(
     cap,
-    '#353e76',
-    pts.map(([x, y, z]) => [x, y, z + 0.027]),
+    '#2b355f',
+    pts.map(([x, y, z]) => [x, y, z + 0.032]),
     0.028,
     73,
     8,
@@ -132,8 +132,8 @@ function bonnet(head) {
     const frill = ball(
       cap,
       i % 2 ? '#f2edf9' : lace,
-      0.473 * sin(a),
-      0.057 + 0.546 * cos(a),
+      0.528 * sin(a),
+      0.057 + 0.565 * cos(a),
       0.036,
       0.085,
       0.071,
@@ -435,7 +435,50 @@ function skirt(g) {
   apronBadge(apron);
   ring(trim, fold, 0, 0.723, 0, 0.239, 0.049, 42).scale.y = 0.863;
   ring(trim, lace, 0, 0.676, 0, 0.241, 0.024, 42).scale.y = 0.935;
-  bow(trim, 0, 0.619, -0.301, lace, 1.122).rotation.y = pi;
+  // A sash over the waist, visible between the curls and moving flukes.
+  const sash = group(trim, 0, 0.592, -0.363);
+  sash.rotation.y = pi;
+  for (const s of [-1, 1]) {
+    sweep(
+      sash,
+      [
+        [0, 0, 0, 0.032, 0.022, 1.57],
+        [0.081, 0.014, 0.006, 0.046, 0.056, 1.57],
+        [0.16, 0.021, -0.019, 0.041, 0.078, 1.57],
+        [0.193, 0.018, -0.04, 0.032, 0.067, 1.57],
+        [0.21, 0.004, -0.064, 0.003, 0.007, 1.57],
+      ],
+      '#c5bdd6',
+      lace,
+      { s, steps: 5, sides: 20, groove: 0.065 },
+    );
+    sweep(
+      sash,
+      [
+        [0.012, 0, -0.017, 0.036, 0.019, 0],
+        [0.081, -0.071, 0.01, 0.051, 0.015, 0.372],
+        [0.149, -0.135, 0.027, 0.041, 0.018, 0.418],
+        [0.218, -0.19, 0.022, 0.044, 0.016, 0.416],
+        [0.229, -0.204, 0.024, 0.038, 0.001, 0.43],
+      ],
+      '#dccfe4',
+      lace,
+      { s, steps: 6, sides: 13, groove: 0.057 },
+    );
+    pipe(
+      sash,
+      '#dbd3e7',
+      [
+        [s * 0.035, 0.004, 0.029],
+        [s * 0.079, 0.009, 0.057],
+        [s * 0.103, 0.012, 0.052],
+      ],
+      0.006,
+      9,
+      5,
+    );
+  }
+  cube(sash, lace, 0, 0, 0.023, 0.083, 0.095, 0.089, 0.026, 2);
   for (const s of [-1, 1]) {
     const tie = bow(trim, 0.361 * s, 0.325, 0.278, fold, 0.416);
     tie.rotation.y = 0.809 * s;
@@ -459,7 +502,8 @@ function skirt(g) {
   };
 }
 function whaleTail(g) {
-  const tail = group(g, 0, 0.382, -0.407);
+  const tail = group(g, 0, 0.337, -0.407);
+  tail.name = 'flukes';
   sweep(
     tail,
     [
@@ -476,6 +520,7 @@ function whaleTail(g) {
     { steps: 6, groove: 0.008 },
   );
   const fin = group(tail, 0.22, 0.086, -0.623);
+  fin.scale.y = 0.872;
   for (const s of [-1, 1]) {
     sweep(
       fin,
@@ -496,6 +541,9 @@ function whaleTail(g) {
   bake(fin);
   return ({ t, step, act }) => {
     tail.rotation.y = -0.412 - 0.642 * sin(t * 1.879) + step * 0.117;
+    // Float down below the sash on the backswing and lift away from
+    // the skirt as she raises the ladle.
+    tail.rotation.x = -0.147 + 0.216 * smooth(-tail.rotation.y) + 0.128 * act;
     tail.rotation.z = 0.066 * sin(t * 2.063) + act * 0.11;
     fin.rotation.z = 0.466 * tail.rotation.y + 0.092 * sin(3.26 * t);
     fin.rotation.x = 0.142 * sin(2.96 * t);
@@ -631,10 +679,16 @@ function feast(g) {
     for (let j = 0; j < 8; j++)
       ball(wrist, lace, 0.086 * sin(j * 0.785), -0.02, 0.086 * cos(j * 0.785), 0.034, 0.04, 0.033, 8);
     const hand = group(arm, 0.119 * s, -0.331, 0.257);
-    ball(hand, skin, 0, 0, 0, 0.085, 0.088, 0.086, 14);
-    for (let i = -1; i <= 1; i++) ball(hand, skin, -s * 0.03, i * 0.044, 0.061, 0.053, 0.028, 0.034, 9);
-    bake(arm);
-    return { arm, hand };
+    const grip = group(hand);
+    ball(grip, skin, 0, 0, 0, 0.076, 0.078, 0.067, 17);
+    for (let i = -1; i <= 1; i++) {
+      ball(grip, skin, -s * 0.04, i * 0.039, 0.046, 0.055 - abs(i) * 0.006, 0.026, 0.029, 13).rotation.z =
+        -0.074 * i * s;
+    }
+    ball(grip, skin, -s * 0.058, 0.041, 0.005, 0.034, 0.048, 0.038, 14).rotation.z = 0.5 * s;
+    bake(grip);
+    bake(arm, true, new Set([grip]));
+    return { arm, hand, grip };
   });
   const dish = bowl(arms[1].hand),
     spoon = ladle(arms[0].hand);
@@ -649,7 +703,7 @@ function feast(g) {
     radius = left.hand.position.length();
   const neutral = left.hand.position.clone().normalize(),
     axis = shaft.clone().normalize();
-  const resting = vec(-0.16, -0.388, 0.141).normalize(),
+  const resting = vec(-0.165, -0.405, 0.082).normalize(),
     high = vec(-0.153, 0.137, 0.421).normalize();
   const dir = vec(),
     perp = vec(),
@@ -659,11 +713,15 @@ function feast(g) {
   return ({ act, t, step, elapsed }) => {
     const tap = tapPressure(elapsed) * act;
     const holding = smooth(act / 0.82);
+    for (const [i, { grip }] of arms.entries()) {
+      const sign = i ? 1 : -1;
+      grip.rotation.set(0.123 * (1 - holding), 0.41 * sign * (1 - holding), 1.078 * sign * (1 - holding));
+    }
     dish.visible = spoon.visible = act > 0.001;
     dish.scale.setScalar(holding);
     spoon.scale.setScalar(holding);
     right.arm.rotation.set(
-      mix(0.337 + 0.252 * step, -0.251, holding),
+      mix(0.453 + 0.252 * step, -0.251, holding),
       mix(0.044, -0.16, holding),
       0.084,
       'YXZ',
@@ -716,6 +774,7 @@ function flippers(parent) {
   const coat = loft(
     parent,
     [
+      [0.105, 0, 0],
       [0.111, 0.079, 0.091],
       [0.14, 0.298, 0.257],
       [0.236, 0.417, 0.331],
@@ -857,6 +916,7 @@ function flippers(parent) {
 export function costumed(parent, whale) {
   const { joint: hips, content } = hinge(parent, 0, 0.395, 0);
   const head = group(content, 0, whale ? 1.406 : 1.331, 0.019);
+  if (whale) head.scale.x = 1.032;
   const face = portrait(group(head, 0, whale ? 0 : 0.007, whale ? 0.018 : 0.042), whale),
     hair = whale ? tideHair(head) : bobHair(head),
     hat = whale ? bonnet(head) : hood(head);

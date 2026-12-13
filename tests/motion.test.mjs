@@ -14,7 +14,7 @@ import {
 import { edges } from '../jurassic/isle/landscape.js';
 import { adjacent, PLATFORM, strideAt } from '../jurassic/isle/tokens.js';
 import { costumed } from '../jurassic/isle/stars.js';
-import { family } from '../jurassic/isle/milk.js';
+import { family, legs } from '../jurassic/isle/milk.js';
 import { signature } from '../jurassic/isle/friends.js';
 import { ORDER } from '../jurassic/park.js';
 
@@ -200,4 +200,39 @@ test('跳过一段动作只取消对应的音符，关闭声音也取消后续�
   assert.equal(notes[4].disconnected, 1);
   bank.play('coin');
   assert.equal(notes.length, 5);
+});
+
+test('抛骰、踢腿和走动中，两侧小腿末端始终落在鞋内，尾鳍摆动不擦地', () => {
+  const pair = new T.Group(),
+    hero = new T.Group();
+  const move = legs(pair, { style: 'flipper', width: 0.987, spread: 0.232, height: 0.307 });
+  const draw = costumed(hero, true);
+  const flukes = hero.getObjectByName('flukes');
+  const aabb = new T.Box3();
+  const ray = new T.Raycaster();
+  for (let f = 0; f <= 192; f++) {
+    const t = f / 48,
+      phase = t * 2.3;
+    const pose = performancePose({ time: t, phase, elapsed: t, kind: 'chirp', weight: t < 2 ? 0 : 1 });
+    const kick = (0.84 - 0.16 * Math.cos(8.08 * t)) * pose.act;
+    move(pose, { kick, lower: -pose.bounce - 0.057 * kick });
+    pair.updateMatrixWorld();
+    for (const i of [0, 2]) {
+      const ankle = pair.children[i].localToWorld(vec(0, -0.5, 0));
+      const foot = pair.children[i + 1];
+      const local = foot.worldToLocal(ankle.clone());
+      // The narrowest section at ankle height has a radius over .10.
+      assert.ok(
+        Math.hypot(local.x, local.z) < 0.07 && local.y > 0.055 && local.y < 0.16,
+        t + ' ' + local.toArray(),
+      );
+      ray.set(ankle, vec(0, 1, 0));
+      const shoe = foot.children.find((m) => m.isMesh);
+      shoe.material.side = T.BackSide;
+      assert.ok(ray.intersectObject(shoe, false).length, 'open instep ' + t);
+    }
+    draw(performancePose({ time: t, phase, elapsed: t, kind: 'bowl', weight: t < 2 ? 0 : 1 }));
+    hero.updateMatrixWorld(true);
+    assert.ok(aabb.setFromObject(flukes, true).min.y > 0.018, 'tail at ' + t);
+  }
 });

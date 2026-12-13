@@ -129,6 +129,11 @@ void portraitPaint(inout vec3 albedo) {
   float act=expression.y;
   vec2 eye=enamel.xy-expression.zw;
   float fx=abs(eye.x)-eyes.x, fy=eye.y-eyes.y;
+  // The penguin looks up at her die. Raise the brow and open the
+  // flattened upper eyelid, leaving the lower lid in place.
+  float lift=step(.17,eyes.x)*act;
+  fy=(fy-.015*lift)/(1.+.22*lift);
+  fy+=.011*lift*min(1.,fx*fx/.007);
   vec2 offset=vec2(fx*sign(eye.x),fy/max(.08,1.-shut));
   vec2 uv=.5+offset/eyes.zw;
   vec4 cell=texture2D(portrait,vec2((clamp(uv.x,.001,.999)+step(0.,eye.x))*.5,uv.y));
@@ -147,12 +152,14 @@ void portraitPaint(inout vec3 albedo) {
   float shape=(lip.y-p*line)/h;
   float edge=(length(vec2(lip.x,shape))-1.)*h;
   float open=smoothstep(.11,.55,act);
-  vec3 mouth=mix(vec3(.162,.046,.045),vec3(.234,.036,.042),open);
+  vec3 mouth=mix(vec3(.162,.046,.045),vec3(.275,.058,.054),open);
   float tongue=length(vec2(lip.x,(shape+.64)*1.39))-.88;
   mouth=mix(mouth,mix(vec3(.68,.126,.111),vec3(.99,.357,.24),smoothstep(-.2,.7,-shape)),open*coverage(tongue*h));
   float teeth=max(abs(lip.x)-.684,.649-shape-.154*p);
   mouth=mix(mouth,vec3(.99,.877,.73),open*coverage(teeth*h));
   albedo=mix(albedo,mouth,coverage(edge)*step(.294,enamel.z));
+  float nose=length((enamel.xy-vec2(-.002,smile.z+.057))*vec2(.67,1.));
+  albedo=mix(albedo,vec3(.97,.54,.415),.46*coverage(nose-.004)*step(.37,enamel.z));
 }
 `;
 
@@ -169,7 +176,7 @@ export function portrait(head, blue) {
       const shadow = smooth((abs(x) - 0.265) / 0.185) + smooth((y - 0.038) / 0.253);
       c.copy(base)
         .lerp(ear, Math.min(1, shadow * 0.44))
-        .lerp(rouge, z > 0.152 ? 0.645 * smooth(1 - blush) : 0);
+        .lerp(rouge, z > 0.152 ? 0.718 * smooth(1 - blush) : 0);
     },
     { steps: 8, sides: 88 },
   );
@@ -194,12 +201,12 @@ export function portrait(head, blue) {
     shader.uniforms.expression = expression;
     shader.uniforms.portrait = { value: eyePaint(blue) };
     shader.uniforms.eyes = {
-      value: blue ? new T.Vector4(0.157, -0.082, 0.265, 0.268) : new T.Vector4(0.178, -0.085, 0.284, 0.268),
+      value: blue ? new T.Vector4(0.161, -0.081, 0.279, 0.273) : new T.Vector4(0.178, -0.083, 0.294, 0.282),
     };
     shader.uniforms.smile = {
       value: blue
-        ? new T.Vector4(0.046, 0.063, -0.224, 0.014)
-        : new T.Vector4(0.032, 0.078, -0.232, -0.011),
+        ? new T.Vector4(0.049, 0.066, -0.222, 0.013)
+        : new T.Vector4(0.035, 0.082, -0.227, -0.012),
     };
     shader.vertexShader =
       'varying vec3 enamel;\n' +
@@ -223,7 +230,7 @@ export function portrait(head, blue) {
     expression.value.set(
       blink,
       act,
-      0.0026 * sin(1.679 * t) + 0.0023 * step,
+      0.0026 * sin(1.679 * t) + 0.0023 * step - (blue ? 0.002 : 0.008) * act,
       (blue ? 0.008 : 0) * act + 0.0009 * cos(t * 1.68),
     );
   };

@@ -9,7 +9,16 @@ export function sweep(
   rows,
   dark,
   light,
-  { s = 1, steps = 5, sides = 20, shine = 0.15, groove = 0.02, fall = 0.49, vertical = false } = {},
+  {
+    s = 1,
+    steps = 5,
+    sides = 20,
+    shine = 0.15,
+    groove = 0.02,
+    fall = 0.49,
+    vertical = false,
+    silk = 0,
+  } = {},
 ) {
   const axis = new T.CatmullRomCurve3(
     rows.map(([x, y, z]) => vec(x * s, y, z)),
@@ -72,6 +81,19 @@ export function sweep(
         .copy(a)
         .lerp(b, smooth((t - 0.226) / 0.667))
         .multiplyScalar(value);
+      // Broken bands of reflected sky, combed along the hair and clipped
+      // to the outward face. They stay attached to the swinging fringe.
+      if (silk) {
+        const x = point.x,
+          y = point.y;
+        const streak = smooth((sin(73 * x - 9 * y + 0.6 * sin(125 * x)) + 0.43) / 1.38);
+        const height = y - (silk === 1 ? 0.267 - 0.35 * x * x : 0.153 - 0.127 * x * x);
+        const ribbon = Math.exp(-(((height + 0.012 * sin(42 * x + 3.1)) / (0.013 + 0.018 * streak)) ** 2));
+        const glint = ribbon * (0.12 + 0.88 * streak) * smooth((point.z - 0.268) / 0.136);
+        paint.r += glint * (silk === 1 ? 0.094 : 0.035);
+        paint.g += glint * (silk === 1 ? 0.111 : 0.029);
+        paint.b += glint * (silk === 1 ? 0.153 : 0.026);
+      }
       col.push(paint.r, paint.g, paint.b);
       const l = j * sides + i,
         r = j * sides + ((i + 1) % sides);
@@ -119,7 +141,7 @@ export function tideHair(head) {
   for (const s of [-1, 1]) {
     for (let j = 0; j < 3; j++) {
       const x = 0.079 + j * 0.153;
-      const offset = 0.031 * sin(j * 2.5 + s);
+      const offset = 0.031 * sin(j * 2.5 + s) + (j === 0 ? 0.065 : 0);
       const z = 0.104 * j;
       sweep(
         back,
@@ -188,7 +210,7 @@ export function tideHair(head) {
       ],
       '#384580',
       blue,
-      { s, shine: 0.393, fall: 0.384, groove: 0.016 },
+      { s, shine: 0.369, fall: 0.384, groove: 0.016, silk: 1, steps: 8, sides: 28 },
     );
   }
   const sides = [];
@@ -257,7 +279,7 @@ export function tideHair(head) {
     ],
     ink,
     '#465592',
-    { shine: 0.293 },
+    { shine: 0.293, silk: 1, steps: 9, sides: 28 },
   );
   sweep(
     fringe,
@@ -271,7 +293,7 @@ export function tideHair(head) {
     ],
     ink,
     blue,
-    { shine: 0.284 },
+    { shine: 0.284, silk: 1, steps: 9, sides: 28 },
   );
   sweep(
     fringe,
@@ -285,7 +307,7 @@ export function tideHair(head) {
     ],
     ink,
     '#4b5996',
-    { shine: 0.337, groove: 0.012 },
+    { shine: 0.313, groove: 0.012, silk: 1, steps: 9, sides: 28 },
   );
   sweep(
     fringe,
@@ -300,7 +322,7 @@ export function tideHair(head) {
     ],
     ink,
     '#525f9b',
-    { shine: 0.409, groove: 0.012, fall: 0.476 },
+    { shine: 0.376, groove: 0.012, fall: 0.476, silk: 1, steps: 10, sides: 30 },
   );
   for (const q of [back, skull, fringe, ...sides]) bake(q);
   return ({ t, step, act }) => {
@@ -337,7 +359,7 @@ export function bobHair(head) {
       ],
       coal,
       chestnut,
-      { shine: 0.223, groove: 0.005, steps: 4, sides: 16 },
+      { shine: 0.248, groove: 0.008, steps: 6, sides: 20, silk: 2 },
     );
   }
   for (const s of [-1, 1]) {

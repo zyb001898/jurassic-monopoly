@@ -34,18 +34,29 @@ export function legs(
   parent,
   { spread = 0.229, side = 0, height = 0.493, coat = sun, sole = mitt, width = 1, style = 'toes' } = {},
 ) {
+  const webbed = style === 'flipper';
   const pair = [-1, 1].map((sign) => {
     const x = spread * sign;
     const thigh = loft(
       parent,
-      [
-        [-0.5, 0.102, 0.12],
-        [-0.33, 0.13, 0.14],
-        [0.01, 0.152, 0.168, 0.024],
-        [0.31, 0.156, 0.169, 0.006],
-        [0.47, 0.102, 0.102],
-        [0.5, 0.0, 0],
-      ],
+      webbed
+        ? [
+            [-0.5, 0, 0],
+            [-0.449, 0.072, 0.071],
+            [-0.366, 0.093, 0.092],
+            [-0.142, 0.106, 0.107],
+            [0.16, 0.131, 0.138, 0.014],
+            [0.355, 0.122, 0.116, 0.006],
+            [0.5, 0, 0],
+          ]
+        : [
+            [-0.5, 0.102, 0.12],
+            [-0.33, 0.13, 0.14],
+            [0.01, 0.152, 0.168, 0.024],
+            [0.31, 0.156, 0.169, 0.006],
+            [0.47, 0.102, 0.102],
+            [0.5, 0.0, 0],
+          ],
       coat,
       { sides: 22, steps: 3 },
     ).body;
@@ -105,9 +116,33 @@ export function legs(
       ).scale.z = 1.176;
       cyl(foot, '#653825', 0, 0.023, 0.031, 0.16, 0.15, 0.044, 22).scale.z = 1.19;
       ring(foot, sole, 0, 0.149, 0.029, 0.121, 0.022, 24);
+    } else if (webbed) {
+      // The foot is a single soft webbed boot. A continuous sole also
+      // reads correctly when the character turns it towards the camera.
+      const feet = loft(
+        foot,
+        [
+          [0.002, 0.001, 0.001, 0.058],
+          [0.002, 0.126, 0.171, 0.058],
+          [0.013, 0.156, 0.196, 0.061],
+          [0.043, 0.164, 0.208, 0.063],
+          [0.084, 0.166, 0.205, 0.064],
+          [0.129, 0.157, 0.183, 0.047],
+          [0.168, 0.127, 0.118, -0.003],
+          [0.212, 0.103, 0.089, -0.019],
+          [0.241, 0.001, 0.001, -0.024],
+        ],
+        (c, x, y) => c.set(y < 0.016 ? '#eca62b' : sole),
+        {
+          sides: 64,
+          steps: 4,
+          flute: (angle, t) =>
+            1 + Math.max(0, cos(angle)) ** 4 * 0.098 * cos(12 * angle) * smooth((0.785 - t) / 0.3),
+        },
+      );
+      feet.body.material.userData.bake = true;
     } else {
       ball(foot, sole, 0, 0.094, 0.045, 0.146, 0.096, 0.207, 18);
-      if (style === 'flipper') ball(foot, sole, 0, 0.128, -0.008, 0.137, 0.115, 0.14, 19);
       for (let j = -1; j <= 1; j++)
         ball(foot, sole, 0.087 * j, 0.067, 0.191 - 0.029 * abs(j), 0.063, 0.071, 0.112, 12);
     }
@@ -124,9 +159,12 @@ export function legs(
       foot.position.set(x, raise + lift, side + forward);
       foot.rotation.x = step.ankle - kick * (i === 0 ? 0.513 : 0);
       foot.rotation.y = (i ? 1 : -1) * 0.091;
-      const bottom = 0.129 * width + raise;
-      delta.set(lateral - 0.09 * x, height - lower - bottom, behind - forward);
-      thigh.position.set(x + 0.5 * delta.x, bottom + 0.5 * delta.y + lift, side + forward + delta.z * 0.5);
+      // Anchor the leg inside the rotating instep, even at maximum kick.
+      const pitch = webbed ? foot.rotation.x : 0;
+      const bottom = (webbed ? 0.094 : 0.129) * width * cos(pitch) + raise;
+      const ankleZ = forward + 0.094 * width * sin(pitch);
+      delta.set(lateral - 0.09 * x, height - lower - bottom, behind - ankleZ);
+      thigh.position.set(x + 0.5 * delta.x, bottom + 0.5 * delta.y + lift, side + ankleZ + delta.z * 0.5);
       thigh.scale.set(width, Math.max(0.079, delta.length()), width);
       thigh.quaternion.setFromUnitVectors(up, delta.normalize());
     }
