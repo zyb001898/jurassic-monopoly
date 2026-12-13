@@ -4,6 +4,7 @@ import { RULES } from '../dist/rules-config.js';
 import { PLACES, CAST, ZONES, SEATS, money } from './park.js';
 import { TRAILS, ENTRIES, MAX_AFFINITY, affinityTier } from './expeditions.js';
 import { SPECIES, HABITATS } from './species.js';
+import { optionsAt, permits } from './coast.js';
 import { renderAtlas } from './atlas.js';
 import {
   stockOf,
@@ -159,19 +160,30 @@ export function fieldBook({ art, btn }) {
           );
       } else {
         const destination = PLACES[d.exit].name;
+        const lots = p.sites.includes(t.id) ? [] : optionsAt(g, t.id);
+        const opportunity = lots.some((o) => o.affordable);
+        const invitation = lots.length
+          ? '本回合可在 ' + lots.length + ' 处地产中选 1 处签约或扩建'
+          : '下一站 · ' + PLACES[a].name;
         const gain = repeat
           ? '本圈已追踪'
           : p.affinity[PLACES[b].trail] === MAX_AFFINITY
             ? '亲和已满'
             : '追踪脚印 · 亲和 +1';
         buttons =
-          choice('route:' + a, '继续环岛', '下一站 · ' + PLACES[a].name, landingInfo(g, a)) +
+          choice(
+            'route:' + a,
+            lots.length ? '继续环岛 · 沿海招商' : '继续环岛',
+            invitation,
+            landingInfo(g, a),
+            opportunity && (repeat || p.affinity[PLACES[b].trail] === MAX_AFFINITY),
+          ) +
           choice(
             'route:' + b,
             '进入' + d.name,
             gain + ' · 找' + petName(d),
             landingInfo(g, b) + '　出口 ' + destination,
-            true,
+            !opportunity || (!repeat && p.affinity[PLACES[b].trail] < MAX_AFFINITY),
           );
       }
     } else {
@@ -212,6 +224,84 @@ export function fieldBook({ art, btn }) {
       '</div>' +
       computer +
       '</div>'
+    );
+  }
+  function shore(g) {
+    const p = g.player;
+    const entries = permits(g);
+    const drawOffer = ({ tile, level, price, affordable }) => {
+      const species = HABITATS.get(tile.id);
+      const tag = species
+        ? '<img src="' + art.animals[species.id] + '" alt="' + species.name + '">'
+        : '<span class="lot-stamp">' +
+          (tile.tag === 'cafe' ? '☕' : tile.id === 22 ? '♨' : tile.id === 23 ? '▲' : '◈') +
+          '</span>';
+      const before = g.s.visitors[tile.group];
+      const { tariff, heat: after, ownGain, rivalGain } = g.investmentQuote(tile, level);
+      const impact = [
+        ownGain ? '自家邻地 +' + money(ownGain) : '',
+        rivalGain ? '对手 +' + money(rivalGain) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return (
+        '<article class="lot-offer" style="--accent:' +
+        tile.color +
+        '">' +
+        '<div class="permit-portrait">' +
+        tag +
+        '<small>' +
+        label(tile.id + 1) +
+        '</small></div>' +
+        '<div><h3>' +
+        tile.name +
+        '</h3>' +
+        '<p>' +
+        (level ? '自营 ' + (level - 1) + ' 级 → ' + level + ' 级' : '空地 · 购入后可收租') +
+        '　预计挂牌 ' +
+        money(tariff) +
+        '</p>' +
+        '<span>' +
+        company(tile.group) +
+        ' · 客流 ' +
+        before +
+        ' → ' +
+        after +
+        ' 级</span>' +
+        (impact ? '<small class="permit-impact">' + impact + '</small>' : '') +
+        '</div>' +
+        btn('sign:' + tile.id, (level ? '扩建' : '签约') + ' ' + money(price), 'minor', !affordable) +
+        '</article>'
+      );
+    };
+    const groups = p.permits
+      .map((gate) => {
+        const lots = entries.filter((o) => o.gate === gate);
+        if (!lots.length) return '';
+        const group = lots[0].tile.group;
+        const count = PLACES.filter(
+          (t) => t.group === group && g.s.ownership[t.id] && g.s.ownership[t.id].player !== p.id,
+        ).length;
+        return (
+          '<div class="permit-title"><b>' +
+          ZONES[group] +
+          '</b><small>从' +
+          PLACES[gate].name +
+          '分流 · 对手持有 ' +
+          count +
+          ' 块地</small></div>' +
+          lots.map(drawOffer).join('')
+        );
+      })
+      .join('');
+    return (
+      '<section class="permit-list"><div class="permit-intro"><div><b>本回合可选一处</b>' +
+      '<p>和普通建设共用一次机会。签约带来 1 级客流，扩建带来 2 级，所有业主共享。</p></div>' +
+      '<strong>现金 ' +
+      money(p.money) +
+      '</strong></div>' +
+      groups +
+      '<p class="permit-note">按当前行情估算签约后的挂牌价及区内其他地产的总涨幅，未计访客减免。资格在本回合结束时失效。</p></section>'
     );
   }
   function flight(p) {
@@ -473,5 +563,5 @@ export function fieldBook({ art, btn }) {
       '</div></div>'
     );
   }
-  return { chosen, flight, notes, forecastText, district, site, map, journal, scout };
+  return { chosen, shore, flight, notes, forecastText, district, site, map, journal, scout };
 }

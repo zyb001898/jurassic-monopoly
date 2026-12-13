@@ -20,6 +20,7 @@ import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
 import { startRoam } from './isle/roam.js';
+import { permits } from './coast.js';
 import { exchange } from './exchange.js';
 import { fieldBook, stopText, trailAt } from './fieldbook.js';
 import { TRAILS, ENTRIES } from './expeditions.js';
@@ -329,6 +330,7 @@ function endPending() {
   const p = g.player;
   return !!(
     g.upgradeSites().length ||
+    permits(g).some((offer) => offer.affordable) ||
     g.canShop() ||
     (p.broker && !stockClosed(g.s.round)) ||
     (p.pos === 7 && g.canBank())
@@ -700,7 +702,9 @@ function actionBox() {
   } else if (ph === 'end') {
     title = '本次行动完成';
     desc = t.name + ' · ' + stat(p);
-    for (const id of g.upgradeSites().slice(0, 3)) {
+    const sites = permits(g);
+    if (sites.length) action('charter', icon('ticket') + '沿海招商 · ' + sites.length + ' 处', 'secondary charter-action');
+    for (const id of g.upgradeSites().filter((id) => !sites.some(o => o.tile.id === id)).slice(0, 3)) {
       const here = id === p.pos,
         lv = s.ownership[id].level;
       action(
@@ -1774,6 +1778,9 @@ function fillModal() {
   if (modal === 'island') {
     title = '环岛路线图';
     body = expeditions.map(null) + btn('trail', '试玩风蚀峡谷', 'primary') + btn('close', '返回');
+  } else if (modal === 'charter') {
+    title = '沿海招商';
+    body = expeditions.shore(g);
   } else if (modal === 'adventure') {
     title = '探险手册';
     body = expeditions.journal(g, viewer(), canOperate());
@@ -1882,6 +1889,7 @@ function fillModal() {
       '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>环岛 36 站 · 探险 28 站 · 14 种史前动物 · 9 位旅伴</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
       '<div class="item"><b>四条探险路线</b><p>从侏罗纪餐厅、暴雨峡口、化石勘探站或落石隘口出发，只要还有步数就能选进岛。保留剩余步数，分多回合也能完成。岔口的营地线可领补给金，寻宝线多走一步，有风险也能带回宝物。到达出口后继续环岛。？抽机会，！抽命运。</p>' +
       btn(g ? 'tiles' : 'island', '看路线图', 'minor') + '</div>' +
+      '<div class="item"><b>沿海招商</b><p>在入口选择继续环岛，行动结束前可按标价买入这段海岸的空地，或远程扩建本区自有地产。每个入口每圈开放一次，和普通建设共用一次机会。签约带来 1 级客流，扩建带来 2 级。经过多个入口也只能选一处。</p></div>' +
       '<div class="item"><b>伙伴与称号</b><p>足迹加 1 点亲和，相遇加 2 点。每圈同一站的奖励限领一次。3 点解锁称号，6 点升阶。出发前在探险手册切换称号、使用宝物。经过迅猛龙谷可侦察前方六站，本圈还能绕过一次围栏。</p></div>' +
       '<div class="item"><b>谁能从导览中获益</b><p>照护能拿点券并吸引少量客流。开放导览可获得行业股，更多游客也会抬高对手的租金。每级客流给全区地租加 5%，给对应股票下轮行情加 1%。股票也受全体买卖和园区新闻影响。开盘后客流回落一级。</p></div>' +
       ORDER.map(
@@ -2116,6 +2124,10 @@ function act(action) {
     marketBoard();
     return;
   }
+  if (key === 'charter') {
+    if (g?.actor.human && !g.s.handoff && permits(g).length) show('charter');
+    return;
+  }
   if (['inventory', 'adventure'].includes(key) && !privateViewer()) return;
   if (key === 'quality') {
     const choices = Object.keys(qualityChoices);
@@ -2302,6 +2314,7 @@ function act(action) {
     roll: () => g.roll(),
     route: () => g.s.phase === 'branch' && g.step(+v),
     encounter: () => g.encounter(v),
+    sign: () => modal === 'charter' && g.sign(+v),
     equip: () => g.equip(+v),
     fly: () => g.fly(v === 'cancel' ? '' : v),
     relic: () => g.useRelic(+v),
@@ -2358,6 +2371,15 @@ function act(action) {
     if (key === 'bankrupt') close();
     if (key === 'sell' || key === 'mortgage') modal = 'manage';
     const ok = change(() => ops[key](v, w));
+    if (ok && key === 'sign') {
+      close();
+      selected = +v;
+      board.select(selected, false);
+      if (follow) board.control('view', { mode: 'build', id: selected });
+      field();
+      audio.play('coin');
+      toast('沿海招商 · ' + TILES[selected].name + (g.s.ownership[selected].level ? '已扩建' : '已签约'));
+    }
     if (ok && modal === 'adventure' && (key === 'fly' || (key === 'relic' && [1, 2].includes(+v)))) close();
     if (['use', 'playHeld'].includes(key) && ok) {
       close();

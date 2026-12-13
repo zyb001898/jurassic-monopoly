@@ -134,6 +134,41 @@ async function demo() {
   await act('lobby');
   assert.equal(await state(), null);
 }
+async function coast() {
+  await act('demos');
+  await enter('trail');
+  await until('roll');
+  await $('#rollPrompt [data-act=roll]').click();
+  await tick(1, 2200);
+  await until('branch');
+  await expectText('.route-options', /继续环岛 · 沿海招商[\s\S]*3 处地产/);
+  await act('route:12');
+  await until('buy');
+  await act('buy');
+  await until('end');
+  // A player with an affordable concession must not lose it to auto-end.
+  await tick(1, 5200);
+  assert.equal(await phase(), 'end');
+  assert.equal(await $('#endCount').count(), 0);
+  await act('charter');
+  await shot('charter');
+  assert.equal(await $('.lot-offer').count(), 3);
+  await expectText('#modalBody', /迅猛龙谷[\s\S]*预计挂牌 ¥161[\s\S]*翼龙索道 · 客流 0 → 1 级/);
+  assert.equal(await $('.permit-portrait img').count(), 3);
+  await act('sign:13');
+  await tick(3, 321);
+  assert.equal(await $('#dialog').isVisible(), false);
+  assert.equal(await button('charter').count(), 0);
+  assert.equal(await button('upgrade:17').count(), 0);
+  if (!flat) assert.equal(await $('#scene').getAttribute('data-camera'), 'build');
+  await shot('signed');
+  await act('manage');
+  await expectText('#modalBody', /迅猛龙谷/);
+  await close();
+  await act('pause');
+  await act('lobby');
+  assert.equal(await state(), null);
+}
 async function run() {
   const start = new Date('2026-12-13T12:00:00Z');
   await page.clock.install({ time: start });
@@ -146,7 +181,15 @@ async function run() {
       };
     });
   await page.goto(source);
-  if (process.env.SIGNS !== 'only') await demo();
+  if (process.env.COAST === 'only') {
+    await coast();
+    console.log('PASS one coastal enterprise per turn, optional investment pauses auto-end');
+    return;
+  }
+  if (process.env.SIGNS !== 'only') {
+    await demo();
+    await coast();
+  }
   if (flat) await decisions();
   else if (process.env.SIGNS) await signs();
   assert.deepEqual(errors, []);

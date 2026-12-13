@@ -1,3 +1,4 @@
+import { validPermits } from './coast.js';
 import { RULES } from '../dist/rules-config.js';
 import { PLACES, ZONES, money } from './park.js';
 import { TRAILS, affinityTier, MAX_AFFINITY } from './expeditions.js';
@@ -39,6 +40,7 @@ export function prepareIsland(s) {
     p.affinity ??= TRAILS.map(() => 0);
     p.relics ??= TRAILS.map(() => 0);
     p.sites ??= [];
+    p.permits ??= [];
     p.title ??= -1;
     p.flights ??= 0;
     p.flying ??= false;
@@ -66,7 +68,7 @@ export function validateIsland(s) {
   if (!s.market.every(m => Number.isSafeInteger(m.orders ?? 0))) return false;
   return s.players.every((p) => {
     const equipped = p.title ?? -1;
-    return natural(p.pos) && !!PLACES[p.pos] &&
+    return natural(p.pos) && !!PLACES[p.pos] && validPermits(p.permits) &&
       (p.affinity == null || vector(p.affinity, TRAILS.length, v => natural(v) && v <= MAX_AFFINITY)) &&
       (p.relics == null || vector(p.relics, TRAILS.length, natural)) &&
       (p.sites == null || (Array.isArray(p.sites) && p.sites.every(k => natural(k) && PLACES[k]))) &&

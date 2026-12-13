@@ -2,8 +2,9 @@ import { Game } from '../dist/engine.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
+import { permits, covers, grantPermit, optionsAt } from './coast.js';
 import { TRAILS } from './expeditions.js';
-import { SECTORS, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
+import { SECTORS, MAX_HEAT, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
   takeFlight, autoPath, autoPrep, encounter, equip, useRelic, readyFlight, stockOf } from './visitors.js';
 import { CAST, PLACES as TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
 
@@ -314,7 +315,44 @@ export class ParkGame extends Game {
   levelCap(id) {
     return TILES[id]?.meal ? MEAL_LEVELS : 5;
   }
-  // Builds are allowed where the pawn stopped, or on own lots it walked past this turn.
+  // Price a proposed lot with the ordinary rent rules, including the impact
+  // of a new neighbour on other lots. No events, transactions or RNG draws.
+  investmentQuote(tile, level) {
+    const { id, group } = tile, p = this.player;
+    const visitors = this.s.visitors.slice();
+    visitors[group] = Math.min(MAX_HEAT, visitors[group] + (level ? 2 : 1));
+    const ownership = {
+      ...this.s.ownership,
+      [id]: { player:p.id, buildingType:'residence', ...this.s.ownership[id], level },
+    };
+    const view = new ParkGame({ ...this.s, ownership, visitors });
+    const tariff = view.rent(id, level, null, 1);
+    let ownGain = 0, rivalGain = 0;
+    for (const [key, o] of Object.entries(ownership)) {
+      if (!o || +key === id || TILES[key].group !== group) continue;
+      const delta = view.rent(+key, undefined, null, 1) - this.rent(+key, undefined, null, 1);
+      if (o.player === p.id) ownGain += delta;
+      else rivalGain += delta;
+    }
+    return { tariff, ownGain, rivalGain, heat:visitors[group] };
+  }
+  // A shore permit shares the normal once-per-turn build action. A new
+  // concession costs the full list price and opens at level zero.
+  sign(id) {
+    const offer = permits(this).find(o => o.tile.id === id);
+    if (!offer?.affordable) return false;
+    if (offer.level) return this.upgrade(id);
+    const { tile, price } = offer, p = this.player;
+    p.money -= price;
+    p.buildsUsed++;
+    this.s.ownership[id] = {player:p.id, level:0, buildingType:'residence', mortgaged:false};
+    const msg = this.char().name + '沿海签约「' + tile.name + '」';
+    this.log(msg + ' −' + money(price));
+    this.parkFeed(msg, 'trade');
+    attract(this,tile.group,1,tile.name+'开业');
+    return true;
+  }
+  // Construction is possible at the stop, along the path or within a licensed strip.
   buildable(id, cost) {
     const s = this.s,
       p = this.player,
@@ -323,7 +361,7 @@ export class ParkGame extends Game {
       return false;
     const here = p.pos === id && p.buildSite === id,
       passed = (p.passedOwn || []).includes(id);
-    return (here || passed) && p.buildsUsed < 1 && p.money >= cost;
+    return (here || passed || covers(p,id)) && p.buildsUsed < 1 && p.money >= cost;
   }
   canConstruct(id, type = 'residence') {
     return type === 'residence' && this.s.ownership[id]?.level === 0 &&
@@ -581,6 +619,7 @@ export class ParkGame extends Game {
     if (p.brokerTurns > 0) p.brokerTurns--;
     p.broker = p.brokerTurns > 0;
     p.passedOwn = [];
+    p.permits = [];
     p.flying = false;
     p.flyWith = '';
     this.s.rolledBy = null;
@@ -753,6 +792,10 @@ export class ParkGame extends Game {
         s.remaining = 0;
         this.log('施工围栏截停了队伍。');
       }
+    }
+    if (grantPermit(p,from,p.pos)) {
+      const available = optionsAt(this,from).length;
+      if (available) this.log('沿海招商开放 · 本回合可在沿岸 ' + available + ' 处地产中选择一处签约或扩建。');
     }
     visitSite(this, TILES[p.pos]);
     if (from === 0 && p.reverse) p.backtracks++;
