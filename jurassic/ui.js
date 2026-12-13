@@ -20,6 +20,11 @@ import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
 import { startRoam } from './isle/roam.js';
+import { exchange } from './exchange.js';
+import { fieldBook, stopText, trailAt } from './fieldbook.js';
+import { TRAILS, ENTRIES } from './expeditions.js';
+import { DEFAULT_BACK, forecast, heatPct } from './visitors.js';
+import { qualityChoices, selectedQuality } from './isle/quality.js';
 import { createCodex, CODEX } from './codex.js';
 import { showDice, stepDelay, diceCubes } from './dice.js';
 import { soundBank } from './audio.js';
@@ -128,6 +133,7 @@ let autoFast = config.autoFast === true,
   endTimer = 0,
   endAt = 0,
   stockLot = 1,
+  quoteIndex = 0,
   seenHistory = 0,
   billKey = '',
   feedOpen = false,
@@ -141,6 +147,7 @@ let bankAmount = '300',
   codexKind = 'long',
   codex = null,
   lastMoney = [];
+const expeditions = fieldBook({ art, btn });
 const audio = soundBank();
 audio.enable(sound);
 audio.prepare();
@@ -209,7 +216,8 @@ function field() {
   const s = g,
     t = TILES[selected ?? 1],
     o = s.s.ownership[t.id];
-  const left = LANDMARKS[t.id]?.[1] || ZONES[t.group];
+  const path = trailAt(t);
+  const left = path ? path.name + (t.kind === 'trail' ? '' : '入口') : LANDMARKS[t.id]?.[1] || ZONES[t.group];
   const right =
     t.kind === 'property'
       ? o
@@ -227,11 +235,12 @@ function field() {
           hospital: '探访与休养',
           jail: '园区检查',
           cable: '免费乘索道',
+          trail: stopText(t),
         }[t.tag];
   const quote = t.meal
     ? mealFormula(t.id, o?.level || 0, '点数', s.paired(t.id))
     : t.kind === 'property'
-      ? '挂牌租金 ' + money(s.rent(t.id))
+      ? '挂牌租金 ' + money(s.rent(t.id, undefined, null))
       : '';
   const html =
     '<div class="maptext"><span class="marker">' +
@@ -246,11 +255,11 @@ function field() {
     (t.kind === 'bank'
       ? btn('bankDesk', bankClosed(s.s.round) ? '查看休息日' : right, 'bank-link', !!s.s.handoff)
       : right) +
-    (quote ? '<small>' + quote + '</small>' : '') +
+    (quote ? '<small>' + quote + (heatPct(s, t.id) ? ' · 客流 +' + heatPct(s, t.id) + '%' : '') + '</small>' : '') +
     '</div>' + btn('plot:' + t.id, '详情', 'plot-link', !!s.s.handoff) + '</div>';
   // Rewriting the note on every render would swallow clicks on its button.
   if (html !== fieldHtml) $('fieldnote').innerHTML = fieldHtml = html;
-  $('fieldnote').title = facility[t.tag] || t.name;
+  $('fieldnote').title = stopText(t) || facility[t.tag] || t.name;
 }
 function lobby() {
   const stored = ParkGame.load(read(BANK)),
@@ -276,6 +285,7 @@ function lobby() {
     btn('setup', icon('settings') + '对局设置', 'entry-option') +
     '</div><div class="entry-links">' +
     btn('demos', icon('ticket') + '技能试玩', 'quiet') +
+    btn('island', icon('map') + '探险地图', 'quiet') +
     '</div>';
 }
 function stat(p) {
@@ -330,7 +340,8 @@ function endCountdown() {
     !g.actor.human || g.actor.id !== g.s.current || endHold === endKey() || endPending()
   )
     return;
-  endAt = performance.now() + 3000;
+  const laughing = g.s.cue?.kind === 'laugh' && g.s.cue.player === g.s.current && !reducedMotion();
+  endAt = performance.now() + (laughing ? 4700 : 3000);
   const tick = () => {
     const left = Math.ceil((endAt - performance.now()) / 1000),
       el = $('endCount');
@@ -346,23 +357,26 @@ function endCountdown() {
 }
 const boardInfo = {
   portrait: (c) => art[c],
+  takePath: (id) => act('route:' + id),
   rentLabel(id) {
     const o = g?.s.ownership[id],
       t = TILES[id];
     if (!o) return '';
     if (g.s.players[o.player].skip) return '停业';
-    if (t.meal && t.tag !== 'cafe') return '×' + (150 + 50 * o.level) * (g.paired(id) ? 2 : 1);
-    return money(g.rent(id));
+    const gross = g.rent(id, undefined, null, 1);
+    return t.tag === 'diner' ? '×' + gross : money(gross);
   },
   tip(id) {
     const t = TILES[id],
       o = g?.s.ownership[id];
-    let line = facility[t.tag] || ZONES[t.group];
+    let line = stopText(t) || facility[t.tag] || ZONES[t.group];
     if (t.kind === 'property')
       line = o
         ? esc(shortName(g.s.players[o.player].character)) + ' · ' + o.level + ' 级 · ' +
-          (t.meal ? mealFormula(id, o.level, '点数', g.paired(id)) : '租金 ' + money(g.rent(id)))
+          (t.meal ? mealFormula(id, o.level, '点数', g.paired(id)) : '租金 ' + money(g.rent(id, undefined, null)))
         : '无主 · 购价 ' + money(t.price);
+    if (g && t.kind === 'property' && heatPct(g, id)) line += ' · 客流 +' + heatPct(g, id) + '%';
+    if (ENTRIES.has(id)) line += ' · ' + trailAt(t).name + '入口';
     return '<b>' + String(id + 1).padStart(2, '0') + ' ' + t.name + '</b><small>' + line + '</small>';
   },
 };
@@ -427,8 +441,10 @@ function billStage() {
   const lines = t.meal
     ? t.tag === 'cafe'
       ? ['咖啡馆固定 ' + money(300 + 100 * level), i.paired ? '双店 × 2' : '', '送 ' + CAFE_COUPONS + ' 点券']
-      : ['计餐骰 ' + i.die + ' 点', '× ' + (150 + 50 * level) + ' 元', i.paired ? '双店 × 2' : '']
+      : ['计餐骰 ' + i.die + ' 点', '× ' + mealFee(t.id, level) + ' 元', i.paired ? '双店 × 2' : '']
     : ['挂牌租金', level ? level + ' 级设施' : '空地'];
+  if (heatPct(g, i.tile)) lines.push('客流 +' + heatPct(g, i.tile) + '%');
+  if (i.list > i.raw) lines.push('霸王龙挚友 −' + money(i.list - i.raw));
   el.innerHTML =
     '<div class="bill' + (t.meal ? ' meal' : '') + '"><header>' + icon(t.meal ? 'cash' : 'fare') + esc(t.name) +
     '</header><div class="bill-lines">' +
@@ -525,12 +541,18 @@ function actionBox() {
       '</div>'
     );
   }
+  if (ph === 'branch' || ph === 'encounter') return expeditions.chosen(g);
   if (ph === 'departure') {
     title = '出发准备中';
     desc = '正在结算出发效果。';
   } else if (ph === 'roll') {
     title = p.skip ? '本回合休养' : '准备出发';
     desc = p.skip ? '可先在道具包中使用恢复卡。' : t.name + ' · ' + stat(p);
+    if (h && !p.skip) {
+      const fly = expeditions.flight(p);
+      if (fly) out.push(fly);
+      if (p.scouting) action('adventure', '迅猛龙 · 查看前方六站', 'minor scout-action');
+    }
     const soon = p.loans.filter((l) => l.until <= s.round + 1);
     if (soon.length)
       desc += '　贷款 ' + money(soon.reduce((n, l) => n + loanDue(l), 0)) + ' 将于第 ' +
@@ -555,8 +577,9 @@ function actionBox() {
       (t.meal
         ? t.tag === 'cafe'
           ? '固定收费 ' + money(300) + '，客人获赠 ' + CAFE_COUPONS + ' 点券'
-          : '按计餐骰 × 150 收费'
-        : '初始租金 ' + money(t.baseRent));
+          : '按计餐骰 × ' + mealFee(t.id) + ' 收费'
+        : '初始租金 ' + money(t.baseRent)) +
+      (heatPct(g, t.id) ? ' · 客流另加 ' + heatPct(g, t.id) + '%' : '');
     action('buy', '购买 ' + money(t.price), 'primary', p.money < t.price);
     action('skipBuy', '放弃购买', 'secondary');
   } else if (ph === 'auction') {
@@ -585,11 +608,13 @@ function actionBox() {
     const due = g.payment(i.raw, i.owner);
     desc =
       (t.meal
-        ? mealFormula(i.tile, s.ownership[i.tile]?.level || 0, i.die, i.paired) + ' = ' + money(i.raw)
-        : '挂牌租金 ' + money(i.raw)) +
+        ? mealFormula(i.tile, s.ownership[i.tile]?.level || 0, i.die, i.paired)
+        : '挂牌租金 ' + money(i.list ?? i.raw)) +
+      (i.list > i.raw ? ' · 称号省 ' + money(i.list - i.raw) : '') +
       ' · 业主 ' +
       displayName(s.players[i.owner]);
     card = '<div class="amount">' + money(p.shield ? 0 : due) + '</div>';
+    if (p.relics[2] && !p.shield) action('relic:2', '熔岩龙鳞 · 免租');
     if (p.laugh) action('laugh', '捧腹大笑 · 免租');
     if (g.canGuardRent()) action('guardRent', '举盾挡一半 · 付 ' + money(g.payment(Math.ceil(i.raw / 2), i.owner)));
     action(
@@ -712,10 +737,11 @@ function gamePanel() {
   const target = g.goal(),
     top = target ? Math.max(...s.players.filter((q) => q.alive).map((q) => g.worth(q))) : 0;
   $('roundInfo').textContent =
-    (s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' +
+    (s.demo === 'trail' ? '探险试玩 · ' : s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' +
     (target ? ' · 目标 ' + money(target) + '（最高 ' + money(top) + '）' : '') + (ev ? ' · ' + ev.name : '');
   $('roundInfo').title = [target ? '先到达目标净资产 ' + money(target) + ' 的回合结束时收局' : '', ev ? ev.name + '：' + ev.text : '']
     .filter(Boolean).join('\n');
+  $('table').dataset.phase = s.handoff ? 'handoff' : s.phase;
   $('panel').innerHTML =
     '<div class="turnbar"><div class="turnhead"><div class="profile">' +
     img(p.character) +
@@ -727,7 +753,7 @@ function gamePanel() {
     shortName(p.character) +
     '</strong><span>' +
     money(p.money) +
-    '</span></div></div></div>' +
+    '</span>' + (!withheld && p.title >= 0 ? expeditions.notes(p) : '') + '</div></div></div>' +
     actionBox() +
     '<div class="tools">' +
     btn(
@@ -736,6 +762,7 @@ function gamePanel() {
       'tool',
       !!withheld,
     ) +
+    btn('adventure', icon('egg') + '探险', 'tool', !!withheld) +
     btn('manage', icon('wallet') + '经营', 'tool', !!withheld) +
     '</div></div>' +
     '<div class="ledgerbar"><div class="players">' +
@@ -920,7 +947,7 @@ function overlays() {
         btn('diceCount:' + (i + 1), i + 1 + ' 骰', p.diceCount === i + 1 ? 'on' : '')).join('');
   if (ready) {
     $('rollActor').textContent = shortName(p.character) + ' · 轮到你了';
-    $('rollLabel').textContent = p.skip
+    $('rollLabel').textContent = p.flyWith ? '乘风出发' : p.skip
       ? '结算休养'
       : p.forced
         ? '掷出 ' + p.forced + ' 点'
@@ -945,7 +972,9 @@ function render() {
   }
   board.sync(g.s, stepDelay(g.player.human, effectiveSpeed()));
   if (follow) {
-    if (g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
+    if (g.s.phase === 'branch' || g.s.phase === 'encounter')
+      board.control('view', { mode: g.s.phase === 'branch' ? 'junction' : 'portrait', id: g.player.pos });
+    else if (g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
     else board.release(1100);
   }
   gamePanel();
@@ -1011,6 +1040,8 @@ function setGame(game) {
   if (!g.s.handoff && g.s.phase === 'moving' && g.s.moveSteps === 0 && g.s.remaining > 0) presentRoll();
   modal = '';
   lastMoney = [];
+  quoteIndex = 0;
+  stockLot = 1;
   lastCue = g.s.cue?.id || 0;
   selected = g.player.pos;
   $('entry').hidden = true;
@@ -1064,6 +1095,7 @@ function change(fn) {
     actor = g.actor.id,
     oldCurrent = s.current,
     cash = s.players.map((p) => p.money),
+    adventureBefore = s.adventure?.id,
     cueBefore = s.cue?.id;
   const ok = fn();
   if (ok === false) {
@@ -1076,7 +1108,7 @@ function change(fn) {
     audio.play('roll');
   }
   if (before === 'rent' && s.phase !== 'rent')
-    billStamp = s.cue && s.cue.id !== cueBefore && s.cue.kind === 'laugh' ? '免单' : s.cue?.kind === 'shieldRent' && s.cue.id !== cueBefore
+    billStamp = s.cue && s.cue.id !== cueBefore && ['laugh', 'scale'].includes(s.cue.kind) ? '免单' : s.cue?.kind === 'shieldRent' && s.cue.id !== cueBefore
       ? '减半' + (cash[oldCurrent] > s.players[oldCurrent].money
         ? ' · 实付 ' + money(cash[oldCurrent] - s.players[oldCurrent].money) : '')
       : '已付';
@@ -1084,7 +1116,10 @@ function change(fn) {
     lastCue = s.cue.id;
     audio.play(s.cue.kind);
     toast(s.cue.caption || '索道已抵达');
-  } else if (before === 'moving' && g.player.pos !== pos) audio.play('step');
+  } else if (s.adventure && s.adventure.id !== adventureBefore && !s.handoff) {
+    audio.play(s.adventure.tone === 'scout' ? 'scout' : 'trail');
+    toast(s.adventure.text);
+  } else if (['moving', 'branch'].includes(before) && g.player.pos !== pos) audio.play('step');
   else if (['buy', 'rent', 'rice'].includes(before)) audio.play('coin');
   else if (before === 'reveal') audio.play('flip');
   if (
@@ -1141,6 +1176,7 @@ function show(name) {
   endTimer = 0;
   disposeCodex();
   if (mode === 'play') board.pause(true);
+  if (modal !== name) $('modalBody').scrollTop = 0;
   modal = name;
   fillModal();
   if (!$('dialog').open) $('dialog').showModal();
@@ -1149,7 +1185,11 @@ function close() {
   disposeCodex();
   if ($('dialog').open) $('dialog').close();
   modal = '';
-  if (mode === 'play') board.pause(false);
+  if (mode === 'play') {
+    board.pause(false);
+    if (g.s.phase === 'branch' && follow)
+      board.control('view', { mode: 'junction', id: g.player.pos });
+  }
   schedule();
 }
 function lobbyMode() {
@@ -1263,7 +1303,7 @@ function privateViewer() {
   const humans = g.s.players.filter((p) => p.human && p.alive);
   return humans.length === 1 ? humans[0] : null;
 }
-function marketQuote(m, shares) {
+function marketQuote(m, shares, i) {
   const values = m.history.slice(-12);
   const min = Math.min(...values), max = Math.max(...values);
   const delta = m.price - m.previous;
@@ -1275,7 +1315,7 @@ function marketQuote(m, shares) {
     : '';
   return '<div class="stock-quote"><b>' + esc(m.name) + ' ' + money(m.price) +
     '</b><small class="' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">' + label +
-    ' · 持有 ' + shares + ' 股' + (shares ? ' · 市值 ' + money(shares * m.price) : '') + '</small>' + news + '</div>' +
+    ' · 持有 ' + shares + ' 股' + (shares ? ' · 市值 ' + money(shares * m.price) : '') + '</small>' + expeditions.forecastText(g, i) + news + '</div>' +
     '<span class="spark" role="img" aria-label="近期价格 ' + values.join('、') +
     '" title="近期价格 ' + values.join(' → ') + '">' + bars + '</span>';
 }
@@ -1297,6 +1337,8 @@ function marketBoard() {
     tradable = canOperate() && g.manageable() && !closed,
     broker = tradable && p.broker,
     rest = (7 - (s.round % 7)) % 7;
+  host.hidden = !!s.handoff;
+  if (host.hidden) return;
   host.classList.toggle('feed-float', s.players.some((q) => !q.human) && !feedOpen);
   const status = closed
     ? '今日休市 · 已分红'
@@ -1304,16 +1346,18 @@ function marketBoard() {
       ? '地质馆 · 九折认购'
       : tradable
         ? '可交易 · ' + rest + ' 轮后分红'
-        : '轮到自己时可交易';
+        : canOperate() ? '出发前与行动后可交易' : '轮到自己时可交易';
   const news = s.market
     .filter((m) => m.news && m.news.round >= s.round - 1)
     .sort((a, b) => b.news.round - a.news.round)[0];
-  const key = JSON.stringify([marketOpen, s.round, p.id, p.stocks, p.stockBook, status,
-    s.market.map((m) => [m.price, m.previous, m.news?.text, m.history?.length])]);
+  const key = JSON.stringify([marketOpen, s.round, p.id, p.stocks, p.stockBook, status, s.visitors,
+    s.market.map((m) => [m.price, m.previous, m.orders, m.news?.text, m.history?.length])]);
   if (key === marketKey) return;
   marketKey = key;
   host.classList.toggle('open', marketOpen);
   const rows = s.market.map((m, i) => {
+    const { heat, lift } = forecast(g, i);
+    const driver = '<small class="tk-heat">客流 ' + heat + ' · 影响 ' + (lift > 0 ? '+' : '') + lift + '%</small>';
     const delta = m.price - m.previous,
       pct = m.previous ? Math.round((delta / m.previous) * 1000) / 10 : 0,
       dir = delta > 0 ? 'up' : delta < 0 ? 'down' : '',
@@ -1333,7 +1377,8 @@ function marketBoard() {
           : '') + '</span>'
       : '';
     return (
-      '<li class="' + dir + (pos.qty ? ' held' : '') + '"><span class="tk-name">' + esc(m.name) + '</span>' +
+      '<li class="' + dir + (pos.qty ? ' held' : '') + '"><button data-act="quote:' + i +
+        '" class="tk-name" aria-label="查看' + esc(m.name) + '行情">' + esc(m.name) + driver + '</button>' +
       '<span class="spark" aria-hidden="true">' + bars + '</span>' +
       '<span class="tk-price"><b>' + money(m.price) + '</b><small>' +
       (delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : '— ') + (delta ? Math.abs(pct) + '%' : '持平') +
@@ -1360,7 +1405,7 @@ function marketBoard() {
     (marketOpen
       ? '<ol class="tk-rows">' + rows.join('') + '</ol>' + total +
         (news ? '<p class="tk-news ' + (news.news.pct > 0 ? 'up' : 'down') + '">' + esc(news.name) + '：' + esc(news.news.text) + '</p>' : '') +
-        btn('manage', tradable ? icon('market') + '买卖股票' : '查看持仓', 'tk-trade', !!s.handoff)
+        btn('exchange', tradable ? icon('market') + '买卖股票' : '查看行情', 'tk-trade', !!s.handoff)
       : '');
 }
 function codexRent(id) {
@@ -1406,6 +1451,13 @@ function plotDetail(id) {
     o = g.s.ownership[id],
     owner = o && g.s.players[o.player],
     zoneLots = TILES.filter((x) => x.group === t.group && x.kind === 'property' && !x.meal);
+  if (t.kind === 'trail') return expeditions.site(g, t);
+  const d = trailAt(t);
+  const gate = d ? '<div class="inlet-card" style="--ink:' + d.color + '">' +
+    '<img class="field-pet" alt="" src="' + art.animals[d.companion] + '">' +
+    '<div><strong>从这里进入' + d.name + '</strong><p>' + d.intro + '</p><small>经过时可进岛　·　' +
+    d.title + '　·　出口 ' + TILES[d.exit].name + '</small></div>' +
+    btn('plot:' + ENTRIES.get(id).id, '看第一站', 'minor') + '</div>' : '';
   const head =
     '<div class="plot-head" style="--zone:' + t.color + '"><span class="plot-no">' + String(id + 1).padStart(2, '0') +
     '</span><div><b>' + t.name + '</b><small>' + ZONES[t.group] + (LANDMARKS[id] ? ' · ' + LANDMARKS[id][0] + '栖息地' : '') +
@@ -1413,7 +1465,7 @@ function plotDetail(id) {
     (t.kind !== 'property' ? '公共设施' : owner ? shortName(owner.character) + ' · ' + (t.meal ? '扩建 ' + o.level + ' 级' : LEVEL_LABELS[o.level]) + (o.mortgaged ? ' · 已抵押' : '') : '无主 · 可购买') +
     '</span></div>';
   if (t.kind !== 'property')
-    return head + '<div class="item"><p>' + (facility[t.tag] || t.name) + '</p></div>';
+    return head + gate + '<div class="item"><p>' + (facility[t.tag] || t.name) + '</p></div>';
   const rows = [],
     up = g.upgradeCost(t),
     max = g.levelCap(id);
@@ -1436,8 +1488,12 @@ function plotDetail(id) {
     '<table class="plot-table"><thead><tr><th>等级</th><th>累计投入</th><th>' + (t.meal ? '每次收费' : '单次租金') +
     '</th><th>回本约需</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
   const now = o
-    ? '<p class="plot-now">当前挂牌 <b>' + (t.meal ? mealFormula(id, o.level, '骰点', g.paired(id)) : money(g.rent(id))) + '</b>' +
-      (!t.meal && !o.mortgaged && g.rent(id) > g.baseRent(id, o.level) ? '（含同区联营加成）' : '') +
+    ? '<p class="plot-now">当前挂牌 <b>' +
+      (t.tag === 'diner' ? money(g.rent(id, undefined, null, 1)) + '–' + money(g.rent(id, undefined, null, 6)) :
+        money(g.rent(id, undefined, null))) + '</b>' +
+      (t.meal && g.paired(id) ? '（含双店加成）' : '') +
+      (!t.meal && zoneLots.some((x) => x.id !== id && g.s.ownership[x.id]?.player === o.player) ? '（含同区联营加成）' : '') +
+      (heatPct(g, id) ? '（含客流加成）' : '') +
       (o.mortgaged ? '（已抵押，租金减半）' : '') + '</p>'
     : '';
   const facts =
@@ -1451,7 +1507,8 @@ function plotDetail(id) {
         const xo = g.s.ownership[x.id];
         return x.name + (xo ? '（' + shortName(g.s.players[xo.player].character) + '）' : '');
       }).join('、') + '。</p>';
-  return head + facts + now + table + zone;
+  return head + gate + expeditions.district(g, t.group) + facts + now + table +
+    '<p class="hint">回本表按基础费率计算。客流、园区活动、联营与个人称号会改变实际收支。</p>' + zone;
 }
 function management() {
   const p = viewer(),
@@ -1474,7 +1531,8 @@ function management() {
     '</p></div>' +
     bankDesk() +
     '<div class="item"><b>园区股市</b><p>' +
-    (stockClosed(g.s.round) ? '本轮休市，持股按股价 6% 分红。' : '股价随园区事件涨跌，每第七轮休市分红。') +
+    (stockClosed(g.s.round) ? '本轮休市，持股按股价 6% 分红。' : '每第七轮休市分红。') +
+    '每级客流给相关股票增加 1% 的涨幅。每净买入 1 股增加 0.5%，净卖出则扣减。买卖影响上限为 ±8%。下轮还有行情波动和新闻，最终价格可能回落。' +
     '</p>' +
     (p.broker && stock ? '<p class="broker-note">' + icon('market') + '地质馆认购：本回合和下回合买入九折。</p>' : '') +
     '<div class="lot-switch" role="group" aria-label="每次交易股数">' +
@@ -1486,7 +1544,7 @@ function management() {
       .map((m, i) => {
         const unit = p.broker ? Math.round(m.price * 0.9) : m.price;
         return (
-          '<div class="row quote-row">' + marketQuote(m, p.stocks[i]) + '<span>' +
+          '<div class="row quote-row">' + marketQuote(m, p.stocks[i], i) + '<span>' +
           btn('trade:' + i + ':buy', '买', 'minor', !stock || debt || p.money < unit * stockLot) +
           ' ' +
           btn('trade:' + i + ':sell', '卖', 'minor', !stock || !p.stocks[i]) +
@@ -1673,7 +1731,14 @@ function storeView() {
 function fillModal() {
   let title = '',
     body = '';
-  if (modal === 'setup') {
+  $('dialog').dataset.panel = modal.split(':')[0];
+  if (modal === 'island') {
+    title = '环岛路线图';
+    body = expeditions.map(null) + btn('trail', '试玩风蚀峡谷', 'primary') + btn('close', '返回');
+  } else if (modal === 'adventure') {
+    title = '探险手册';
+    body = expeditions.journal(g, viewer(), canOperate());
+  } else if (modal === 'setup') {
     title = '对局设置';
     body =
       '<div class="setup-count"><strong>游客人数</strong><div class="counter">' +
@@ -1724,19 +1789,21 @@ function fillModal() {
     title = '对局菜单';
     body =
       '<p class="hint">' +
-      (g.s.demo ? '独立技能试玩' : saveOK ? '当前进度已自动保存' : '浏览器未允许自动保存') +
+      (g.s.demo ? '独立试玩 · 不影响存档' : saveOK ? '当前进度已自动保存' : '浏览器未允许自动保存') +
       '</p>' +
       btn('close', '继续游园', 'primary') +
       btn('speed', '行动速度 · ' + SPEEDS[speed]) +
       btn('autoFast', '电脑自动快进 · ' + (autoFast ? '开' : '关')) +
-      btn('follow', '镜头跟随棋子 · ' + (follow ? '开' : '关')) +
+      btn('follow', '镜头跟随旅伴 · ' + (follow ? '开' : '关')) +
+      ($('scene').querySelector('canvas') ? btn('quality', '画质 · ' + qualityChoices[selectedQuality()]) : '') +
       btn('autoEnd', '无事可做时自动结束回合 · ' + (autoEnd ? '开' : '关')) +
       btn('toggleSound', sound ? '关闭音效' : '开启音效') +
       btn('guide', '游园手册') +
       btn('lobby', '返回开始界面');
   } else if (modal === 'demos') {
-    title = '技能试玩';
+    title = '探险与技能试玩';
     body = [
+      ['trail', '风蚀峡谷 · 翼龙驯服者', '从暴雨峡口掷出 6 点，进岛寻找翼龙幼崽。路上可以补给或寻宝。试玩进度单独运行，不会覆盖存档。'],
       ['meal', '奶蛙 · 双店免租', '掷 6 走到双店餐厅，决定是否免去 1,200 元。'],
       ['rice', '大肥鱼 · 敲盆收米', '过起点敲盆向每位游客收饭钱（这一圈没收到租金时按 1.5 倍），再随机拿到 1 股股票。'],
       ['card', '刀盾狗 · 抢牌与举盾', '在翻牌前决定是否出刀，再看是否值得用盾。'],
@@ -1755,7 +1822,7 @@ function fillModal() {
       .join('');
   } else if (modal === 'tiles') {
     title = '园区地格索引';
-    body =
+    body = expeditions.map(g, selected) +
       '<div class="tilegrid">' +
       TILES.map(
         (t) =>
@@ -1773,7 +1840,11 @@ function fillModal() {
   } else if (modal === 'guide') {
     title = '游园手册';
     body =
-      '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>36 格 · 24 块地产 · 9 位游客</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
+      '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>环岛 36 站 · 探险 28 站 · 14 种史前动物 · 9 位旅伴</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
+      '<div class="item"><b>四条探险路线</b><p>从侏罗纪餐厅、暴雨峡口、化石勘探站或落石隘口出发，只要还有步数就能选进岛。保留剩余步数，分多回合也能完成。岔口的营地线可领补给金，寻宝线多走一步，有风险也能带回宝物。到达出口后继续环岛。？抽机会，！抽命运。</p>' +
+      btn(g ? 'tiles' : 'island', '看路线图', 'minor') + '</div>' +
+      '<div class="item"><b>伙伴与称号</b><p>足迹加 1 点亲和，相遇加 2 点。每圈同一站的奖励限领一次。3 点解锁称号，6 点升阶。出发前在探险手册切换称号、使用宝物。经过迅猛龙谷可侦察前方六站，本圈还能绕过一次围栏。</p></div>' +
+      '<div class="item"><b>谁能从导览中获益</b><p>照护能拿点券并吸引少量客流。开放导览可获得行业股，更多游客也会抬高对手的租金。每级客流给全区地租加 5%，给对应股票下轮行情加 1%。股票也受全体买卖和园区新闻影响。开盘后客流回落一级。</p></div>' +
       ORDER.map(
         (c) =>
           '<div class="item"><b>' +
@@ -1799,6 +1870,9 @@ function fillModal() {
   } else if (modal === 'bankDesk') {
     title = '银行柜台';
     body = bankDesk();
+  } else if (modal === 'exchange') {
+    title = '园区股市';
+    body = exchange({ g, p: viewer(), i: quoteIndex, lot: stockLot, operate: canOperate(), btn, esc, art });
   } else if (modal === 'manage') {
     title = '经营面板';
     body = management();
@@ -1865,7 +1939,7 @@ function fillModal() {
       btn('manage', '返回经营面板');
   } else if (modal.startsWith('plot:')) {
     const id = Number(modal.split(':')[1]);
-    title = '地价与租金';
+    title = TILES[id].kind === 'trail' ? '探险站点' : TILES[id].kind === 'property' ? '地价与租金' : '公共设施';
     body = plotDetail(id) + btn('tiles', '返回地格索引') + btn('close', '关闭');
   } else if (modal === 'codex') {
     const info = CODEX.find((c) => c.id === codexKind);
@@ -1916,7 +1990,7 @@ function fillModal() {
       money(a.total) +
       '</b></span></div><div class="item"><b>园区股市</b>' +
       g.s.market
-        .map((m, i) => '<div class="row quote-row">' + marketQuote(m, p.stocks[i]) + '</div>')
+        .map((m, i) => '<div class="row quote-row">' + marketQuote(m, p.stocks[i], i) + '</div>')
         .join('') +
       '</div><div class="item"><b>名下地产 · ' +
       owned.length +
@@ -1958,7 +2032,9 @@ function fillModal() {
   else disposeCodex();
 }
 function start(demo) {
-  const game = ['rice', 'bonus'].includes(demo)
+  const game = demo === 'trail'
+    ? ParkGame.start({ characters: ['whale', 'penguin'], humans: [true, false], demo })
+    : ['rice', 'bonus'].includes(demo)
     ? ParkGame.start({
         characters: demo === 'rice' ? ['whale', 'penguin', 'dog', 'frog'] : ['penguin', 'frog'],
         humans: [true, false, false, false],
@@ -1995,7 +2071,13 @@ function act(action) {
     marketBoard();
     return;
   }
-  if (key === 'inventory' && !privateViewer()) return;
+  if (['inventory', 'adventure'].includes(key) && !privateViewer()) return;
+  if (key === 'quality') {
+    const choices = Object.keys(qualityChoices);
+    board.control('quality', choices[(choices.indexOf(selectedQuality()) + 1) % choices.length]);
+    fillModal();
+    return;
+  }
   if (key === 'rematch' && g?.s.phase === 'finished') {
     enterPark(g.rematch(), true);
     return;
@@ -2011,6 +2093,12 @@ function act(action) {
     fillModal();
     return;
   }
+  if (key === 'quote' || key === 'exchange') {
+    if (g.s.handoff) return;
+    if (key === 'quote' && g.s.market[+v]) quoteIndex = +v;
+    show('exchange');
+    return;
+  }
   if (key === 'bankDesk' || key === 'manage') {
     if (g.s.handoff) return;
     bankMessage = '';
@@ -2022,6 +2110,8 @@ function act(action) {
       'pause',
       'setup',
       'demos',
+      'adventure',
+      'island',
       'tiles',
       'manage',
       'bankDesk',
@@ -2125,7 +2215,7 @@ function act(action) {
     else start();
     return;
   }
-  if (['new', 'meal', 'card', 'rice', 'bonus'].includes(key)) {
+  if (['new', 'meal', 'card', 'rice', 'bonus', 'trail'].includes(key)) {
     start(key === 'new' ? null : key);
     return;
   }
@@ -2165,6 +2255,11 @@ function act(action) {
   const p = g.player;
   const ops = {
     roll: () => g.roll(),
+    route: () => g.s.phase === 'branch' && g.step(+v),
+    encounter: () => g.encounter(v),
+    equip: () => g.equip(+v),
+    fly: () => g.fly(v === 'cancel' ? '' : v),
+    relic: () => g.useRelic(+v),
     buy: () => g.buy(true),
     skipBuy: () => g.buy(false),
     bid: (v) => g.auctionBid(auctionMinimum(g) + (Number(v) || 0)),
@@ -2218,14 +2313,24 @@ function act(action) {
     if (key === 'bankrupt') close();
     if (key === 'sell' || key === 'mortgage') modal = 'manage';
     const ok = change(() => ops[key](v, w));
+    if (ok && modal === 'adventure' && (key === 'fly' || (key === 'relic' && [1, 2].includes(+v)))) close();
     if (['use', 'playHeld'].includes(key) && ok) {
       close();
       toast(key === 'playHeld' ? '效果卡已生效' : '已使用道具');
     }
   }
 }
+function selectPlot(e) {
+  const place = e.target.closest('[data-place]');
+  if (modal !== 'tiles' || !place || (e.type === 'keydown' && ![' ', 'Enter'].includes(e.key))) return;
+  e.preventDefault();
+  act('plot:' + place.dataset.place);
+}
+$('modalBody').addEventListener('click', selectPlot);
+$('modalBody').addEventListener('keydown', selectPlot);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
+
   if (b && !b.disabled) act(b.dataset.act);
 });
 document.addEventListener('input', (e) => {
@@ -2281,7 +2386,7 @@ $('scene').addEventListener('keydown', (e) => {
   const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
   if (direction) {
     e.preventDefault();
-    onSelect((selected + direction + TILES.length) % TILES.length);
+    onSelect(direction < 0 ? DEFAULT_BACK.get(selected) : TILES[selected].next[0]);
   } else if (e.key === 'Enter') {
     e.preventDefault();
     show('tiles');

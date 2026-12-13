@@ -177,6 +177,7 @@ export function startRoam(board, art, exit, audio) {
     zone,
     choose,
     step,
+    takePath,
     get dice() {
       return journey?.dice;
     },
@@ -357,14 +358,13 @@ export function startRoam(board, art, exit, audio) {
       choose(id);
     }
   };
-  for (const el of all('[data-route]'))
-    el.onclick = () => {
-      if (fork == null) return;
-      const i = fork,
-        option = +el.dataset.route;
-      fork = null;
-      go(itinerary(route[active().pos].next[option], option ? 5 : 4), 0, i);
-    };
+  function takePath(option) {
+    if (fork == null) return;
+    const i = fork;
+    fork = null;
+    go(itinerary(route[active().pos].next[option], option ? 5 : 4), 0, i);
+  }
+  for (const el of all('[data-route]')) el.onclick = () => takePath(+el.dataset.route);
   function stop() {
     fork = null;
     journey = null;

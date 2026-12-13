@@ -11,7 +11,9 @@ const engine = { chromium, firefox, webkit }[diceEngine || 'chromium'];
 assert.ok(engine, 'Unknown QA_DICE_ENGINE');
 const browser = await engine.launch(engine === chromium ? {
   executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  // Keep WebGL in SwiftShader but let Chromium rasterise 2D menus on the CPU.
+  // Software compositing also keeps the clock-based CSS dice checks deterministic.
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
 } : {});
 const errors = [],
   network = [];
@@ -502,6 +504,11 @@ async function verifyBrowser() {
   console.log('PASS computer movement cadence, public log, pause for human interception');
 
   const web = await boardPage(false);
+  // A real WebGL frame on a software-only runner can outlast the dice card.
+  // Advance to its hold interval and inspect all three dice on the same frame.
+  frozenPage = web;
+  await web.clock.install({ time: epoch });
+  await web.clock.pauseAt(new Date(epoch.getTime() + 500));
   const scene = game();
   scene.player.pos = 7;
   scene.player.vehicle = 2;
@@ -518,6 +525,7 @@ async function verifyBrowser() {
   assert.match(await web.locator('#dicePick').innerText(), /丛林吉普[\s\S]*3 骰/);
   assert.ok(await web.locator('#dicePick [data-act="diceCount:3"]').evaluate((b) => b.classList.contains('on')));
   await web.locator('#rollPrompt .roll-cta').click();
+  await web.clock.fastForward(1150);
   await web.locator('.roll-card').waitFor();
   const rolled = await getState(web);
   assert.equal(rolled.dice.length, 3);
@@ -533,6 +541,8 @@ async function verifyBrowser() {
       Math.abs(card.y + card.height / 2 - map.y - map.height / 2) < 2,
   );
   await shot(web, 'dice');
+  await web.clock.resume();
+  frozenPage = null;
   for (const [width, height] of [
     [390, 844],
     [812, 375],

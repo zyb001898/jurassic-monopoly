@@ -1,0 +1,943 @@
+/* Field journal, signposts and park economics. Reuse the enamel and
+   paper colours of the exploration mode on the game dashboard. */
+:root {
+  --pine: #174a40;
+  --river: #237466;
+  --wood: #755428;
+  --sun: #ffd778;
+  --cream: #fff9e8;
+}
+.entry-links {
+  gap: 25px;
+}
+.entry-links .quiet {
+  font-size: 14px;
+  font-weight: 650;
+}
+.entry-links .quiet:hover {
+  color: var(--sun);
+}
+.profile {
+  min-width: 0;
+}
+.profile .pocket-name {
+  display: block;
+  font:
+    bold 11px/1.4 system-ui,
+    sans-serif;
+  color: #216b60;
+  white-space: nowrap;
+}
+.tool[data-act='adventure'] {
+  background: #fcecc0;
+  color: #60411b;
+  border-color: #eac372;
+}
+.controls .minor.flight,
+.flight.minor,
+.controls .scout-action {
+  background: #19605d;
+  border: 1px solid #2c7b6f;
+  color: #fff6d9;
+}
+.controls .minor.flight.cancel,
+.flight.cancel {
+  background: #fee5a6;
+  color: #653d1e;
+  border-color: #e6b659;
+}
+.field-pet {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 3px #1d1f1524);
+}
+.actionbox.trail-decision {
+  position: relative;
+  grid-template-columns: minmax(185px, 1fr) minmax(360px, 1.75fr);
+  align-items: center;
+  gap: 12px;
+  color: var(--pine);
+}
+.story-context,
+.inlet-card,
+.stop-detail,
+.book-start,
+.companion-card header,
+.affinity,
+.artifact,
+.atlas-head,
+.scout-report > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.story-context .field-pet {
+  width: clamp(60px, 6vw, 116px);
+}
+.story-context small,
+.stop-detail small,
+.companion-card header small,
+.inlet-card small {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 11px;
+}
+.story-context h3 {
+  font:
+    800 18px/1.4 system-ui,
+    sans-serif;
+  margin: 1px 0;
+  text-wrap: balance;
+}
+.story-context p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.route-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+button.route-option {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 3px;
+  min-height: 79px;
+  padding: 9px 13px;
+  color: var(--pine);
+  text-align: left;
+  border: 1px solid #c6d4bf;
+  background: linear-gradient(#fffff8, #f2f4e8);
+  border-radius: 13px;
+  box-shadow: 0 3px 0 #d5dcc8;
+  transition:
+    transform 0.17s,
+    box-shadow 0.17s;
+}
+button.route-option.recommended {
+  border-color: #e8ba5d;
+  box-shadow: 0 3px 0 #edc876;
+  color: #5b390f;
+  background: linear-gradient(145deg, #fff4cb, #ffdf8e);
+}
+button.route-option b {
+  font-size: 15px;
+  font-weight: 800;
+}
+button.route-option span {
+  font-size: 12px;
+}
+button.route-option small {
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+button.route-option:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 0 var(--ink);
+}
+button.route-option:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+button.route-option:disabled {
+  opacity: 0.77;
+}
+.ai-thinking {
+  color: var(--muted);
+}
+#marketBoard {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#marketBoard.open .tk-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff9e7;
+}
+#marketBoard.open .tk-trade {
+  position: sticky;
+  bottom: 0;
+  background: #edf2df;
+}
+.tk-rows .tk-name .tk-heat {
+  color: #596658;
+  font-size: 10.5px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.tk-rows li {
+  padding-block: 4px;
+  gap: 5px;
+}
+.tk-rows .spark {
+  height: 23px;
+}
+.stock-effect {
+  display: block;
+  font-size: 11px;
+  color: #25685a;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#dialog:is([data-panel='tiles'], [data-panel='island'], [data-panel='adventure']) {
+  width: min(940px, 94vw);
+  max-height: 92dvh;
+  border: 1px solid #dcbc7f;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 10% 0%, #fff3cf, transparent 55%), #fffbef;
+  box-shadow:
+    0 5px 0 #d9ba7f,
+    0 24px 80px #071b1e60;
+}
+#dialog:is([data-panel='tiles'], [data-panel='island'], [data-panel='adventure']) #modalBody {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(92dvh - 62px);
+  scrollbar-width: thin;
+  scrollbar-color: #b9b69c transparent;
+}
+#dialog:is([data-panel='tiles'], [data-panel='island'], [data-panel='adventure']) .modalhead {
+  background: var(--pine);
+  color: var(--cream);
+}
+#dialog:is([data-panel='tiles'], [data-panel='island'], [data-panel='adventure']) .modalhead h2 {
+  font:
+    800 20px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+#dialog[data-panel='manage'],
+#dialog[data-panel='plot'] {
+  width: min(650px, 94vw);
+}
+.atlas-head,
+.book-start,
+.artifact,
+.affinity {
+  justify-content: space-between;
+}
+.atlas-head small,
+.book-start p,
+.artifact small,
+.trail-keys small,
+.scout-report small {
+  display: block;
+  color: #5f6b59;
+  font-size: 12px;
+}
+.map-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27%;
+  gap: 14px;
+}
+.trail-map {
+  align-self: center;
+}
+.trail-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 62dvh;
+  margin: auto;
+}
+.trail-map [data-place] {
+  cursor: pointer;
+}
+.trail-map [data-place]:is(:hover, :focus-visible) > circle {
+  stroke: #c9451e;
+  stroke-width: 5px;
+}
+.trail-map [data-place]:focus-visible {
+  outline: none;
+}
+.trail-keys {
+  display: grid;
+  gap: 9px;
+}
+.trail-keys section,
+.inlet-card,
+.companion-card,
+.stop-detail,
+.scout-report {
+  color: #263e34;
+  border-radius: 14px;
+  border: 1px solid #daddc6;
+  background: linear-gradient(160deg, #fff, #fff8e6);
+  padding: 12px;
+  border-top: 4px solid var(--ink);
+}
+.trail-keys section {
+  text-align: center;
+  padding: 6px;
+  display: grid;
+  place-content: center;
+}
+.trail-keys .field-pet {
+  width: 90px;
+  height: clamp(32px, 7vh, 66px);
+  margin: 0 auto;
+}
+.trail-keys strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.trail-keys p {
+  font-size: 12px;
+  font-weight: 650;
+  margin: 2px 0;
+}
+.trail-keys small {
+  font-size: 11px;
+}
+.inlet-card .field-pet,
+.stop-detail .field-pet {
+  width: 23%;
+}
+.inlet-card p,
+.stop-detail p,
+.book-start p,
+.companion-card p {
+  margin: 3px 0;
+  font-size: 13px;
+  color: #546153;
+}
+.inlet-card button,
+.book-start button,
+.artifact button {
+  flex: none;
+}
+.stop-detail b {
+  display: block;
+  color: var(--ink);
+  margin-top: 12px;
+}
+.route-stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#modalBody .stop-detail h3,
+#modalBody .companion-card h3 {
+  margin: 2px 0;
+  font-size: 19px;
+}
+.book-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.book-start {
+  padding-bottom: 2px;
+}
+.book-start b {
+  font-size: 16px;
+}
+.companion-card {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  gap: 8px;
+  padding: 13px 16px;
+}
+.companion-card.equipped {
+  background: linear-gradient(120deg, #fff1be, #fffcf0);
+  border-color: #debb61;
+  border-top-color: var(--ink);
+}
+.companion-card header .field-pet {
+  width: 36%;
+  height: 86px;
+}
+.companion-card header strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+.companion-card header small {
+  color: #586352;
+}
+.companion-card p {
+  max-width: 30em;
+  margin: 0;
+}
+.companion-card .actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.companion-card .actions button {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.track-meter {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.track-meter i {
+  flex: 1;
+  height: 7px;
+  border-radius: 10px;
+  background: #e1e6d8;
+  box-shadow: inset 0 1px 2px #1734261a;
+}
+.track-meter .lit {
+  background: var(--ink);
+}
+.affinity {
+  font-size: 13px;
+}
+.affinity small {
+  color: #546153;
+}
+.artifact {
+  padding-top: 9px;
+  border-top: 1px dashed #cecdb4;
+  min-height: 54px;
+}
+.artifact strong {
+  color: #74541c;
+  font-size: 13px;
+}
+#modalBody .subhead {
+  margin: 6px 0 -7px;
+  font-size: 18px;
+  color: var(--pine);
+}
+.district-line {
+  display: grid;
+  grid-template-columns: 75px 1fr 146px minmax(135px, 1.25fr);
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #eef2e4;
+  font-size: 12px;
+  color: var(--pine);
+}
+.district-line .lit {
+  background: var(--river);
+}
+.scout-report {
+  --ink: #268477;
+  padding-top: 3px;
+}
+.scout-report img {
+  width: 105px;
+}
+.scout-report ol {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scout-report li {
+  padding: 8px;
+  display: grid;
+  background: #e6efdd;
+  border-radius: 8px;
+}
+.scout-report li.charge,
+.scout-report li.barrier {
+  background: #ffebc3;
+  color: #8b3e21;
+}
+.scout-report em {
+  font-style: normal;
+  font-size: 11px;
+  min-height: 16px;
+}
+@media (max-width: 1130px) {
+  .actionbox.trail-decision {
+    grid-template-columns: minmax(145px, 1fr) minmax(310px, 2fr);
+  }
+  .story-context .field-pet {
+    display: none;
+  }
+  button.route-option {
+    padding: 8px;
+  }
+  .turnbar {
+    padding-inline: 14px;
+  }
+  .profile strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 930px) {
+  #table:is([data-phase='branch'], [data-phase='encounter']) .turnbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #table:is([data-phase='branch'], [data-phase='encounter']) .turnhead {
+    display: none;
+  }
+  .story-context h3 {
+    font-size: 16px;
+  }
+  .actionbox.trail-decision {
+    border: 0;
+    padding: 0;
+  }
+  .profile .pocket-name {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .trail-keys .field-pet {
+    height: 44px;
+  }
+}
+@media (max-width: 730px) {
+  .turnbar {
+    padding: 8px;
+  }
+  .actionbox.trail-decision {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .story-context {
+    gap: 6px;
+  }
+  .story-context .field-pet {
+    display: block;
+    width: 55px;
+  }
+  .story-context small,
+  .story-context h3 {
+    display: inline;
+    margin-right: 5px;
+  }
+  .story-context h3 {
+    font-size: 14px;
+  }
+  .story-context p {
+    font-size: 11px;
+    margin: 0;
+  }
+  button.route-option {
+    gap: 2px;
+    min-height: 62px;
+    padding: 6px 7px;
+  }
+  button.route-option b {
+    font-size: 12px;
+  }
+  button.route-option span,
+  button.route-option small {
+    font-size: 10.5px;
+  }
+  .book-cards,
+  .map-spread {
+    grid-template-columns: 1fr;
+  }
+  .trail-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .atlas-head {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .district-line {
+    grid-template-columns: auto 1fr;
+    font-size: 11px;
+    gap: 6px;
+    padding: 8px;
+  }
+  .scout-report ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inlet-card,
+  .book-start {
+    flex-wrap: wrap;
+  }
+  .inlet-card .field-pet {
+    display: none;
+  }
+  .stock-effect {
+    font-size: 10px;
+  }
+  .tk-rows .tk-name .tk-heat {
+    font-size: 9px;
+  }
+  #dialog[data-panel='manage'] .spark {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  .trail-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .map-spread {
+    grid-template-columns: minmax(0, 1fr) 40%;
+  }
+  .trail-keys .field-pet {
+    display: none;
+  }
+  #table:is([data-phase='branch'], [data-phase='encounter']) .turnbar {
+    padding-block: 5px;
+  }
+  .actionbox.trail-decision {
+    grid-template-columns: minmax(140px, 1fr) minmax(280px, 2fr);
+  }
+  button.route-option {
+    min-height: 57px;
+    padding: 4px 7px;
+  }
+  .story-context .field-pet {
+    display: none;
+  }
+}
+
+/* The quote board opens directly at the matching business. */
+#marketBoard .tk-name {
+  text-align: left;
+  color: inherit;
+  padding: 1px 0;
+  display: block;
+}
+#marketBoard .tk-name:hover {
+  color: #167e72;
+  text-decoration: underline;
+}
+#dialog[data-panel='exchange'] {
+  width: min(845px, 95vw);
+  max-height: 93dvh;
+}
+#dialog[data-panel='exchange'] .modalhead {
+  background: #194f45;
+  color: var(--cream);
+}
+#dialog[data-panel='exchange'] #modalBody {
+  max-height: calc(93dvh - 64px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.exchange,
+.listings,
+.company {
+  display: grid;
+  gap: 10px;
+}
+.ledger-split {
+  display: grid;
+  grid-template-columns: minmax(186px, 1fr) minmax(0, 2.45fr);
+  gap: 16px;
+  align-items: start;
+}
+.exchange-balance {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr repeat(3, auto);
+  align-items: center;
+  padding: 2px 0 8px;
+}
+.exchange-balance small,
+.listing small,
+.chart small,
+.chart span {
+  font-size: 12px;
+  display: block;
+  color: #5a6d5c;
+}
+.exchange-balance b {
+  color: var(--pine);
+  font:
+    800 18px/1.4 system-ui,
+    sans-serif;
+}
+.exchange-balance > div:not(:first-child) {
+  padding-left: 18px;
+  text-align: right;
+  border-left: 1px solid var(--line);
+}
+.listings {
+  grid-template-rows: repeat(6, 1fr);
+  gap: 7px;
+}
+.listing {
+  display: flex;
+  justify-content: space-between;
+  border-radius: 11px;
+  padding: 12px 14px;
+  text-align: left;
+  align-items: center;
+  line-height: 1.6;
+  color: var(--pine);
+  background: #f6f5e7;
+  border: 1px solid #dcdcca;
+}
+.listing > span:last-child {
+  text-align: right;
+}
+.listing small {
+  font-size: 11px;
+}
+.exchange .low {
+  --trend: #af4c2d;
+}
+.exchange .high {
+  --trend: #2d7d5b;
+}
+.listing small:is(.low, .high) {
+  color: var(--trend);
+}
+.listing:hover {
+  background: #fef1c4;
+}
+.listing[aria-pressed='true'] {
+  background: var(--pine);
+  color: #fff7dd;
+  border-color: transparent;
+}
+.listing[aria-pressed='true'] small {
+  color: #ffe190;
+}
+.company {
+  padding: 14px 18px;
+  background: linear-gradient(#fffdf5, #fff7df);
+  border: 1px solid #e1d8b6;
+  border-radius: 16px;
+  color: #263f38;
+  min-width: 0;
+}
+.company header,
+.company .position,
+.chart div,
+.company .order {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.company header b {
+  display: block;
+  font-size: 20px;
+}
+.company header strong {
+  font:
+    800 26px/1.3 system-ui,
+    sans-serif;
+  color: var(--trend);
+}
+.company header span {
+  color: var(--trend);
+}
+.company header .field-pet {
+  width: 131px;
+  height: 78px;
+}
+.chart {
+  color: var(--trend);
+}
+.chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.company .market-news {
+  font-size: 12px;
+  color: #925117;
+}
+.market-factors {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.8fr;
+  gap: 5px;
+}
+.market-factors span {
+  color: #426255;
+  font-weight: 500;
+  font-size: 12px;
+  text-align: center;
+  background: #ebf0de;
+  border: 1px solid #d9e6d3;
+  border-radius: 9px;
+  padding: 8px 3px;
+}
+.market-factors span:last-child {
+  color: #784810;
+  background: #ffecb7;
+  border-color: #ead19d;
+}
+.market-factors b {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+}
+.market-area {
+  color: #546153;
+  font-size: 12px;
+  text-align: center;
+}
+.company .position {
+  border-top: 1px solid #e7dab9;
+  padding-top: 10px;
+  color: #3a6658;
+  font-size: 13px;
+}
+.company .order {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.company .lot-switch {
+  margin: 0;
+}
+.company .order button:not(.minor) {
+  flex: 1;
+  min-width: max-content;
+}
+.exchange .hint {
+  margin: 2px 0;
+}
+@media (max-width: 730px) {
+  .listings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 1fr);
+    gap: 4px;
+  }
+  .listing {
+    padding: 6px;
+    display: block;
+    font-size: 12px;
+  }
+  .listing > span:last-child {
+    text-align: left;
+  }
+  .listing small {
+    display: none;
+  }
+  .ledger-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .exchange-balance {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  .exchange-balance > div:first-child {
+    grid-column: 1/-1;
+  }
+  .exchange-balance b {
+    font-size: 14px;
+  }
+  .exchange-balance > div:not(:first-child) {
+    text-align: left;
+    padding-left: 8px;
+  }
+  .company {
+    padding: 9px;
+    gap: 6px;
+  }
+  .company header .field-pet {
+    height: 56px;
+  }
+  .company header b,
+  .company header strong {
+    font-size: 17px;
+  }
+  .company .position,
+  .market-area,
+  .market-factors span {
+    font-size: 11px;
+  }
+  .market-factors b {
+    font-size: 13px;
+  }
+  .company .lot-switch {
+    width: 100%;
+  }
+}
+
+/* The signs point at the physical destination even when dragging the camera
+   reverses the on-screen order of the two paths. */
+.wayfinding {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.way-sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #f4d695;
+  border-radius: 20px;
+  padding: 4px 11px 4px 4px;
+  font:
+    700 12px/1 system-ui,
+    sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  background: #143f37f7;
+  color: #fff9e5;
+  box-shadow: 0 3px 10px #1c271862;
+  transition: none;
+  pointer-events: auto;
+}
+.way-sign strong {
+  background: #ebf2dd;
+  color: #194537;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 16px;
+}
+.way-sign:nth-child(2) strong {
+  background: #ffda7c;
+  color: #56320f;
+}
+.way-sign:after {
+  border-top: 10px solid #ffdd89;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 7px + var(--tip-offset, 0px));
+}
+.way-sign:hover:not(:disabled),
+#table:has(.route-option:first-child:hover) .way-sign:first-child,
+#table:has(.route-option:last-child:hover) .way-sign:last-child {
+  outline: 2px solid var(--sun);
+  background: #115849;
+}
+#table:has(.way-sign:first-child:hover) .route-option:first-child,
+#table:has(.way-sign:last-child:hover) .route-option:last-child {
+  outline: 2px solid var(--ink);
+}
+@media (max-width: 800px) {
+  .way-sign {
+    font-size: 10px;
+    padding-right: 7px;
+    gap: 4px;
+  }
+  .way-sign strong {
+    font-size: 10px;
+    padding: 5px;
+  }
+}
+
+/* A player may already trade while the camera eases into its landing shot. */
+#table:is([data-phase='roll'], [data-phase='end'], [data-phase='debt'])
+  #scene[data-camera='travel']
+  ~ #marketBoard {
+  visibility: visible;
+}
+
+@media (max-width: 1150px) {
+  #table:is([data-phase='branch'], [data-phase='encounter']) #marketBoard {
+    visibility: hidden;
+  }
+}
+@media (max-width: 730px) {
+  #marketBoard .tk-status {
+    white-space: normal;
+    line-height: 1.2;
+  }
+}

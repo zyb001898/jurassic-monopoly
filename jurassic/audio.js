@@ -91,7 +91,7 @@ export function soundBank() {
       const start = ctx.currentTime + 0.008 + delay;
       let at = start,
         beat = 0;
-      for (const [from, to, len] of tones[kind === 'shieldRent' ? 'guard' : kind] || []) {
+      for (const [from, to, len] of tones[kind === 'shieldRent' || kind === 'scale' ? 'guard' : kind] || []) {
         if (kind === 'bowl') at = start + KNOCKS[beat++];
         const osc = ctx.createOscillator(),
           gain = ctx.createGain();

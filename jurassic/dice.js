@@ -71,6 +71,6 @@ export function showDice(host, faces, name, reverse, speed, opts = {}) {
 
 export function stepDelay(human, speed) {
   const lv = level(speed);
-  if (human) return lv === 0 ? 430 : lv === 1 ? 260 : 200;
+  if (human) return lv === 0 ? 580 : lv === 1 ? 260 : 200;
   return lv === 0 ? 760 : lv === 1 ? 350 : 210;
 }

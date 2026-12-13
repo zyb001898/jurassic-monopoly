@@ -40,7 +40,9 @@ const result = await build({
   legalComments: 'inline',
   define: { __ART__: JSON.stringify(art) },
 });
-const css = await readFile(join(src, 'style.css'), 'utf8'),
+const css = (
+    await Promise.all(['style.css', 'journey.css'].map((p) => readFile(join(src, p), 'utf8')))
+  ).join('\n'),
   template = await readFile(join(src, 'index.html'), 'utf8');
 const notices = await Promise.all(
   ['LICENSE', 'dist/vendor/THREE-LICENSE.txt'].map((p) => readFile(join(root, p), 'utf8')),

@@ -179,8 +179,8 @@ export function tokens(reduced) {
       if (fresh) q.reset();
       q.g.visible = p.alive;
       if (!p.alive) return;
-      q.title = p.title ?? -1;
-      q.flying = !!p.flying && isLead && ['branch', 'moving', 'encounter'].includes(state.phase);
+      q.title = isLead && state.phase === 'encounter' ? t.trail : p.title ?? -1;
+      q.flying = !!p.flying && isLead && ['branch', 'moving'].includes(state.phase);
       let loc;
       if (n === 1) loc = [0, 0];
       else if (n === 2) loc = [k ? 0.643 : -0.643, 0];

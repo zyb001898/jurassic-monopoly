@@ -1,3 +1,4 @@
+import { RULES } from '../dist/rules-config.js';
 import { PLACES, ZONES, money } from './park.js';
 import { TRAILS, affinityTier, MAX_AFFINITY } from './expeditions.js';
 import { HABITATS } from './species.js';
@@ -56,10 +57,11 @@ function vector(v, size, check) {
 }
 export function validateIsland(s) {
   const active = s.players[s.current];
-  if (s.phase === 'branch' && (!Number.isInteger(s.remaining) || s.remaining < 1 ||
+  if (['branch','moving','encounter'].includes(s.phase) && (!natural(s.remaining) || s.remaining>24)) return false;
+  if (s.phase === 'branch' && (s.remaining < 1 ||
        PLACES[active.pos]?.next?.length !== 2 || active.reverse)) return false;
   if (s.phase === 'encounter' && (PLACES[active.pos]?.stop !== 'bond' ||
-       !natural(s.remaining) || !active.sites?.includes(active.pos))) return false;
+       !Array.isArray(active.sites) || !active.sites.includes(active.pos))) return false;
   if (s.visitors != null && !vector(s.visitors, ZONES.length, n => natural(n) && n <= MAX_HEAT)) return false;
   if (!s.market.every(m => Number.isSafeInteger(m.orders ?? 0))) return false;
   return s.players.every((p) => {
@@ -71,6 +73,8 @@ export function validateIsland(s) {
       (p.history == null || (Array.isArray(p.history) && p.history.every(k => natural(k) && PLACES[k]))) &&
       (equipped === -1 || (natural(equipped) && TRAILS[equipped] && affinityTier(p.affinity?.[equipped]))) &&
       ['','wind','feather'].includes(p.flyWith ?? '') && natural(p.flights ?? 0) &&
+      (p.flyWith !== 'wind' || (equipped === 1 && affinityTier(p.affinity[1])>(p.flights??0))) &&
+      (p.flyWith !== 'feather' || p.relics?.[1] > 0) &&
       p.stocks.every(natural) && (p.stockBook == null || vector(p.stockBook, p.stocks.length,
         b => b && (b.cost === null || natural(b.cost)) && Number.isSafeInteger(b.realized) && natural(b.unpriced)));
   });
@@ -127,12 +131,12 @@ export function useRelic(g, i) {
     s.invoice = null;
     s.phase = 'end';
     g.log('熔岩龙鳞挡下 ' + money(amount) + ' 账单。');
-    g.cue('shieldRent',p.id,'熔岩龙鳞 · 免租');
+    g.cue('scale', p.id, '熔岩龙鳞 · 免租');
   } else {
     if (s.phase !== 'roll') return false;
     if (i === 1) return readyFlight(g, 'feather');
     if (i === 0) {
-      if (p.cards.length >= 15) return false;
+      if (p.cards.length >= RULES.handLimit) return false;
       g.giveCard(p, 'build');
       g.log('用琥珀换到一张园区工程队。');
     } else if (i === 3) {

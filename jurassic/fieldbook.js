@@ -1,0 +1,477 @@
+// The rules live in game.js and visitors.js. Presenters only read a snapshot,
+// including while the player compares routes or inspects a saved decision.
+import { RULES } from '../dist/rules-config.js';
+import { PLACES, CAST, ZONES, SEATS, money } from './park.js';
+import { TRAILS, ENTRIES, MAX_AFFINITY, affinityTier } from './expeditions.js';
+import { SPECIES, HABITATS } from './species.js';
+import { renderAtlas } from './atlas.js';
+import {
+  stockOf,
+  SECTORS,
+  MAX_HEAT,
+  RENT_PER_LEVEL,
+  CAMP_CASH,
+  RISK_COST,
+  LUCKY_CASH,
+  itinerary,
+  scoutingReport,
+  forecast,
+  flightsLeft,
+} from './visitors.js';
+
+const petName = (trail) => SPECIES.find((a) => a.id === trail.companion).name;
+const sign = (n) => (n > 0 ? '+' : '') + n;
+const label = (n) => String(n).padStart(2, '0');
+const stopNames = {
+  track: '追踪脚印',
+  fork: '选择路线',
+  camp: '营地补给',
+  hazard: '冒险事件',
+  relic: '寻获宝物',
+  bond: '伙伴相遇',
+  outlook: '瞭台打卡',
+};
+const rankName = ['未解锁', '一阶', '二阶'];
+const company = (group) => SECTORS[stockOf(group)].name;
+
+export function stopText(t) {
+  const trail = TRAILS[t.trail];
+  if (!trail) return '';
+  return {
+    track: '发现' + petName(trail) + '的足迹，亲和 +1',
+    fork: '选择营地线或寻宝线，继续用剩余步数前进',
+    camp: '领取补给金 ' + money(CAMP_CASH),
+    hazard: '各有一半机会获得 ' + money(LUCKY_CASH) + ' 或损失最多 ' + money(RISK_COST),
+    relic: '获得' + trail.prize + ' × 1',
+    bond: '和' + petName(trail) + '相遇，选择照护或开放导览，亲和 +2',
+    outlook: '打卡获 15 点券，从' + PLACES[trail.exit].name + '回到海岸',
+  }[t.stop];
+}
+export function trailAt(t) {
+  return TRAILS[t.trail ?? ENTRIES.get(t.id)?.trail];
+}
+
+// Stop the preview at unknown choices. In particular a second junction later
+// in a multi-die turn is not a promise about the final landing square.
+export function previewWalk(g, first) {
+  const s = g.s,
+    p = g.player,
+    trail = [];
+  let arrival = false,
+    blocked = false,
+    bypass = p.scouting;
+  for (const id of itinerary(first, s.remaining)) {
+    const t = PLACES[id];
+    trail.push(id);
+    if (s.blocks[id] !== undefined) {
+      if (!bypass) {
+        blocked = true;
+        arrival = true;
+        break;
+      }
+      bypass = false;
+    }
+    if (HABITATS.get(id)?.id === 'raptor' && !p.sites.includes(id)) bypass = true;
+    if (id === 0 && !p.backtracks) bypass = false;
+    if (trail.length === s.remaining) {
+      arrival = true;
+      break;
+    }
+    if (t.next.length > 1) break;
+  }
+  const tile = PLACES[trail.at(-1)];
+  return { trail, tile, blocked, arrival };
+}
+function landingInfo(g, first) {
+  const { tile: t, arrival, blocked } = previewWalk(g, first);
+  if (!arrival) return '下一岔口 · ' + t.name;
+  if (blocked) return '围栏截停 · ' + t.name;
+  const o = g.s.ownership[t.id],
+    p = g.player;
+  const prefix = '落点 · ' + t.name;
+  if (t.kind !== 'property') return prefix;
+  if (!o) return prefix + '　购价 ' + money(t.price);
+  if (o.player === p.id) return prefix + '　自家';
+  const fee = g.payment(g.rent(t.id), o.player);
+  return prefix + '　' + (fee && !p.shield ? '预计租金 ' + money(fee) : '免租');
+}
+function meter(value, total = MAX_AFFINITY) {
+  return (
+    '<span class="track-meter" role="img" aria-label="' +
+    value +
+    '/' +
+    total +
+    '">' +
+    Array.from({ length: total }, (_, i) => '<i' + (i < value ? ' class="lit"' : '') + '></i>').join('') +
+    '</span>'
+  );
+}
+
+export function fieldBook({ art, btn }) {
+  const animal = (d) =>
+    '<img class="field-pet" alt="' + petName(d) + '" src="' + art.animals[d.companion] + '">';
+  function chosen(g) {
+    const t = PLACES[g.player.pos],
+      d = trailAt(t),
+      p = g.player,
+      s = g.s;
+    const color = d.color;
+    const choice = (key, title, detail, tip, featured = false) => {
+      const body = '<b>' + title + '</b><span>' + detail + '</span><small>' + tip + '</small>';
+      return btn(key, body, 'route-option' + (featured ? ' recommended' : ''), !g.actor.human);
+    };
+    const hero = (title, txt) =>
+      '<div class="story-context">' +
+      animal(d) +
+      '<div><small>' +
+      d.name +
+      '　·　剩 ' +
+      s.remaining +
+      ' 步</small><h3>' +
+      title +
+      '</h3><p>' +
+      txt +
+      '</p></div></div>';
+    let context, buttons;
+    if (s.phase === 'branch') {
+      const fork = t.stop === 'fork',
+        [a, b] = t.next;
+      const repeat = p.sites.includes(b);
+      context = hero(
+        fork ? '选择岛内路线' : '从' + t.name + '进岛？',
+        fork
+          ? '两线在' + PLACES[PLACES[a].next[0]].name + '会合，再从' + PLACES[d.exit].name + '回海岸。'
+          : '进入后仍可走 ' + s.remaining + ' 步。目标称号「' + d.title + '」',
+      );
+      if (fork) {
+        const camp = p.sites.includes(a) ? '本圈已领过补给' : '稳定获得 ' + money(CAMP_CASH);
+        const hazard = repeat
+          ? '本圈已探过险'
+          : '各一半机会 +' + money(LUCKY_CASH) + ' 或 −' + money(Math.min(RISK_COST, Math.max(0, p.money)));
+        buttons =
+          choice('route:' + a, '营地线 · 4 步出岛', camp, landingInfo(g, a)) +
+          choice(
+            'route:' + b,
+            '寻宝线 · 5 步出岛',
+            hazard,
+            landingInfo(g, b) + (p.sites.includes(PLACES[b].next[0]) ? '' : ' · 途经宝箱可得' + d.prize),
+            true,
+          );
+      } else {
+        const destination = PLACES[d.exit].name;
+        const gain = repeat
+          ? '本圈已追踪'
+          : p.affinity[PLACES[b].trail] === MAX_AFFINITY
+            ? '亲和已满'
+            : '追踪脚印 · 亲和 +1';
+        buttons =
+          choice('route:' + a, '继续环岛', '下一站 · ' + PLACES[a].name, landingInfo(g, a)) +
+          choice(
+            'route:' + b,
+            '进入' + d.name,
+            gain + ' · 找' + petName(d),
+            landingInfo(g, b) + '　出口 ' + destination,
+            true,
+          );
+      }
+    } else {
+      const heat = s.visitors[d.group],
+        shares = p.stocks[stockOf(d.group)],
+        owned = g.owned(p).filter((o) => o.tile.group === d.group).length;
+      const rivals = PLACES.filter(
+        (q) => q.group === d.group && s.ownership[q.id] && s.ownership[q.id].player !== p.id,
+      ).length;
+      const gain = Math.min(2, MAX_AFFINITY - p.affinity[t.trail]);
+      const effect = (n) => {
+        const next = Math.min(heat + n, MAX_HEAT);
+        return '客流 ' + heat + ' → ' + next + ' 级 · 区内租金 +' + next * RENT_PER_LEVEL + '%';
+      };
+      context = hero(
+        '遇见' + petName(d),
+        (gain ? '两项均加 ' + gain + ' 点亲和。' : '亲和已满。') +
+          ZONES[d.group] +
+          '有你的 ' +
+          owned +
+          ' 块地产和 ' +
+          shares +
+          ' 股。' +
+          (rivals ? '对手的 ' + rivals + ' 块地也会涨租。' : '客流惠及所有业主。'),
+      );
+      buttons =
+        choice('encounter:care', '照顾幼龙', '获得 20 点券', effect(1)) +
+        choice('encounter:tour', '开放导览', '获得 1 股' + company(d.group), effect(3), true);
+    }
+    const computer = g.actor.human ? '' : '<small class="ai-thinking">电脑正在选择</small>';
+    return (
+      '<div class="actionbox trail-decision" style="--ink:' +
+      color +
+      '">' +
+      context +
+      '<div class="route-options">' +
+      buttons +
+      '</div>' +
+      computer +
+      '</div>'
+    );
+  }
+  function flight(p) {
+    if (p.skip) return '';
+    if (p.flyWith)
+      return btn(
+        'fly:cancel',
+        '取消乘风 · ' + (p.flyWith === 'wind' ? '称号' : '风羽'),
+        'minor flight cancel',
+      );
+    if (flightsLeft(p)) return btn('fly:wind', '乘风 · 多掷 1 骰并免租', 'minor flight');
+    return p.relics[1] ? btn('fly:feather', '风羽 · 多掷 1 骰并免租', 'minor flight') : '';
+  }
+  function notes(p) {
+    const id = p.title;
+    const detail = id >= 0 ? TRAILS[id].title + ' · ' + rankName[affinityTier(p.affinity[id])] : '探险手册';
+    return '<span class="pocket-name">' + detail + '</span>';
+  }
+  function forecastText(g, i) {
+    const m = g.s.market[i],
+      { heat, flow, lift } = forecast(g, i);
+    return (
+      '<span class="stock-effect">' +
+      ZONES[SECTORS[i].zone] +
+      ' · 客流 ' +
+      heat +
+      ' 级 · 净成交 ' +
+      sign(m.orders) +
+      ' 股' +
+      '<br>下轮影响 ' +
+      sign(lift) +
+      '%（客流 +' +
+      heat +
+      '% / 买卖 ' +
+      sign(flow) +
+      '%）</span>'
+    );
+  }
+  function district(g, group) {
+    const stock = stockOf(group),
+      heat = g.s.visitors[group],
+      { lift } = forecast(g, stock);
+    return (
+      '<div class="district-line"><strong>' +
+      ZONES[group] +
+      '</strong>' +
+      meter(heat, MAX_HEAT) +
+      '<span>客流 ' +
+      heat +
+      ' 级 · 租金 +' +
+      heat * RENT_PER_LEVEL +
+      '%</span><span>' +
+      company(group) +
+      ' · 下轮影响 ' +
+      sign(lift) +
+      '%</span></div>'
+    );
+  }
+
+  function scout(g, p) {
+    if (!p.scouting || p !== g.player) return '';
+    return (
+      '<section class="scout-report"><div><img src="' +
+      art.animals.raptor +
+      '" alt="迅猛龙">' +
+      '<span><b>迅猛龙小队 · 前方六站</b><small>按主路估算，遇到第一处围栏自动绕行。计餐骰按 6 点预估。</small></span></div>' +
+      '<ol>' +
+      scoutingReport(g)
+        .map(
+          (r) =>
+            '<li class="' +
+            (r.fence ? 'barrier' : r.rent ? 'charge' : '') +
+            '">' +
+            '<small>' +
+            r.steps +
+            ' 步</small><b>' +
+            r.name +
+            '</b><em>' +
+            [r.fence ? '围栏' : '', r.fork ? '岔口' : '', r.own ? '自家' : r.rent ? money(r.rent) : '']
+              .filter(Boolean)
+              .join(' · ') +
+            '</em></li>',
+        )
+        .join('') +
+      '</ol></section>'
+    );
+  }
+  function journal(g, p, operate) {
+    const rolling = g.s.phase === 'roll' && operate;
+    const blocks = TRAILS.map((d, i) => {
+      const points = p.affinity[i],
+        level = affinityTier(points),
+        on = p.title === i;
+      const waitFor =
+        level === 2
+          ? '满阶'
+          : level
+            ? '再得 ' + (MAX_AFFINITY - points) + ' 点升阶'
+            : '再得 ' + (3 - points) + ' 点解锁';
+      const canUse =
+        i === 2
+          ? operate && !p.shield && g.s.phase === 'rent'
+          : rolling &&
+            (i !== 1 || (!p.skip && !p.flyWith)) &&
+            (i !== 0 || p.cards.length < RULES.handLimit);
+      const unlocked = level
+        ? btn(
+            'equip:' + (on ? -1 : i),
+            on ? '卸下称号' : '佩戴称号',
+            on ? 'secondary' : 'primary',
+            !rolling || !!p.flyWith,
+          )
+        : '';
+      const item = p.relics[i]
+        ? btn('relic:' + i, i === 1 ? '准备乘风' : i === 2 ? '挡下账单' : '兑换', 'minor', !canUse)
+        : '';
+      return (
+        '<article class="companion-card ' +
+        (on ? 'equipped' : '') +
+        '" style="--ink:' +
+        d.color +
+        '">' +
+        '<header>' +
+        animal(d) +
+        '<span><small>' +
+        d.name +
+        ' · ' +
+        petName(d) +
+        '</small><h3>' +
+        d.title +
+        '</h3>' +
+        '<strong>' +
+        (on ? '佩戴中 · ' : '') +
+        rankName[level] +
+        '</strong></span></header>' +
+        '<div class="affinity">' +
+        meter(points) +
+        '<b>' +
+        points +
+        '/6</b><small>' +
+        waitFor +
+        '</small></div>' +
+        '<p>' +
+        d.perk +
+        (i === 1 && on ? ' 本圈还可乘风 ' + flightsLeft(p) + ' 次。' : '') +
+        '</p>' +
+        '<div class="actions">' +
+        btn('plot:' + d.gate, '入口 ' + label(d.gate + 1), 'minor') +
+        unlocked +
+        '</div>' +
+        '<div class="artifact"><div><strong>' +
+        d.prize +
+        ' × ' +
+        p.relics[i] +
+        '</strong><small>' +
+        d.item +
+        '</small></div>' +
+        item +
+        '</div></article>'
+      );
+    }).join('');
+    return (
+      '<div class="book-start"><div><b>' +
+      CAST[p.character].name +
+      ' · 已相遇 ' +
+      p.visits +
+      ' 次</b>' +
+      '<p>亲和 3 点解锁，6 点升阶。出发前可戴一个称号。每圈在同一站只能领奖一次。</p></div>' +
+      (rolling ? flight(p) : '') +
+      '</div>' +
+      scout(g, p) +
+      '<div class="book-cards">' +
+      blocks +
+      '</div>' +
+      '<h3 class="subhead">全岛客流</h3><p class="hint">各区客流上限 5 级。每级给本区所有业主加 5% 租金，给相关股票加 1% 的下轮影响。开盘后客流退 1 级。</p>' +
+      ZONES.map((_, i) => district(g, i)).join('')
+    );
+  }
+  function site(g, t) {
+    const d = TRAILS[t.trail],
+      p = g.player;
+    const intro = p.sites.includes(t.id) ? '本圈已到访' : '本圈尚未到访';
+    const next = t.next.map((id) => btn('plot:' + id, '下一站 · ' + PLACES[id].name, 'minor')).join('');
+    return (
+      '<div class="stop-detail" style="--ink:' +
+      d.color +
+      '">' +
+      animal(d) +
+      '<div><small>' +
+      d.name +
+      '　/　' +
+      stopNames[t.stop] +
+      '　/　' +
+      intro +
+      '</small><h3>' +
+      t.name +
+      '</h3><p>' +
+      stopText(t) +
+      '</p>' +
+      '<b>' +
+      d.title +
+      ' · 亲和 ' +
+      p.affinity[t.trail] +
+      '/6</b><p>' +
+      d.perk +
+      '</p></div></div>' +
+      district(g, t.group) +
+      '<div class="route-stops">' +
+      next +
+      btn('plot:' + d.exit, '出口 · ' + PLACES[d.exit].name, 'minor') +
+      '</div>'
+    );
+  }
+  function map(g, focus) {
+    const owners = {},
+      occupants = {},
+      p = g?.player;
+    if (g) {
+      for (const q of g.s.players) if (q.alive) (occupants[q.pos] ??= []).push(SEATS[q.id]);
+      for (const [id, o] of Object.entries(g.s.ownership)) if (o) owners[id] = SEATS[o.player];
+    }
+    const chart = renderAtlas({
+      interactive: !!g,
+      current: p?.pos,
+      options: g?.s.phase === 'branch' ? PLACES[p.pos].next : [],
+      focus,
+      owners,
+      occupants,
+    });
+    return (
+      '<div class="atlas-head"><b>36 站环岛 · 28 站探险</b><small>？ 机会　！ 命运　♥ 相遇　◆ 宝物</small></div>' +
+      '<div class="map-spread"><div class="trail-map">' +
+      chart +
+      '</div><div class="trail-keys">' +
+      TRAILS.map(
+        (d) =>
+          '<section style="--ink:' +
+          d.color +
+          '">' +
+          animal(d) +
+          '<strong>' +
+          d.name +
+          '</strong>' +
+          '<p>' +
+          label(d.gate + 1) +
+          ' ' +
+          PLACES[d.gate].name +
+          ' → ' +
+          label(d.exit + 1) +
+          ' ' +
+          PLACES[d.exit].name +
+          '</p>' +
+          '<small>' +
+          d.title +
+          ' · ' +
+          d.prize +
+          '</small></section>',
+      ).join('') +
+      '</div></div>'
+    );
+  }
+  return { chosen, flight, notes, forecastText, district, site, map, journal, scout };
+}

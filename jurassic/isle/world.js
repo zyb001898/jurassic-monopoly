@@ -115,6 +115,49 @@ export function createIsland(host, onSelect, hooks) {
     badge.append(el);
     return { el, id };
   });
+  const signposts = document.createElement('div');
+  signposts.className = 'wayfinding';
+  signposts.hidden = true;
+  host.append(signposts);
+  const signs = [0, 1].map((i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'way-sign';
+    b.onclick = () => {
+      if (rig.mode !== 'junction' || paused) return;
+      if (tour) tour.takePath(i);
+      else if (state.phase === 'branch' && !state.handoff) hooks.info.takePath?.(+b.dataset.way);
+    };
+    signposts.append(b);
+    return b;
+  });
+  function signLocations(lead) {
+    const origin = route[lead.at];
+    signposts.hidden = rig.mode !== 'junction' || origin?.next.length !== 2 ||
+      (!tour && (state.phase !== 'branch' || state.handoff));
+    if (signposts.hidden) return;
+    const [a, b] = origin.next.map((id) => project(id));
+    const clash = Math.abs(a.x - b.x) < 132 && Math.abs(a.y - b.y) < 62;
+    const names = origin.stop === 'fork' ? ['营地线', '寻宝线'] : ['环岛', '进岛'];
+    signs.forEach((el, i) => {
+      const id = origin.next[i], v = i ? b : a;
+      if (+el.dataset.way !== id) {
+        el.dataset.way = id;
+        const name = document.createElement('strong');
+        name.textContent = names[i];
+        el.replaceChildren(name, document.createTextNode(route[id].name));
+      }
+      el.disabled = !tour && !state.players[state.current].human;
+      const y = Math.round(v.y - 32 - (clash && i ? 50 : 0));
+      const margin = width <= 800 ? 60 : 78;
+      const x = Math.round(clamp(v.x, margin, width - margin));
+      el.hidden = v.z > 1 || v.z < -1 || v.x < 0 || v.x > width || y < 63 || y > height - 79;
+      if (!el.hidden) {
+        el.style.transform = 'translate(-50%,-100%) translate(' + x + 'px,' + y + 'px)';
+        el.style.setProperty('--tip-offset', Math.round(clamp(v.x - x, -31, 31)) + 'px');
+      }
+    });
+  }
   const hint = document.createElement('div');
   hint.className = 'isle-tip';
   hint.hidden = true;
@@ -283,6 +326,7 @@ export function createIsland(host, onSelect, hooks) {
     plots.arrow.scale.setScalar(wide ? 2.16 : 1.08);
     plots.arrow.rotation.y = t * 1.508;
     plots.tick(now);
+    signLocations(lead);
     if (change || now >= shadowAt || dirty) {
       renderer.shadowMap.needsUpdate = true;
       shadowAt = now + (wide ? 495 : 171);
@@ -469,6 +513,7 @@ export function createIsland(host, onSelect, hooks) {
       renderer.dispose();
       canvas.remove();
       badge.remove();
+      signposts.remove();
       hint.remove();
     },
     control(op, value) {
