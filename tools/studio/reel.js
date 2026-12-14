@@ -5,6 +5,7 @@ import { friend, signature } from '../../jurassic/isle/friends.js';
 import { strideAt } from '../../jurassic/isle/tokens.js';
 import { scheduleCue } from '../../jurassic/audio.js';
 import { CAST, SEATS } from '../../jurassic/park.js';
+import { bowl, die, laugh } from './cues.js';
 
 const scenes = [
   ['whale', 'penguin'],
@@ -13,9 +14,6 @@ const scenes = [
 ];
 const SECOND = 9.2,
   THIRD = 14.9;
-const bowl = 4.78,
-  die = 6.75,
-  laugh = 9.95;
 const backdrop = new T.Scene();
 const actors = scenes.map((ids) => ids.map((id, i) => friend(id, SEATS[i], backdrop)));
 
@@ -196,7 +194,7 @@ window.soundtrack = async (seconds) => {
   for (const [name, t] of [
     ['trail', 0.28],
     ['bowl', bowl],
-    ['chirp', die + 0.21],
+    ['chirp', die],
     ['step', SECOND + 0.35],
     ['step', SECOND + 0.77],
     ['laugh', laugh + 0.23],
