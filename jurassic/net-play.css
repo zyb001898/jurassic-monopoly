@@ -1,0 +1,72 @@
+/* The connection bar lives outside the map so it cannot intercept a route,
+   a die or a camera gesture. */
+.entry-buttons .net-entry {
+  color: #fff7d7;
+  background: #347058;
+  border: 1px solid #97bc87;
+}
+.entry-buttons .net-entry:hover { background: #397f62; }
+.entry-buttons:has(.net-entry) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 420px;
+}
+.entry-buttons:has(.net-entry) button { padding-inline: 6px; }
+.entry-buttons:has([data-act="resume"]) .net-entry { grid-area: 1 / 2; }
+.entry-buttons:has([data-act="resume"]) [data-act="setup"] { grid-column: 1/-1; }
+#netStatus {
+  flex: none;
+  width: 100%;
+  padding: 5px 10px;
+  background: #285447;
+  border-block: 1px solid #466a50;
+  color: #fff8df;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#netStatus[data-state="active"] {
+  background: #ffdfa0;
+  border-color: #ca9a44;
+  color: #58330c;
+}
+#netStatus[data-state="lost"] { background: #923d28; border-color: #984d38; }
+#netStatus::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: .6em;
+  background: #bdeaa2;
+}
+#netStatus[data-state="active"]::before { background: #ad631c; }
+#netStatus[data-state="lost"]::before { background: #ffc88c; }
+#table[data-net-seat] .assets > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#table[data-net-seat] .profile > div { min-width: 0; }
+#table[data-net-seat] .actionbox h3 { overflow-wrap: anywhere; }
+#table[data-net-connected="false"] :is(.actionbox .controls,.route-options, .dig-actions, .dig-rocks, #rollPrompt) {
+  pointer-events: none;
+  opacity: .55;
+}
+#netAlert { padding: 8px; background: #f9dfc5; color: #832f22; border-radius: 8px; }
+.net-member { display: flex; align-items: center; gap: 12px; }
+.net-member img { width: 44px; height: 50px; object-fit: contain; }
+.net-member div { flex: 1; overflow-wrap: anywhere; }
+.net-member small { display: block; color: #5a6a53; }
+@media (max-width: 520px), (max-height: 500px) {
+  #netStatus { font-size: 12px; padding-block: 3px; }
+  .entry-buttons:has(.net-entry) button { font-size: 13px; gap: 4px; }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .entry-buttons:has(.net-entry) { margin-top: 6px; gap: 4px; }
+  .entry-buttons:has(.net-entry) button { min-height: 30px; padding-block: 2px; }
+}

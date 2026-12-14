@@ -110,6 +110,50 @@ async function verifySettledDice(p) {
   console.log('PASS ' + diceEngine + ' large/AI dice and receipts, normal/reduced motion, faces 1–6');
 }
 
+async function verifyMobileAuction(p) {
+  const g = game();
+  g.player.pos = 1;
+  g.s.phase = 'buy';
+  await p.setViewportSize({ width: 390, height: 844 });
+  await restore(p, g);
+  await act(p, 'skipBuy');
+  // Let the island draw at the auction layout's size before the first bid.
+  await p.clock.fastForward(96);
+  // Keep the original nodes. A locator would silently match replacement buttons.
+  const buttons = await p.evaluateHandle(() =>
+    ['bid', 'bid:100', 'bid:500', 'passBid'].map((key) => document.querySelector('[data-act="' + key + '"]')),
+  );
+  const inspect = () => buttons.evaluate((nodes) => {
+    const canvas = document.querySelector('#scene canvas');
+    const { width, height } = canvas.getBoundingClientRect();
+    return {
+      size: [width, height, canvas.width, canvas.height],
+      disabled: nodes.map((b) =>
+        b?.isConnected && b.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ? b.disabled : null,
+      ),
+    };
+  });
+  const initial = await inspect();
+  assert.deepEqual(initial.disabled, Array(4).fill(false));
+  for (const price of [620, 660]) {
+    await act(p, 'bid');
+    assert.equal((await getState(p)).auction.actor, 1);
+    await p.clock.fastForward(96);
+    assert.deepEqual(await inspect(), { size: initial.size, disabled: Array(4).fill(true) });
+    await p.clock.fastForward(1500);
+    const { actor, bid } = (await getState(p)).auction;
+    assert.deepEqual([actor, bid], [0, price]);
+    assert.deepEqual(await inspect(), initial);
+  }
+  await act(p, 'passBid');
+  const result = await getState(p);
+  assert.deepEqual(
+    [result.phase, result.ownership[1].player, result.players[1].money],
+    ['end', 1, g.s.players[1].money - 660],
+  );
+  console.log('PASS mobile auction keeps the board and bid buttons stable through AI bids and settlement');
+}
+
 async function verifyHotseatAndResults(p) {
   const hot = game([true, true]);
   hot.player.pos = 1;
@@ -495,6 +539,7 @@ async function verifyBrowser() {
   assert.equal((await getState(p)).draw.holder, 1);
   assert.equal(await p.locator('.feed-toggle').getAttribute('aria-expanded'), 'true');
   console.log('PASS computer movement cadence, public log, pause for human interception');
+  await p.context().close();
 
   const web = await boardPage(false);
   // A real WebGL frame on a software-only runner can outlast the dice card.
@@ -535,6 +580,7 @@ async function verifyBrowser() {
       Math.abs(card.y + card.height / 2 - map.y - map.height / 2) < 2,
   );
   await shot(web, 'dice');
+  await verifyMobileAuction(web);
   await web.clock.resume();
   frozenPage = null;
   for (const [width, height] of [
@@ -598,6 +644,7 @@ async function verifyBrowser() {
   console.log(
     'PASS offline WebGL, map-centered three dice, zoom details, desktop and mobile viewport controls',
   );
+  await web.context().close();
 
   // Nothing left to do: the turn ends by itself after 3 s unless the player holds it.
   const idle = await boardPage(false);

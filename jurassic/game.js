@@ -1,11 +1,12 @@
 import { Game } from '../dist/engine.js';
+import { startExcavation, validExcavation, dig, autoDig } from './excavation.js';
 import { RULES, bankClosed, stockClosed } from '../dist/rules-config.js';
 import { modeConfig } from '../dist/modes.js';
 import { auctionMinimum, startAuction } from '../dist/commerce.js';
 import { permits, covers, grantPermit, optionsAt } from './coast.js';
 import { AI_BUDGET, autoPrep, autoPath, autoEncounter, develop, invest } from './strategy.js';
 import { badgeDeparture, badgeLap, badgeVisit, patrol, rebate, reimburse, validBadge } from './badges.js';
-import { TRAILS } from './expeditions.js';
+import { TRAILS, BUILD_DISCOUNT, HERBIVORE_DISCOUNT } from './expeditions.js';
 import { SECTORS, MAX_HEAT, prepareIsland, validateIsland, reverseStep, visitSite, tier, attract, forecast, heatPct,
   takeFlight, encounter, equip, useRelic, readyFlight } from './visitors.js';
 import { CAST, PLACES as TILES, EVENTS, BAG_EVENTS, ORDER, VEHICLE_NAMES, PARK_EVENTS, HERBIVORE_LANDS, money } from './park.js';
@@ -104,6 +105,7 @@ export class ParkGame extends Game {
       draw: null,
       rice: null,
       billing: null,
+      excavation: null,
       diners: {},
       parkEvent: null,
       parkEventSeq: 0,
@@ -122,8 +124,6 @@ export class ParkGame extends Game {
         guard: characters[i] === 'dog' ? 1 : 0,
         heldEvents: [],
         passedOwn: [],
-        broker: false,
-        brokerTurns: 0,
         stats: emptyStats(),
         loans: [],
         pendingDraw: null,
@@ -156,6 +156,11 @@ export class ParkGame extends Game {
       s.players[1].blade = 1;
       s.players[1].guard = 1;
       g.drawCard('fate', 0);
+    }
+    if (demo === 'museum') {
+      g.player.pos = 33;
+      startExcavation(g);
+      g.s.excavation.rocks = ['plant', 'skull', 'amber'];
     }
     return g;
   }
@@ -191,8 +196,9 @@ export class ParkGame extends Game {
       if (!Array.isArray(p.heldEvents) || !p.heldEvents.every((id) => BAG_EVENTS.has(id)))
         return null;
     }
-    if (!validateIsland(s) || !s.players.every(p=>validBadge(p,s.round))) return null;
+    if (!validateIsland(s) || !validExcavation(s) || !s.players.every(p=>validBadge(p,s.round))) return null;
     prepareIsland(s);
+    s.excavation ??= null;
     s.difficulty ??= 'normal';
     s.randomStart ??= false;
     s.startMoney ??= 4800;
@@ -203,8 +209,8 @@ export class ParkGame extends Game {
     for (const p of s.players) {
       p.difficulty ??= s.difficulty;
       p.passedOwn ??= [];
-      p.brokerTurns ??= (p.broker ? 1 : 0);
-      p.broker = (p.brokerTurns || 0) > 0;
+      delete p.broker;
+      delete p.brokerTurns;
       p.pendingDraw ??= null;
       p.stats = { ...emptyStats(), ...(p.stats || {}) };
       p.loans ??= p.loan > 0 ? [{ principal: p.loan, rate: 0, from: s.round, until: s.round + 10 }] : [];
@@ -277,7 +283,7 @@ export class ParkGame extends Game {
   encounter(choice) { return encounter(this,choice); }
   useRelic(i) { return useRelic(this,i); }
   buildPrice(t, type) {
-    return Math.ceil(super.buildPrice(t, type) * [1, .75, .6][tier(this.player, 0)]);
+    return Math.ceil(super.buildPrice(t, type) * (100 - BUILD_DISCOUNT[tier(this.player, 0)]) / 100);
   }
   log(msg) {
     super.log(
@@ -600,33 +606,22 @@ export class ParkGame extends Game {
     this.bill(p.id, total, null, 'loan', '贷款到期还款', 'roll');
     return true;
   }
-  // 34 号地质馆：落地当回合买入股票按九折成交。
+  dig(choice) { return dig(this, choice); }
   trade(stock, qty) {
-    const p = this.player,
-      m = this.s.market[stock];
+    const m = this.s.market[stock];
     if (!m || !Number.isInteger(stock)) return false;
-    const list = m.price, discount = p.broker && qty > 0;
-    if (discount) m.price = Math.max(1, Math.round(list * 0.9));
-    let ok;
-    try {
-      ok = super.trade(stock, qty);
-    } finally {
-      m.price = list;
-    }
-    if (ok) {
-      m.orders += Number(qty);
-      if (discount) this.log('地质馆认购九折成交。');
-    }
+    const ok = super.trade(stock, qty);
+    if (ok) m.orders += Number(qty);
     return ok;
   }
   end() {
     const p = this.player;
     if (!super.end()) return false;
-    if (p.brokerTurns > 0) p.brokerTurns--;
-    p.broker = p.brokerTurns > 0;
     p.passedOwn = [];
     p.permits = [];
     p.flying = false;
+    p.flightRentFree = false;
+    delete p.legacyWind;
     p.flyWith = '';
     this.s.rolledBy = null;
     if (this.goalReached()) {
@@ -752,8 +747,9 @@ export class ParkGame extends Game {
   rent(id, level, visitor = this.player, die = this.s.dice[0] || 1) {
     const gross = this.facilityFee(id, this.nominalRent(id, level, visitor, die));
     if (!visitor || this.s.ownership[id]?.player === visitor.id) return gross;
-    if (visitor.flying) return 0;
-    return HERBIVORE_LANDS.includes(id) ? Math.round(gross * [1, .2, 0][tier(visitor, 2)]) : gross;
+    if (visitor.flying && visitor.flightRentFree) return 0;
+    const discount = HERBIVORE_LANDS.includes(id) ? HERBIVORE_DISCOUNT[tier(visitor, 2)] : 0;
+    return Math.round(gross * (100 - discount) / 100);
   }
   minimumRent() {
     const v = Object.keys(this.s.ownership)
@@ -892,9 +888,7 @@ export class ParkGame extends Game {
       return;
     }
     if (t.tag === 'stock') {
-      p.brokerTurns = 2;
-      p.broker = true;
-      this.log('来到地质馆，本回合和下回合买入股票都享九折（防止赶上休市）。');
+      startExcavation(this);
       return;
     }
     if (t.tag === 'cable') {
@@ -926,13 +920,12 @@ export class ParkGame extends Game {
       o = s.ownership[id],
       fee = this.rent(id);
     if (!o || !fee) {
-      const label = this.player.flying ? '乘风落地，本次免租。' :
-        tier(this.player,2) && HERBIVORE_LANDS.includes(id) ? '霸王龙挚友 · 草食恐龙领地免租。' : '该设施暂停收费。';
+      const label = this.player.flying && this.player.flightRentFree ? '乘风落地，本次免租。' : '该设施暂停收费。';
       this.log(label);
       return;
     }
     const list = this.rent(id, undefined, null);
-    if (fee < list) this.log('霸王龙挚友减免 80% · 省下 ' + money(list - fee) + '。');
+    if (fee < list) this.log('霸王龙挚友减免 ' + HERBIVORE_DISCOUNT[tier(this.player, 2)] + '% · 省下 ' + money(list - fee) + '。');
     s.invoice = { tile: id, raw: fee, list, owner: o.player, die: s.dice[0], paired: this.paired(id) };
     s.phase = 'rent';
   }
@@ -1314,6 +1307,7 @@ export class ParkGame extends Game {
     if (s.phase === 'moving') return this.step();
     if (s.phase === 'branch') return this.step(autoPath(this, budget));
     if (s.phase === 'encounter') return this.encounter(autoEncounter(this));
+    if (s.phase === 'excavation') return autoDig(this, budget);
     if (s.phase === 'rice') return this.nextRice();
     if (s.phase === 'departure') return this.roll();
     if (s.phase === 'roll') {
@@ -1359,7 +1353,6 @@ export class ParkGame extends Game {
       if (pledged && this.canRedeem(pledged.tile.id) &&
         p.money - this.redeemPrice(pledged.tile.id) > budget.build) this.unmortgage(pledged.tile.id);
       develop(this,budget);
-      if (p.broker) invest(this,budget,true);
       if (this.canShop() && p.tickets >= 45 && !p.cards.includes('steal')) this.shop('steal');
       if (this.canShop() && p.money > 3200 && !p.vehicle) this.vehicle(1);
       if (this.canBank() && !bankClosed(s.round) && p.money > 3500) this.bank('deposit', 500);

@@ -13,6 +13,8 @@ import {
   itinerary,
   equip,
   flightsLeft,
+  flightWaivesRent,
+  windLimit,
   readyFlight,
   useRelic,
 } from './visitors.js';
@@ -27,7 +29,7 @@ export const AI_BUDGET = {
 const limit = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const adjacentBill = (g, trip) => {
   const p = g.player;
-  if (!trip.arrival || p.flying || p.shield || p.laugh || p.relics[2]) return 0;
+  if (!trip.arrival || p.shield || p.laugh || p.relics[2]) return 0;
   const owner = g.s.ownership[trip.tile.id]?.player;
   if (owner == null || owner === p.id) return 0;
   return g.payment(g.rent(trip.tile.id), owner);
@@ -59,7 +61,7 @@ export function autoPath(g, budget) {
     straight.tile.price <= reserve;
   // Investing early can secure an entire district. A second encounter is
   // attractive while a mastered trail is mostly worth revisiting for relics.
-  let explore = [0.68, 0.53, 0.213][affinityTier(p.affinity[venture])];
+  let explore = [0.68, 0.53, 0.53, 0.213][affinityTier(p.affinity[venture])];
   if (canInvest) explore -= 0.19;
   if (buying && g.owned(p).length < 4) explore -= 0.18;
   if (p.money < budget.build) explore += 0.17;
@@ -72,6 +74,9 @@ export function autoEncounter(g) {
     group = tile.group;
   const p = g.player,
     stock = stockOf(group);
+  // Caring is worth the extra point when a tour would miss the next rank.
+  const points = p.affinity[tile.trail];
+  if (affinityTier(points + 2) > affinityTier(points + 1)) return 'care';
   let own = 0,
     theirs = 0;
   for (const [id, o] of Object.entries(g.s.ownership)) {
@@ -117,10 +122,10 @@ export function develop(g, budget) {
 // Limit order size and keep a property reserve. Reduce concentrated positions
 // on weak guidance, or sell a few shares for near-term bills. A rest day is
 // a real closure even for the computer seats.
-export function marketOrder(g, budget, broker = false) {
+export function marketOrder(g, budget) {
   const s = g.s,
     p = g.player;
-  if (stockClosed(s.round) || !['roll', 'end'].includes(s.phase) || (broker ? !p.broker : p.aiTradeDone))
+  if (stockClosed(s.round) || !['roll', 'end'].includes(s.phase) || p.aiTradeDone)
     return null;
   const reserve =
     budget.build +
@@ -149,7 +154,7 @@ export function marketOrder(g, budget, broker = false) {
   const cut = orders.find(
     (c) => c.held && (p.money < reserve || c.lift <= -2 || (c.held > 2 && c.price > 451)),
   );
-  if (!broker && cut) {
+  if (cut) {
     const qty = -Math.min(
       cut.held,
       Math.max(1, Math.ceil((reserve - p.money) / cut.price), Math.ceil(cut.held * 0.33)),
@@ -160,21 +165,21 @@ export function marketOrder(g, budget, broker = false) {
       reason: p.money < reserve ? '预留经营现金' : cut.price > 451 ? '高位减仓' : '净卖出增加',
     };
   }
-  if (p.money <= Math.max(reserve, broker ? budget.invest * 0.6 : budget.invest)) return null;
+  if (p.money <= Math.max(reserve, budget.invest)) return null;
   const add = orders.reverse().find((c) => c.price < 470 && c.held < 10 && c.lift >= 0);
   if (!add) return null;
-  const lot = broker ? 5 : add.lift >= 2 ? budget.lot : 1;
+  const lot = add.lift >= 2 ? budget.lot : 1;
   const qty = Math.min(lot, 10 - add.held, Math.floor((p.money - reserve) / add.price));
   if (!qty) return null;
   return {
     ...add,
     qty,
-    reason: broker ? '地质馆折扣' : add.heat ? '看好客流' : add.lift > 0 ? '买盘活跃' : '分散投资',
+    reason: add.heat ? '看好客流' : add.lift > 0 ? '买盘活跃' : '分散投资',
   };
 }
 
-export function invest(g, budget, broker = false) {
-  const order = marketOrder(g, budget, broker);
+export function invest(g, budget) {
+  const order = marketOrder(g, budget);
   if (!order || !g.trade(order.i, order.qty)) return false;
   g.player.aiTradeDone = true;
   const { name } = g.s.market[order.i];
@@ -208,7 +213,7 @@ export function autoPrep(g) {
   );
   const priority = [
     match && 2,
-    affinityTier(p.affinity[1]) > p.flights && 1,
+    windLimit(p.affinity[1]) > p.flights && 1,
     ahead.some((id) => HABITATS.get(id)?.group === '海生') && 3,
     0,
     2,
@@ -223,7 +228,7 @@ export function autoPrep(g) {
     if (!p.cards.includes(key) || g.cardHint(key)) continue;
     if (
       key === 'shield' &&
-      (p.flyWith ||
+      (flightWaivesRent(p) ||
         p.laugh ||
         p.relics[2] ||
         !ahead.some((id) => {

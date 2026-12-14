@@ -21,7 +21,7 @@ export function createBoard(host, onSelect, info = {}) {
         lostTimer = setTimeout(() => {
           if (!impl.lost?.()) return;
           impl.dispose();
-          impl = flatBoard(host, onSelect);
+          impl = flatBoard(host, onSelect, info);
           if (lastState) impl.sync(lastState);
           impl.select(selectedTile);
           notice.textContent = '已切换到平面棋盘。';
@@ -32,7 +32,7 @@ export function createBoard(host, onSelect, info = {}) {
         clearTimeout(lostTimer);
         notice.hidden = true;
       },
-    }) || flatBoard(host, onSelect);
+    }) || flatBoard(host, onSelect, info);
   return {
     control: (...args) => impl.control?.(...args),
     sync(state, stepMs, leadMs = 0) {
@@ -56,7 +56,7 @@ export function createBoard(host, onSelect, info = {}) {
 }
 
 // Keep the exact same branching graph and selection when WebGL 2 is unavailable.
-function flatBoard(host, onSelect) {
+function flatBoard(host, onSelect, info) {
   const pane = document.createElement('section');
   pane.className = 'flatboard';
   pane.setAttribute('aria-label', '平面路线图');
@@ -88,6 +88,11 @@ function flatBoard(host, onSelect) {
     onSelect(+node.dataset.place);
   };
   map.onclick = choose;
+  function manualScroll() {
+    if (scale > 1) info.manualCamera?.();
+  }
+  map.addEventListener('wheel', manualScroll, { passive: true });
+  map.addEventListener('touchmove', manualScroll, { passive: true });
   map.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') choose(e);
   };
@@ -121,15 +126,17 @@ function flatBoard(host, onSelect) {
         .join(' ');
       tag.hidden = !tag.textContent;
     });
-    if (scale > 1) {
-      const id = selected ?? current;
-      const node = svg.querySelector('[data-place="' + id + '"]');
-      if (node) {
-        const r = node.getBoundingClientRect(),
-          p = map.getBoundingClientRect();
-        map.scrollBy(r.x + r.width / 2 - p.x - p.width / 2, r.y + r.height / 2 - p.y - p.height / 2);
-      }
-    }
+  }
+  // A board refresh should preserve a user's scroll position. Only explicit
+  // selections and camera tracking may recenter the zoomed map.
+  function centerOn(id) {
+    if (!Number.isInteger(id)) return;
+    host.dataset.focus = String(id);
+    if (scale <= 1) return;
+    const node = map.querySelector('[data-place="' + id + '"]');
+    if (!node) return;
+    const r = node.getBoundingClientRect(), p = map.getBoundingClientRect();
+    map.scrollBy(r.x + r.width / 2 - p.x - p.width / 2, r.y + r.height / 2 - p.y - p.height / 2);
   }
   render();
   return {
@@ -137,14 +144,21 @@ function flatBoard(host, onSelect) {
       state = s;
       render();
     },
-    select(id) {
+    select(id, center) {
       selected = id;
       render();
+      if (center) centerOn(id);
+    },
+    track: centerOn,
+    control(op, value) {
+      if (op === 'player') centerOn(state.players[value].pos);
+      if (op === 'view') centerOn(value.id);
     },
     zoom(k) {
       scale = Math.max(1, Math.min(scale * k, 3.2));
       host.dataset.detail = scale > 1 ? 'near' : 'overview';
       render();
+      centerOn(selected);
     },
     home() {
       scale = 1;

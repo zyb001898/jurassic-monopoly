@@ -82,12 +82,42 @@ test('相遇时显示竞争地产、封顶客流和可实际取得的亲和', ()
     g.player.affinity[i] = 5;
     g.s.visitors[d.group] = 4;
     const html = book.chosen(g);
-    assert.match(html, /均加 1 点亲和/);
+    assert.match(html, /再得 2 点升二阶/);
+    assert.match(html, /照顾幼龙.*亲和 \+2 · 20 点券/);
+    assert.match(html, /开放导览.*亲和 \+1 · 1 股/);
+    g.player.affinity[i] = 11;
+    assert.equal(book.chosen(g).match(/亲和 \+1/g)?.length, 2);
+    g.player.affinity[i] = 12;
+    assert.doesNotMatch(book.chosen(g), /亲和 \+/);
     assert.match(html, /对手的 1 块地/);
     assert.match(html, /4 → 5 级 · 区内租金 \+25%/);
     assert.doesNotMatch(html, /客流 4 → 7/);
     assert.ok(html.includes(ZONES[d.group]));
   }
+});
+test('资产页展示四个头像、称号和实际升阶进度，仅本人有手册入口', () => {
+  const g = start(), p = g.player;
+  Object.assign(p, { affinity: [1, 3, 7, 12], title: 2, relics: [2, 1, 3, 4] });
+  const before = structuredClone(g.s);
+  for (const self of [true, false]) {
+    const html = book.titles(p, self);
+    assert.equal(html.match(/class="title-portrait"/g)?.length, 4);
+    assert.match(html, /已解锁 3\/4/);
+    assert.match(html, /霸王龙挚友 · 植食性恐龙领地减租 50%/);
+    for (const d of TRAILS) {
+      assert.ok(html.includes(d.title));
+      assert.ok(!html.includes(d.prize));
+    }
+    for (const text of ['再得 2 点解锁', '再得 4 点升二阶', '佩戴中 · 二阶', '再得 5 点升三阶', '亲和 12/12', '已满阶'])
+      assert.ok(html.includes(text), text);
+    assert.equal(html.includes('data-act="adventure"'), self);
+  }
+  assert.deepEqual(g.s, before);
+  p.title = 1;
+  assert.doesNotMatch(book.flight(p), /免租/);
+  p.affinity[1] = 7;
+  assert.match(book.flight(p), /并免租/);
+  assert.match(book.journal(g, p, true), /3 \/ 7 \/ 12 点/);
 });
 test('股市直达页显示净买入，受休市、交易时机和持仓数约束', () => {
   const g = start();

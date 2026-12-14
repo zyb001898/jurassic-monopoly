@@ -71,6 +71,7 @@ test('招商不能越权或透支，远程建设复用原有称号折扣、热�
   own(g, 12, 0, 1);
   own(g, 14, 1, 0, true);
   own(g, 13, 2);
+  const full = g.buildPrice(TILES[13]);
   g.player.affinity[0] = 3;
   g.player.title = 0;
   g.step(12);
@@ -79,6 +80,7 @@ test('招商不能越权或透支，远程建设复用原有称号折扣、热�
   assert.equal(offer.tile.id, 13);
   assert.equal(offer.level, 3);
   assert.equal(offer.price, g.buildPrice(TILES[13]));
+  assert.equal(offer.price, Math.ceil(full * .85));
   g.player.money = offer.price - 1;
   const before = structuredClone(g.s);
   for (const id of [12, 13, 14, 17, 0, NaN, '13', undefined]) assert.equal(g.sign(id), false);

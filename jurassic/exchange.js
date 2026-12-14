@@ -7,7 +7,7 @@ const mascots = ['stego', 'wing', 'mosa', 'plesio', 'rex', 'horn'];
 const signed = (n) => (n > 0 ? '+' : '') + n;
 const balance = (n) => (n == null ? '成本未知' : (n < 0 ? '−' : n > 0 ? '+' : '') + money(Math.abs(n)));
 
-function chart(m, round) {
+function chart(m, round, stock) {
   const history = m.history.slice(-12);
   if (!history.length) history.push(m.price);
   const min = Math.min(...history),
@@ -17,22 +17,10 @@ function chart(m, round) {
     max === min ? 50 : 83 - ((n - min) / (max - min)) * 68,
   ]);
   const all = points.map(([x, y]) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ');
-  const coords = points
-    .map(
-      ([x, y], i) =>
-        '<circle cx="' +
-        x +
-        '" cy="' +
-        y +
-        '" r="' +
-        (i === points.length - 1 ? 5 : 3.2) +
-        '" fill="currentColor" stroke="#fff8e6" stroke-width="1.7"><title>第 ' +
-        (round - points.length + i + 1) +
-        ' 轮 · ' +
-        money(history[i]) +
-        '</title></circle>',
-    )
-    .join('');
+  const first = round - history.length + 1;
+  const coords = points.map(([x, y], i) =>
+    `<circle cx="${x}" cy="${y}" r="${i === points.length - 1 ? 5 : 3.2}" data-price="${history[i]}"
+      fill="currentColor" stroke="#fff8e6" stroke-width="1.7"/>`).join('');
   return (
     '<div class="chart"><div><small>近期价格 · ' +
     history.length +
@@ -40,9 +28,10 @@ function chart(m, round) {
     '<span>' +
     (max === min ? '本期开盘 ' + money(m.price) : '低 ' + money(min) + '　高 ' + money(max)) +
     '</span></div>' +
-    '<svg viewBox="0 0 466 99" role="img" aria-label="近期股价 ' +
-    history.join('、') +
-    '">' +
+    `<div class="price-plot" data-stock="${stock}" tabindex="0" role="slider" aria-label="按轮次查看股价"
+      aria-valuemin="${first}" aria-valuemax="${round}" aria-valuenow="${round}"
+      aria-valuetext="第 ${round} 轮，${money(history.at(-1))}">
+    <svg viewBox="0 0 466 99" aria-hidden="true">` +
     '<defs><linearGradient id="fill-curve" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".21"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>' +
     '<path d="M5 15H461M5 49H461M5 83H461" fill="none" stroke="#d1d5c3" stroke-width="1" stroke-dasharray="4 5"/>' +
     (points.length === 1
@@ -53,9 +42,71 @@ function chart(m, round) {
         '<polyline fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2.8" points="' +
         all +
         '"/>') +
+    '<line class="price-guide" y1="4" y2="97" stroke="currentColor" stroke-dasharray="3 3"/>' +
     coords +
-    '</svg></div>'
+    '</svg><output class="price-tip" aria-hidden="true" hidden></output></div></div>'
   );
+}
+
+// The entire column around a point is interactive, even on a small screen.
+// Remember the round, not a pixel offset, when a live game replaces the sheet.
+export function mountExchange(root, html) {
+  const previous = root.querySelector('.price-plot');
+  const focused = previous && document.activeElement === previous;
+  const pinned = previous?.querySelector('.price-tip:not([hidden])') && previous.closest('dialog[open]');
+  const previousRound = pinned ? Number(previous.getAttribute('aria-valuenow')) : null;
+  root.innerHTML = html;
+  const plot = root.querySelector('.price-plot');
+  const points = [...plot.querySelectorAll('[data-price]')];
+  const guide = plot.querySelector('.price-guide');
+  const tip = plot.querySelector('.price-tip');
+  const first = Number(plot.getAttribute('aria-valuemin'));
+  const last = points.length - 1;
+  const view = plot.querySelector('svg').viewBox.baseVal;
+  let index = last;
+
+  function select(i) {
+    i = Math.max(0, Math.min(last, i));
+    if (i === index && !tip.hidden) return;
+    points[index].classList.remove('inspected');
+    index = i;
+    const point = points[i], x = point.cx.baseVal.value, y = point.cy.baseVal.value;
+    point.classList.add('inspected');
+    guide.setAttribute('x1', x);
+    guide.setAttribute('x2', x);
+    const price = money(+point.dataset.price);
+    tip.innerHTML = '第 ' + (first + i) + ' 轮 <b>' + price + '</b>';
+    tip.style.setProperty('--point-x', x / view.width * 100 + '%');
+    tip.style.top = y / view.height * 100 + '%';
+    tip.classList.toggle('below', y < view.height / 2);
+    tip.hidden = false;
+    plot.setAttribute('aria-valuenow', first + i);
+    plot.setAttribute('aria-valuetext', '第 ' + (first + i) + ' 轮，' + price);
+  }
+  function inspect(event) {
+    const box = plot.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width * view.width;
+    const left = points[0].cx.baseVal.value, right = points[last].cx.baseVal.value;
+    select(last ? Math.round((x - left) * last / (right - left)) : 0);
+  }
+  function hide() {
+    tip.hidden = true;
+    points[index].classList.remove('inspected');
+  }
+  plot.onpointerdown = plot.onpointermove = plot.onpointerenter = inspect;
+  plot.onpointerleave = e => { if (e.pointerType !== 'touch') hide(); };
+  plot.onblur = plot.onpointercancel = hide;
+  plot.onfocus = () => select(index);
+  plot.onkeydown = e => {
+    const next = {ArrowLeft:index-1, ArrowRight:index+1, ArrowDown:index-1, ArrowUp:index+1, Home:0, End:last};
+    if (!Object.hasOwn(next, e.key)) return;
+    e.preventDefault();
+    select(next[e.key]);
+  };
+  if (previousRound !== null && previous.dataset.stock === plot.dataset.stock && previousRound >= first) {
+    select(previousRound - first);
+    if (focused) plot.focus({preventScroll:true});
+  }
 }
 
 // A dedicated exchange for the map shortcut. The finance sheet still includes
@@ -70,7 +121,7 @@ export function exchange({ g, p, i, lot, operate, btn, esc, art }) {
   const closed = stockClosed(s.round),
     live = operate && g.manageable() && !closed;
   const news = m.news && m.news.round >= s.round - 1 ? esc(m.news.text) : '';
-  const price = p.broker ? Math.round(m.price * 0.9) : m.price;
+  const price = m.price;
   const buy = price * lot,
     qty = Math.min(lot, pos.qty);
   const buying = live && s.phase !== 'debt';
@@ -114,9 +165,7 @@ export function exchange({ g, p, i, lot, operate, btn, esc, art }) {
       ? '仅查看 · 出发前或行动结束时可交易'
       : s.phase === 'debt'
         ? '待清偿 · 只可卖出'
-        : p.broker
-          ? '地质馆认购 · 买入价九折'
-          : '交易开放 · 第 ' + (Math.floor(s.round / 7) + 1) * 7 + ' 轮分红';
+        : '交易开放 · 第 ' + (Math.floor(s.round / 7) + 1) * 7 + ' 轮分红';
   return (
     '<section class="exchange"><div class="exchange-balance"><div><b>' +
     esc(CAST[p.character].name) +
@@ -146,7 +195,7 @@ export function exchange({ g, p, i, lot, operate, btn, esc, art }) {
     '</span></div><img class="field-pet" alt="" src="' +
     art.animals[mascots[i]] +
     '"></header>' +
-    chart(m, s.round) +
+    chart(m, s.round, i) +
     (news ? '<p class="market-news">' + news + '</p>' : '') +
     '<div class="market-factors"><span>' +
     ZONES[zone] +

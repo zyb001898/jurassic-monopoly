@@ -12,7 +12,9 @@ export function testBrowser({ flat = false, engine = process.env.QA_BROWSER || '
     executablePath: process.env.CHROME_PATH || undefined,
     args: flat
       ? ['--disable-gpu']
-      : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
+      : process.env.QA_NATIVE === '1'
+        ? []
+        : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
   });
 }
 

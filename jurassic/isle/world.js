@@ -30,7 +30,7 @@ export function frameScenery(
 ) {
   const camera = rig.lens;
   // Cut away only foreground scenery between the camera and a close-up subject.
-  const cutaway = ['travel', 'portrait', 'tile', 'build', 'animal', 'junction'].includes(rig.mode);
+  const cutaway = ['travel', 'portrait', 'player', 'manual', 'tile', 'build', 'animal', 'junction'].includes(rig.mode);
   const view = vec().subVectors(camera.position, aim).normalize();
   const tmp = vec();
   function visible(point, radius) {
@@ -90,6 +90,7 @@ export function createIsland(host, onSelect, hooks) {
     frame = 0,
     disposed = false,
     releaseAt = 0,
+    viewedSeat = null,
     clock = 0,
     dirty = true;
   let height = 1,
@@ -154,7 +155,7 @@ export function createIsland(host, onSelect, hooks) {
         name.textContent = names[i];
         el.replaceChildren(name, document.createTextNode(route[id].name));
       }
-      el.disabled = !tour && !state.players[state.current].human;
+      el.disabled = !tour && (!state.players[state.current].human || hooks.info.canChoose?.() === false);
       const y = Math.round(v.y - 32 - (clash && i ? 50 : 0));
       const margin = width <= 800 ? 60 : 78;
       const x = Math.round(clamp(v.x, margin, width - margin));
@@ -169,22 +170,19 @@ export function createIsland(host, onSelect, hooks) {
   hint.className = 'isle-tip';
   hint.hidden = true;
   host.append(hint);
-  function fit() {
-    if (!host.clientWidth || !host.clientHeight) return;
-    width = host.clientWidth;
-    height = host.clientHeight;
+  // Resizing a WebGL canvas clears it. Resize only in the frame that redraws it,
+  // never in a ResizeObserver after the frame has already been painted.
+  function fit(w, h) {
+    const ratio = Math.min(quality, devicePixelRatio || 1, Math.sqrt(config.pixels / (w * h)));
+    if (w === width && h === height && ratio === renderer.getPixelRatio()) return;
+    width = w;
+    height = h;
     camera.aspect = width / height;
-    renderer.setPixelRatio(
-      Math.min(quality, devicePixelRatio || 1, Math.sqrt(config.pixels / (width * height))),
-    );
-    renderer.setSize(width, height, false);
+    renderer.setDrawingBufferSize(width, height, ratio);
     fx?.size();
     dirty = true;
     shadowAt = 0;
   }
-  const observer = new ResizeObserver(fit);
-  observer.observe(host);
-  fit();
   function setQuality(value) {
     rememberQuality(value);
     config = resolveQuality(value, software);
@@ -193,7 +191,8 @@ export function createIsland(host, onSelect, hooks) {
     quality = config.ratio;
     fx?.dispose();
     fx = config.finish ? finish(renderer, camera, world, config.samples) : null;
-    fit();
+    fx?.size();
+    dirty = true;
   }
   function draw() {
     renderer.info.reset();
@@ -230,6 +229,12 @@ export function createIsland(host, onSelect, hooks) {
       focus('wide');
     }
     const moved = pieces.sync(s, ms, fresh, now, leadMs);
+    // A one-off avatar inspection must not follow that seat on its next turn
+    // when automatic following is disabled or the viewer is looking around.
+    if (moved.includes(viewedSeat)) {
+      rig.hold();
+      viewedSeat = null;
+    }
     if (fresh) {
       if (newSession) {
         // Do not carry a storm or a manually selected hour into the next visit.
@@ -265,6 +270,7 @@ export function createIsland(host, onSelect, hooks) {
   }
   function focus(mode, id = 0) {
     releaseAt = 0;
+    viewedSeat = null;
     rig.view(mode, id);
     dirty = true;
     hint.hidden = true;
@@ -272,6 +278,7 @@ export function createIsland(host, onSelect, hooks) {
   function track(id) {
     if (!Number.isInteger(id)) return;
     releaseAt = 0;
+    viewedSeat = null;
     rig.view('travel', id, rig.mode !== 'travel');
     dirty = true;
   }
@@ -283,7 +290,15 @@ export function createIsland(host, onSelect, hooks) {
     }
     if (!releaseAt) releaseAt = performance.now() + Math.max(ms, 2020);
   }
+  function manualCamera() {
+    releaseAt = 0;
+    if (!tour && hooks.info.manualCamera?.()) {
+      rig.hold();
+      viewedSeat = null;
+    }
+  }
   function zoom(k) {
+    manualCamera();
     rig.magnify(k);
     dirty = true;
   }
@@ -296,7 +311,9 @@ export function createIsland(host, onSelect, hooks) {
   function tick(now) {
     if (paused || disposed || gl.isContextLost()) return;
     frame = requestAnimationFrame(tick);
-    if (!state || document.hidden || !host.clientWidth) return;
+    if (!state || document.hidden) return;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
     const gap = prevTime ? now - prevTime : 16.6;
     if (!dirty && gap < (reduced ? 78 : 16)) return;
     const dt = clamp(gap / 1000, 0.001, 0.32);
@@ -311,9 +328,9 @@ export function createIsland(host, onSelect, hooks) {
       width * height * renderer.getPixelRatio() ** 2 > 625000
     ) {
       quality = Math.max(0.78, renderer.getPixelRatio() * 0.81);
-      fit();
       sluggish = 0;
     }
+    fit(w, h);
     tour?.step(now);
     if (releaseAt && now >= releaseAt) {
       focus('tile', active().at);
@@ -324,7 +341,8 @@ export function createIsland(host, onSelect, hooks) {
     const t = reduced ? 0.517 : clock;
     for (const q of pieces.list)
       q.update(clock, route[q.at]?.a ?? prevHeading, dt, reduced, q === lead && rig.mode === 'portrait');
-    const { range, heading, aim, wide } = rig.frame(dt, lead, rolling && !tour);
+    const subject = pieces.get(viewedSeat) ?? lead;
+    const { range, heading, aim, wide } = rig.frame(dt, subject, rolling && !tour);
     prevHeading = heading;
     pieces.updatePet(lead, t, heading, range > 18);
     lastRange = range;
@@ -390,7 +408,6 @@ export function createIsland(host, onSelect, hooks) {
     cancelAnimationFrame(frame);
     prevTime = 0;
     if (!value) {
-      fit();
       frame = requestAnimationFrame(tick);
     }
   }
@@ -470,8 +487,8 @@ export function createIsland(host, onSelect, hooks) {
     let dx = e.clientX - prevX,
       dy = e.clientY - prevY;
     if (!dragged && Math.hypot(dx, dy) < 5) return;
+    if (!dragged) manualCamera();
     dragged = true;
-    releaseAt = 0;
     rig.move(dx, dy);
     dirty = true;
     prevX = e.clientX;
@@ -528,7 +545,6 @@ export function createIsland(host, onSelect, hooks) {
     dispose() {
       disposed = true;
       pause(true);
-      observer.disconnect();
       fx?.dispose();
       renderer.dispose();
       canvas.remove();
@@ -549,6 +565,13 @@ export function createIsland(host, onSelect, hooks) {
       if (op === 'view') {
         focus(value.mode, value.id);
         if (value.mode === 'animal') animals.get(value.id)?.react();
+      }
+      if (op === 'player') {
+        const piece = pieces.get(value);
+        if (piece?.g.visible) {
+          focus('player', piece.at);
+          viewedSeat = value;
+        }
       }
       if (op === 'skill') {
         focus('portrait', active().at);

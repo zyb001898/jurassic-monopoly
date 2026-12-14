@@ -1,7 +1,6 @@
 // Rehearse replacing the offline file while an actual match is waiting for
 // input. Both builds run at exactly the same file: URL in an isolated context.
-// git show 0248baf:play/index.html > output/before.html
-// node tools/verify-upgrade.mjs output/before.html [play/index.html]
+// node tools/verify-upgrade.mjs [../jurassic-monopoly-play/index.html] [play/index.html]
 import assert from 'node:assert/strict';
 import { copyFile, mkdtemp, readFile, rmdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -10,8 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { testBrowser } from './test-browser.mjs';
 import { ParkGame } from '../jurassic/game.js';
 
-if (!process.argv[2]) throw Error('Pass the previous offline HTML as the first argument');
-const source = resolve(process.argv[2]);
+const source = resolve(process.argv[2] || '../jurassic-monopoly-play/index.html');
 const target = resolve(process.argv[3] || 'play/index.html');
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const browser = await testBrowser({ flat: true });
@@ -71,6 +69,17 @@ try {
   g.s.handoff = null;
   g.player.pos = 11;
   g.player.forced = 6;
+  // Start with only fields understood by the two-tier build. A real old save
+  // never had a version marker, even when a player was already at six points.
+  delete g.s.affinityVersion;
+  delete g.s.excavation;
+  for (const player of g.s.players) {
+    delete player.flightRentFree;
+    player.broker = false;
+    player.brokerTurns = 0;
+  }
+  g.s.players[1].affinity = [6, 5, 0, 3];
+  g.s.players[1].title = 0;
   await p.evaluate(
     ([key, s]) => {
       localStorage.setItem(key, JSON.stringify(s));
@@ -88,6 +97,9 @@ try {
   assert.equal((await until('branch')).remaining, 4);
   await act('route:46');
   const before = await until('encounter');
+  assert.equal(before.affinityVersion, undefined);
+  assert.deepEqual(before.players[1].affinity, [6, 5, 0, 3]);
+  assert.equal(before.players[0].affinity[1], 1);
   assert.equal(before.players[0].relics[1], 1);
   assert.equal(before.remaining, 1);
   await copyFile(target, file);
@@ -96,19 +108,43 @@ try {
   assert.ok((await p.locator('.guideart .kicker').innerText()).includes(version));
   await p.locator('#close').click();
   await resume();
-  assert.deepEqual(await save(), before, 'An upgrade must not replay or skip the pending encounter');
+  const migrated = await save();
+  assert.equal(migrated.affinityVersion, 2);
+  assert.deepEqual(migrated.players[1].affinity, [7, 5, 0, 3]);
+  assert.equal(migrated.players[1].title, 0);
+  assert.equal(migrated.phase, 'encounter');
+  assert.equal(migrated.remaining, 1);
+  assert.deepEqual(migrated.players[0].affinity, before.players[0].affinity);
+  assert.deepEqual(migrated.players[0].relics, before.players[0].relics);
+  assert.deepEqual(migrated, ParkGame.load(structuredClone(before)).s, 'The shipped migration must match the rules');
+  await resume();
+  assert.deepEqual(await save(), migrated, 'Reloading must neither migrate twice nor skip the encounter');
   await act('encounter:tour');
   const after = await until('end');
   const pilot = after.players[0];
   assert.deepEqual(
     [pilot.pos, pilot.title, pilot.affinity[1], pilot.relics[1], pilot.stocks[1], after.visitors[2]],
-    [49, 1, 3, 1, 1, 3],
+    [49, -1, 2, 1, 1, 3],
   );
   await resume();
-  assert.deepEqual(await save(), after, 'A reload must not award the stock or the title twice');
+  assert.deepEqual(await save(), after, 'A reload must not award the stock or affinity twice');
+  // Replay the same checkpoint with care. This branch crosses the first
+  // threshold, equips the title, and keeps the relic without gifting a share.
+  await p.evaluate(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [key, migrated]);
+  await resume();
+  await act('encounter:care');
+  const cared = await until('end');
+  const keeper = cared.players[0];
+  assert.deepEqual(
+    [keeper.pos, keeper.title, keeper.affinity[1], keeper.relics[1], keeper.stocks[1], cared.visitors[2]],
+    [49, 1, 3, 1, 0, 1],
+  );
+  assert.equal(keeper.tickets, pilot.tickets + 20);
+  await resume();
+  assert.deepEqual(await save(), cared, 'A reload must preserve the equipped title and grant care rewards only once');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS upgrade to ' + version + ', pending encounter, retained movement and one grant after reloading',
+    'PASS upgrade to ' + version + ', retained tier and movement, distinct care/tour rewards, stable reloads',
   );
 } finally {
   await browser.close();

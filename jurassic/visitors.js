@@ -2,7 +2,7 @@ import { validPermits } from './coast.js';
 import { STOCKS } from '../dist/content.js';
 import { RULES } from '../dist/rules-config.js';
 import { PLACES, ZONES, money } from './park.js';
-import { TRAILS, affinityTier, MAX_AFFINITY } from './expeditions.js';
+import { TRAILS, affinityTier, AFFINITY_THRESHOLDS, MAX_AFFINITY, MARINE_INCOME, WIND_USES, WIND_FREE_TIER } from './expeditions.js';
 import { HABITATS } from './species.js';
 
 export const SECTORS = [
@@ -25,7 +25,11 @@ export const forecast = (g, stock) => {
   const m = g.s.market[stock], heat = g.s.visitors[SECTORS[stock].zone];
   return { heat, flow: demand(m.orders), lift: demand(m.orders) + heat };
 };
+// The first two-tier saves had no version field. Six points meant tier two.
+const AFFINITY_VERSION = 2;
 export function prepareIsland(s) {
+  const legacy = s.affinityVersion == null;
+  s.affinityVersion = AFFINITY_VERSION;
   s.visitors ??= ZONES.map(() => 0);
   s.adventureSeq ??= 0;
   s.adventure ??= null;
@@ -46,6 +50,14 @@ export function prepareIsland(s) {
     p.flights ??= 0;
     p.flying ??= false;
     p.flyWith ??= '';
+    if (legacy) {
+      p.affinity = p.affinity.map(n => n === 6 ? AFFINITY_THRESHOLDS[1] : n);
+      // Honour a flight that the previous rules already promised, including
+      // the second use of a two-star title. Cancelling releases that promise.
+      if (p.flyWith === 'wind') p.legacyWind = true;
+      p.flightRentFree = p.flying;
+    }
+    p.flightRentFree ??= false;
     p.visits ??= 0;
     p.badgeRound ??= 0;
     p.badgeUses ??= 0;
@@ -62,6 +74,8 @@ function vector(v, size, check) {
 }
 export function validateIsland(s) {
   const active = s.players[s.current];
+  const legacy = s.affinityVersion == null;
+  if (!legacy && s.affinityVersion !== AFFINITY_VERSION) return false;
   if (['branch','moving','encounter'].includes(s.phase) && (!natural(s.remaining) || s.remaining>24)) return false;
   if (s.phase === 'branch' && (s.remaining < 1 ||
        PLACES[active.pos]?.next?.length !== 2 || active.reverse)) return false;
@@ -72,14 +86,12 @@ export function validateIsland(s) {
   return s.players.every((p) => {
     const equipped = p.title ?? -1;
     return natural(p.pos) && !!PLACES[p.pos] && validPermits(p.permits) &&
-      (p.affinity == null || vector(p.affinity, TRAILS.length, v => natural(v) && v <= MAX_AFFINITY)) &&
+      (p.affinity == null || vector(p.affinity, TRAILS.length, v => natural(v) && v <= (legacy ? 6 : MAX_AFFINITY))) &&
       (p.relics == null || vector(p.relics, TRAILS.length, natural)) &&
       (p.sites == null || (Array.isArray(p.sites) && p.sites.every(k => natural(k) && PLACES[k]))) &&
       (p.history == null || (Array.isArray(p.history) && p.history.every(k => natural(k) && PLACES[k]))) &&
       (equipped === -1 || (natural(equipped) && TRAILS[equipped] && affinityTier(p.affinity?.[equipped]))) &&
-      ['','wind','feather'].includes(p.flyWith ?? '') && natural(p.flights ?? 0) &&
-      (p.flyWith !== 'wind' || (equipped === 1 && affinityTier(p.affinity[1])>(p.flights??0))) &&
-      (p.flyWith !== 'feather' || p.relics?.[1] > 0) &&
+      validFlight(p, legacy) &&
       p.stocks.every(natural) && (p.stockBook == null || vector(p.stockBook, p.stocks.length,
         b => b && (b.cost === null || natural(b.cost)) && Number.isSafeInteger(b.realized) && natural(b.unpriced)));
   });
@@ -95,8 +107,29 @@ export function attract(g, group, count, source) {
 export function tier(p, i) {
   return p?.title === i ? affinityTier(p.affinity[i]) : 0;
 }
+export const windLimit = (score) => WIND_USES[affinityTier(score)];
+function validFlight(p, legacy) {
+  const used = p.flights ?? 0;
+  if (!natural(used) || used > 2 || typeof (p.flying ?? false) !== 'boolean' ||
+      typeof (p.flightRentFree ?? false) !== 'boolean' || (p.flying && p.flyWith) ||
+      (p.flightRentFree && !p.flying)) return false;
+  if (p.legacyWind != null && (legacy || p.legacyWind !== true || p.flyWith !== 'wind')) return false;
+  if (p.flyWith === 'feather') return p.relics?.[1] > 0;
+  if (p.flyWith !== 'wind') return (p.flyWith ?? '') === '';
+  if (p.title !== 1) return false;
+  const score = p.affinity[1];
+  if (legacy || p.legacyWind) {
+    const oldMax = legacy ? 6 : AFFINITY_THRESHOLDS[1];
+    return score === oldMax ? used < 2 : score < 6 && used === 0;
+  }
+  return used < windLimit(score);
+}
 export function flightsLeft(p) {
-  return Math.max(0, tier(p, 1) - p.flights);
+  return p.title === 1 ? Math.max(p.legacyWind ? 1 : 0, windLimit(p.affinity[1]) - p.flights) : 0;
+}
+export function flightWaivesRent(p, source = p.flyWith) {
+  if (p.flying) return p.flightRentFree;
+  return source === 'feather' || (source === 'wind' && (p.legacyWind || tier(p, 1) >= WIND_FREE_TIER));
 }
 export function equip(g, i) {
   const p = g.player;
@@ -110,6 +143,7 @@ export function readyFlight(g, source) {
   const p = g.player;
   if (g.s.phase !== 'roll' || p.skip || p.flying || !['wind','feather',''].includes(source) ||
       (source === 'wind' && !flightsLeft(p)) || (source === 'feather' && !p.relics[1])) return false;
+  if (source !== 'wind') delete p.legacyWind;
   p.flyWith = source;
   return true;
 }
@@ -117,15 +151,18 @@ export function takeFlight(g) {
   const p = g.player, s = g.s;
   if (!p.flyWith) return;
   const die = g.int(6) + 1;
+  // A title can level up in mid-air. Lock the rent rule at takeoff.
+  p.flightRentFree = flightWaivesRent(p);
   if (p.flyWith === 'feather') p.relics[1]--;
   else p.flights++;
+  delete p.legacyWind;
   p.flyWith = '';
   p.flying = true;
   s.dice.push(die);
   s.moveTotal += die;
   s.remaining += die;
-  g.log('翼龙乘风加掷 ' + die + ' 点，本次共走 ' + s.remaining + ' 步，落地免租。');
-  g.cue('flight', p.id, '乘风 +' + die + ' · 落地免租');
+  g.log('翼龙乘风加掷 ' + die + ' 点，本次共走 ' + s.remaining + ' 步' + (p.flightRentFree ? '，落地免租。' : '。'));
+  g.cue('flight', p.id, '乘风 +' + die + (p.flightRentFree ? ' · 落地免租' : ''));
 }
 export function useRelic(g, i) {
   const p = g.player, s = g.s;
@@ -187,13 +224,14 @@ export function adventureNote(g, tile, text, tone = 'reward') {
   s.adventure = { id: ++s.adventureSeq, player:p.id, tile:tile.id, text, tone, round:s.round };
   g.log(g.char().name + ' · ' + tile.name + ' · ' + text);
 }
-function befriend(g, t, value) {
-  const p = g.player, i = t.trail, before = p.affinity[i], trail = TRAILS[i];
-  p.affinity[i] = Math.min(MAX_AFFINITY, before + value);
+export function gainAffinity(g, i, amount) {
+  const p = g.player, before = p.affinity[i], trail = TRAILS[i];
+  p.affinity[i] = Math.min(MAX_AFFINITY, before + amount);
   const rank = affinityTier(p.affinity[i]), unlocked = rank > affinityTier(before);
   if (unlocked && p.title === -1) p.title = i;
   const caption = (p.affinity[i] === before ? '亲和已满' : '亲和 +' + (p.affinity[i]-before)) +
-    (unlocked ? ' · ' + (rank === 2 ? '升阶' : '解锁') + '「' + trail.title + '」' : ' · ' + p.affinity[i] + '/6');
+    (unlocked ? ' · ' + (rank === 1 ? '解锁' : '升至' + (rank === 2 ? '二阶' : '三阶')) + '「' + trail.title + '」'
+      : ' · ' + p.affinity[i] + '/' + MAX_AFFINITY);
   if (unlocked) {
     g.cue('bond',p.id,caption);
     g.parkFeed(g.char().name + '与' + trail.name + '的伙伴结成羁绊，' + caption, 'event');
@@ -204,7 +242,7 @@ export function visitSite(g, tile) {
   const p = g.player, s = g.s;
   if (p.reverse || p.sites.includes(tile.id)) return;
   if (HABITATS.get(tile.id)?.group === '海生' && tier(p,3)) {
-    const amount = tier(p,3) === 1 ? 150 : 260;
+    const amount = MARINE_INCOME[tier(p,3)];
     p.sites.push(tile.id);
     g.income(p, amount, '【古海引航员】');
     adventureNote(g, tile, '古海引航员 +' + money(amount));
@@ -219,7 +257,7 @@ export function visitSite(g, tile) {
   const t = TRAILS[tile.trail];
   switch (tile.stop) {
     case 'track':
-      return adventureNote(g, tile, t.name + ' · ' + befriend(g, tile, 1));
+      return adventureNote(g, tile, t.name + ' · ' + gainAffinity(g, tile.trail, 1));
     case 'camp':
       g.income(p, CAMP_CASH, '补给营地');
       return adventureNote(g, tile, '补给金 +' + money(CAMP_CASH));
@@ -257,7 +295,7 @@ export function encounter(g, choice) {
     g.coupons(p, 20);
     g.log('照顾伙伴获得 20 点券。');
   }
-  adventureNote(g, tile, befriend(g, tile, 2), 'bond');
+  adventureNote(g, tile, gainAffinity(g, tile.trail, tour ? 1 : 2), 'bond');
   s.phase = 'moving';
   return true;
 }

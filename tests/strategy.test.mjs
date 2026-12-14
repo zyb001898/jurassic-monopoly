@@ -35,7 +35,10 @@ test('看见高租选择入岛，遭遇围栏会改变预期落点，迅猛龙�
   p.scouting = true;
   assert.equal(autoPath(g, budget), entry);
   p.flying = true;
+  assert.equal(autoPath(g, budget), entry);
+  p.flightRentFree = true;
   assert.equal(autoPath(g, budget), 12);
+  p.flightRentFree = false;
   p.flying = false;
   p.sites.push(entry);
   assert.equal(autoPath(g, budget), 12);
@@ -57,6 +60,12 @@ test('支线遇险前留足现金，面对对手扎堆的区域会优先照料�
   assert.equal(autoEncounter(g), 'care');
   g.s.ownership[12].player = 0;
   assert.equal(autoEncounter(g), 'tour');
+  for (const points of [1, 5, 10]) {
+    p.affinity[1] = points;
+    assert.equal(autoEncounter(g), 'care');
+    p.affinity[1]++;
+    assert.equal(autoEncounter(g), 'tour');
+  }
 });
 test('电脑把折扣、地价、联营和保留现金计入同一次扩建选择', () => {
   const g = make(),
@@ -83,29 +92,29 @@ test('电脑把折扣、地价、联营和保留现金计入同一次扩建选�
   assert.equal(g.s.ownership[13].level, 3);
   assert.equal(develop(g, budget), false);
 });
-test('买盘与客流共同影响电脑持仓，地质馆实际折扣记入记录，休市和贷款到期会改变计划', () => {
+test('买盘与客流影响电脑持仓，按市价成交并记账，休市和贷款到期会改变计划', () => {
   const g = make(),
     p = g.player;
   const i = stockOf(5);
   const m = g.s.market[i];
   g.s.visitors[5] = 4;
   m.orders = 7;
-  assert.equal(marketOrder(g, budget, true), null);
-  assert.equal(marketOrder(g, budget).i, i);
-  p.broker = true;
-  p.brokerTurns = 1;
-  const cash = p.money;
+  const buy = marketOrder(g, budget);
+  assert.equal(buy.i, i);
+  assert.equal(buy.qty, 2);
+  assert.equal(buy.price, m.price);
+  const cash = p.money, price = m.price;
   assert.ok(invest(g, budget));
-  assert.equal(p.stockTrades[0].price, 72);
-  assert.equal(p.money, cash - 2 * 72);
-  assert.equal(m.price, 80);
+  assert.equal(p.stockTrades[0].price, price);
+  assert.equal(p.money, cash - 2 * price);
+  assert.equal(m.price, price);
   assert.equal(m.orders, 9);
-  assert.ok(g.s.logs[0].text.endsWith(money(72)));
+  assert.ok(g.s.logs[0].text.endsWith(money(price)));
   assert.ok(!invest(g, budget));
   g.s.round = 7;
-  assert.equal(marketOrder(g, budget, true), null);
   p.aiTradeDone = false;
   assert.equal(marketOrder(g, budget), null);
+  assert.ok(!invest(g, budget));
   g.s.round = 8;
   p.money = 1400;
   p.loans = [{ principal: 1000, until: 9, rate: 0.06 }];
@@ -130,14 +139,25 @@ test('电脑因抛盘卖出时不会透支，也不把赠股当作新的买盘',
   assert.equal(g.s.market[1].orders, -14);
   assert.equal(p.stocks[1], 3);
 });
-test('可用的琥珀换成加盖卡并引流，抵押地保持原样，已准备乘风时保留免租卡', () => {
+test('一阶乘风仍需防范地租，二阶已用完时不误选，三阶可再次乘风', () => {
+  for (const [points,used,flight,shield] of [[3,0,'wind',true],[7,1,'',true],[12,1,'wind',false]]) {
+    const g=make(), p=g.player;
+    own(g,1,1,1);
+    p.affinity[1]=points;
+    p.flights=used;
+    autoPrep(g);
+    assert.equal(p.flyWith,flight);
+    assert.equal(p.shield,shield);
+  }
+});
+test('可用的琥珀换成加盖卡并引流，抵押地保持原样，二阶乘风时保留免租卡', () => {
   const g = make(),
     p = g.player;
   p.relics[0] = 1;
   own(g, 1, 1, 1);
   own(g, 4, 1);
   g.s.ownership[4].mortgaged = true;
-  p.affinity[1] = 3;
+  p.affinity[1] = 7;
   autoPrep(g);
   assert.equal(p.flyWith, 'wind');
   assert.equal(p.shield, false);

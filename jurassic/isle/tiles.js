@@ -26,7 +26,6 @@ const ink = '#133f38',
   wood = '#91502e';
 const marks = {
   bank: '¥',
-  stock: '↗',
   start: '➜',
   diner: '♨',
   cafe: '☕',
@@ -99,15 +98,11 @@ function face(t) {
       return;
     }
     if (t.tag === 'stock') {
-      ctx.beginPath();
-      ctx.moveTo(-80, 54);
-      ctx.lineTo(-37, 12);
-      ctx.lineTo(-8, 30);
-      ctx.lineTo(66, -49);
-      ctx.lineTo(25, -48);
-      ctx.moveTo(66, -49);
-      ctx.lineTo(67, -5);
-      ctx.stroke();
+      const crystal = new Path2D('M-79 -21L-42 -59H42L79 -21L0 61Z');
+      ctx.fillStyle = gold;
+      ctx.fill(crystal);
+      ctx.stroke(crystal);
+      ctx.stroke(new Path2D('M-79 -21H79M0 61L-34 -21L0 -59L34 -21Z'));
     } else if (marks[t.tag]) {
       ctx.font = 'bold 137px sans-serif';
       ctx.fillText(marks[t.tag], 0, 4);

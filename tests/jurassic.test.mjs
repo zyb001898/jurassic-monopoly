@@ -167,7 +167,7 @@ test('餐饮最多扩建三级；咖啡馆固定收费；卖掉一店即恢复�
   assert.equal(g.rent(5, 0, g.player, 6), 600);
   assert.equal(g.rent(5, 2, g.player, 6), 1200);
 });
-test('途经自家地可升级一次；地质馆九折；事件推动股价，休市日分红', () => {
+test('途经自家地可升级一次，地质馆勘探后按市价买股，休市日分红', () => {
   const g = make(['frog', 'whale']);
   own(g, 2, 0);
   g.player.pos = 1;
@@ -190,19 +190,26 @@ test('途经自家地可升级一次；地质馆九折；事件推动股价，�
   p.forced = 1;
   while (g.s.phase !== 'moving') g.roll();
   while (g.s.phase === 'moving') g.step();
-  assert.equal(p.broker, true);
+  assert.equal(g.s.phase, 'excavation');
+  assert.equal(g.s.excavation.rocks.length, 3);
+  assert.ok(g.aiMove());
+  assert.ok(g.s.excavation.prize);
+  assert.ok(g.aiMove());
+  assert.equal(g.s.phase, 'end');
+  assert.equal(g.s.excavation, null);
   const price = g.s.market[1].price,
+    shares = p.stocks[1],
     cash = p.money;
   assert.ok(g.trade(1, 5));
-  assert.equal(cash - p.money, 5 * Math.round(price * 0.9));
+  assert.equal(cash - p.money, 5 * price);
+  assert.equal(p.stocks[1], shares + 5);
   assert.equal(g.s.market[1].price, price);
-  g.end();
-  assert.equal(p.broker, true);
+  assert.ok(g.end());
   g.s.round = 7;
-  const held = p.money,
-    rate = Math.floor(g.s.market[1].price * 0.95 * 0.06);
+  const held = p.money;
   g.marketTick();
-  assert.ok(p.money - held >= 5 * rate, '休市日发放分红');
+  const dividend = p.stocks.reduce((sum, n, i) => sum + n * Math.floor(g.s.market[i].price * 0.06), 0);
+  assert.equal(p.money - held, dividend, '休市日按更新后的股价发放分红');
 });
 for (const count of [2, 4, 6])
   test(count + ' 席纯电脑局走到最终排名', () => {

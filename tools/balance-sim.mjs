@@ -5,6 +5,7 @@
 // Try values without editing code: TUNE='{"naidanEvery":8,"riceFloor":150}' node tools/balance-sim.mjs
 import { ParkGame, BALANCE } from '../jurassic/game.js';
 import { BADGE_VALUES } from '../jurassic/badges.js';
+import { AFFINITY_THRESHOLDS, TRAILS, affinityTier } from '../jurassic/expeditions.js';
 import { ORDER, CAST } from '../jurassic/park.js';
 import { TALENT_VALUES } from '../dist/talents.js?v=16'; // same module instance as the engine
 
@@ -32,31 +33,45 @@ let n = 0,
   decisions = 0,
   branches = 0,
   meetings = 0;
-const titles = [0, 0, 0, 0],
-  mastery = [0, 0, 0, 0];
+// Cumulative counts per trail, including players who later switched titles.
+const titles = TRAILS.map(() => 0),
+  tierTwoOrHigher = TRAILS.map(() => 0),
+  mastery = TRAILS.map(() => 0);
+// Count each seat once per threshold, even if several companions reach it.
+const seatsReached = AFFINITY_THRESHOLDS.map(() => 0);
+const firstTitleRounds = [];
 for (const combo of combos)
   for (let r = 0; r < seats; r++)
     for (let k = 0; k < seeds; k++) {
       const characters = [...combo.slice(r), ...combo.slice(0, r)];
       const seed = 1000 + n++ * 7919;
       const g = ParkGame.start({ characters, humans: [], rounds, seed });
+      const first = new Set();
       let steps = 0;
       while (g.s.phase !== 'finished') {
-        const phase = g.s.phase;
+        const { phase, round } = g.s, player = g.player;
         if (++steps > 40000 || !g.aiMove())
           throw Error(
             `Simulator stopped on seed ${seed} (${characters}), round ${g.s.round}, phase ${phase}`,
           );
         if (phase === 'branch') branches++;
         if (phase === 'encounter') meetings++;
+        if (!first.has(player.id) && player.affinity.some(affinityTier)) {
+          first.add(player.id);
+          firstTitleRounds.push(round);
+        }
       }
       decisions += steps;
       const ranked = g.ranking();
       ranked.forEach((p, i) => {
+        const best = affinityTier(Math.max(...p.affinity));
+        for (let j = 0; j < best; j++) seatsReached[j]++;
         if (!Number.isFinite(g.worth(p))) throw Error(`Invalid final worth on seed ${seed}, seat ${p.id}`);
         for (const [j, value] of p.affinity.entries()) {
-          if (value >= 3) titles[j]++;
-          if (value === 6) mastery[j]++;
+          const tier = affinityTier(value);
+          if (tier >= 1) titles[j]++;
+          if (tier >= 2) tierTwoOrHigher[j]++;
+          if (tier === AFFINITY_THRESHOLDS.length) mastery[j]++;
         }
         const s = stat[p.character];
         s.games++;
@@ -70,7 +85,14 @@ for (const combo of combos)
       });
     }
 console.log(`${n} games, ${rounds} rounds, ${seats} players (fair win rate ${(100 / seats).toFixed(1)}%)`);
-console.log({ decisions, branches, meetings, titles, mastery });
+console.log({ decisions, branches, meetings, thresholds: AFFINITY_THRESHOLDS, titles, tierTwoOrHigher, mastery });
+firstTitleRounds.sort((a, b) => a - b);
+const mid = firstTitleRounds.length / 2;
+console.log({
+  seatsPlayed: n * seats,
+  seatsReached,
+  firstTitleMedian: mid ? (firstTitleRounds[Math.ceil(mid) - 1] + firstTitleRounds[Math.floor(mid)]) / 2 : null,
+});
 for (const c of [...ORDER].sort((a, b) => stat[b].wins / stat[b].games - stat[a].wins / stat[a].games)) {
   const s = stat[c];
   console.log(

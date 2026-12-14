@@ -2,7 +2,8 @@
 // including while the player compares routes or inspects a saved decision.
 import { RULES } from '../dist/rules-config.js';
 import { PLACES, CAST, ZONES, SEATS, money } from './park.js';
-import { TRAILS, ENTRIES, MAX_AFFINITY, affinityTier } from './expeditions.js';
+import { TRAILS, ENTRIES, AFFINITY_THRESHOLDS, MAX_AFFINITY, affinityTier } from './expeditions.js';
+import { titlePortrait } from './title-portraits.js';
 import { SPECIES, HABITATS } from './species.js';
 import { optionsAt, permits } from './coast.js';
 import { BADGES, progress, rebate } from './badges.js';
@@ -19,6 +20,7 @@ import {
   scoutingReport,
   forecast,
   flightsLeft,
+  flightWaivesRent,
 } from './visitors.js';
 
 const petName = (trail) => SPECIES.find((a) => a.id === trail.companion).name;
@@ -33,7 +35,14 @@ const stopNames = {
   bond: '伙伴相遇',
   outlook: '瞭台打卡',
 };
-const rankName = ['未解锁', '一阶', '二阶'];
+const rankName = ['未解锁', '一阶', '二阶', '三阶'];
+const rankRule = '亲和 ' + AFFINITY_THRESHOLDS.join(' / ') + ' 点对应一、二、三阶。';
+const gainRule = '足迹 +1，照顾幼龙 +2，开放导览 +1。';
+function nextRank(points) {
+  const level = affinityTier(points), target = AFFINITY_THRESHOLDS[level];
+  if (!target) return '已满阶';
+  return '再得 ' + (target - points) + ' 点' + (level ? '升' + rankName[level + 1] : '解锁');
+}
 const company = (group) => SECTORS[stockOf(group)].name;
 
 export function stopText(t) {
@@ -45,7 +54,7 @@ export function stopText(t) {
     camp: '领取补给金 ' + money(CAMP_CASH),
     hazard: '各有一半机会获得 ' + money(LUCKY_CASH) + ' 或损失最多 ' + money(RISK_COST),
     relic: '获得' + trail.prize + ' × 1',
-    bond: '和' + petName(trail) + '相遇，选择照护或开放导览，亲和 +2',
+    bond: '和' + petName(trail) + '相遇，照顾幼龙亲和 +2，开放导览亲和 +1',
     outlook: '打卡获 15 点券，从' + PLACES[trail.exit].name + '回到海岸',
   }[t.stop];
 }
@@ -118,7 +127,7 @@ export function fieldBook({ art, btn }) {
       '</div></section>'
     );
   }
-  function chosen(g) {
+  function chosen(g, canChoose = g.actor.human) {
     const t = PLACES[g.player.pos],
       d = trailAt(t),
       p = g.player,
@@ -126,7 +135,7 @@ export function fieldBook({ art, btn }) {
     const color = d.color;
     const choice = (key, title, detail, tip, featured = false) => {
       const body = '<b>' + title + '</b><span>' + detail + '</span><small>' + tip + '</small>';
-      return btn(key, body, 'route-option' + (featured ? ' recommended' : ''), !g.actor.human);
+      return btn(key, body, 'route-option' + (featured ? ' recommended' : ''), !canChoose);
     };
     const hero = (title, txt) =>
       '<div class="story-context">' +
@@ -200,14 +209,16 @@ export function fieldBook({ art, btn }) {
       const rivals = PLACES.filter(
         (q) => q.group === d.group && s.ownership[q.id] && s.ownership[q.id].player !== p.id,
       ).length;
-      const gain = Math.min(2, MAX_AFFINITY - p.affinity[t.trail]);
+      const points = p.affinity[t.trail];
+      const gain = (n) => points === MAX_AFFINITY ? '亲和已满' : '亲和 +' + Math.min(n, MAX_AFFINITY - points);
+      const careUpgrades = affinityTier(points + 2) > affinityTier(points + 1);
       const effect = (n) => {
         const next = Math.min(heat + n, MAX_HEAT);
         return '客流 ' + heat + ' → ' + next + ' 级 · 区内租金 +' + next * RENT_PER_LEVEL + '%';
       };
       context = hero(
         '遇见' + petName(d),
-        (gain ? '两项均加 ' + gain + ' 点亲和。' : '亲和已满。') +
+        d.title + ' · 亲和 ' + points + '/' + MAX_AFFINITY + '，' + nextRank(points) + '。' +
           ZONES[d.group] +
           '有你的 ' +
           owned +
@@ -217,8 +228,8 @@ export function fieldBook({ art, btn }) {
           (rivals ? '对手的 ' + rivals + ' 块地也会涨租。' : '客流惠及所有业主。'),
       );
       buttons =
-        choice('encounter:care', '照顾幼龙', '获得 20 点券', effect(1)) +
-        choice('encounter:tour', '开放导览', '获得 1 股' + company(d.group), effect(3), true);
+        choice('encounter:care', '照顾幼龙', gain(2) + ' · 20 点券', effect(1), careUpgrades) +
+        choice('encounter:tour', '开放导览', gain(1) + ' · 1 股' + company(d.group), effect(3));
     }
     const computer = g.actor.human ? '' : '<small class="ai-thinking">电脑正在选择</small>';
     return (
@@ -320,7 +331,8 @@ export function fieldBook({ art, btn }) {
         '取消乘风 · ' + (p.flyWith === 'wind' ? '称号' : '风羽'),
         'minor flight cancel',
       );
-    if (flightsLeft(p)) return btn('fly:wind', '乘风 · 多掷 1 骰并免租', 'minor flight');
+    if (flightsLeft(p))
+      return btn('fly:wind', '乘风 · 多掷 1 骰' + (flightWaivesRent(p, 'wind') ? '并免租' : ''), 'minor flight');
     return p.relics[1] ? btn('fly:feather', '风羽 · 多掷 1 骰并免租', 'minor flight') : '';
   }
   function notes(p) {
@@ -397,18 +409,33 @@ export function fieldBook({ art, btn }) {
       '</ol></section>'
     );
   }
+  function titles(p, self) {
+    const count = p.affinity.filter(affinityTier).length;
+    const worn = TRAILS[p.title];
+    const cards = TRAILS.map((d, i) => {
+      const points = p.affinity[i], level = affinityTier(points), on = p.title === i;
+      return `<article class="title-card${on ? ' worn' : level ? '' : ' locked'}" style="--ink:${d.color}">
+        ${titlePortrait(i)}
+        <div><b>${d.title}</b><small>${on ? '佩戴中 · ' : ''}${rankName[level]}</small></div>
+        <div class="title-score">亲和 ${points}/${MAX_AFFINITY}${meter(points)}</div>
+        <small>${nextRank(points)}</small>
+      </article>`;
+    }).join('');
+    return `<section class="title-collection">
+      <header><b>伙伴称号 · 已解锁 ${count}/${TRAILS.length}</b>
+        ${self ? btn('adventure', '探险手册', 'minor') : ''}</header>
+      <div class="title-grid">${cards}</div>
+      ${worn ? '<strong>' + worn.title + ' · ' + worn.active(affinityTier(p.affinity[p.title])) + '</strong>' : ''}
+      <p>${gainRule}${rankRule}${self ? '出发前可在手册中选一个佩戴。' : ''}</p>
+    </section>`;
+  }
   function journal(g, p, operate) {
     const rolling = g.s.phase === 'roll' && operate;
     const blocks = TRAILS.map((d, i) => {
       const points = p.affinity[i],
         level = affinityTier(points),
         on = p.title === i;
-      const waitFor =
-        level === 2
-          ? '满阶'
-          : level
-            ? '再得 ' + (MAX_AFFINITY - points) + ' 点升阶'
-            : '再得 ' + (3 - points) + ' 点解锁';
+      const waitFor = nextRank(points);
       const canUse =
         i === 2
           ? operate && !p.shield && g.s.phase === 'rent'
@@ -449,7 +476,7 @@ export function fieldBook({ art, btn }) {
         meter(points) +
         '<b>' +
         points +
-        '/6</b><small>' +
+        '/' + MAX_AFFINITY + '</b><small>' +
         waitFor +
         '</small></div>' +
         '<p>' +
@@ -477,7 +504,7 @@ export function fieldBook({ art, btn }) {
       ' · 已相遇 ' +
       p.visits +
       ' 次</b>' +
-      '<p>亲和 3 点解锁，6 点升阶。出发前可戴一个称号。每圈在同一站只能领奖一次。</p></div>' +
+      '<p>' + gainRule + rankRule + '出发前可戴一个称号。每圈在同一站只能领奖一次。</p></div>' +
       (rolling ? flight(p) : '') +
       '</div>' +
       badge(g, p) +
@@ -514,7 +541,7 @@ export function fieldBook({ art, btn }) {
       d.title +
       ' · 亲和 ' +
       p.affinity[t.trail] +
-      '/6</b><p>' +
+      '/' + MAX_AFFINITY + ' · ' + nextRank(p.affinity[t.trail]) + '</b><p>' +
       d.perk +
       '</p></div></div>' +
       district(g, t.group) +
@@ -572,5 +599,5 @@ export function fieldBook({ art, btn }) {
       '</div></div>'
     );
   }
-  return { chosen, shore, flight, notes, forecastText, district, site, map, journal, scout, badge };
+  return { chosen, shore, flight, notes, forecastText, district, site, map, titles, journal, scout, badge };
 }

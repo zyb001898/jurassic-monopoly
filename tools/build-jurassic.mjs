@@ -42,11 +42,11 @@ const result = await build({
   define: { __ART__: JSON.stringify(art), __VERSION__: JSON.stringify(version) },
 });
 const css = (
-    await Promise.all(['style.css', 'journey.css'].map((p) => readFile(join(src, p), 'utf8')))
+    await Promise.all(['style.css', 'journey.css', 'excavation.css', 'net-lobby.css', 'net-play.css'].map((p) => readFile(join(src, p), 'utf8')))
   ).join('\n'),
   template = await readFile(join(src, 'index.html'), 'utf8');
 const notices = await Promise.all(
-  ['LICENSE', 'dist/vendor/THREE-LICENSE.txt'].map((p) => readFile(join(root, p), 'utf8')),
+  ['LICENSE', 'dist/vendor/THREE-LICENSE.txt', 'jurassic/QR-LICENSE.txt'].map((p) => readFile(join(root, p), 'utf8')),
 );
 const html = template
   .replace('/*__STYLE__*/', () => css)

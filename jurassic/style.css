@@ -813,6 +813,17 @@ img {
 .profile {
   gap: 10px;
 }
+.locate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.locate:hover:enabled img, .locate:focus-visible img {
+  outline: 2px solid var(--seat, #2b5741);
+  outline-offset: 1px;
+}
 .profile img,
 .bag-owner img {
   width: 50px;
@@ -860,6 +871,49 @@ img {
 }
 .actionbox > button {
   grid-column: 2;
+}
+.bidding {
+  grid-template-columns: minmax(0, 1fr) 345px;
+}
+.bidding h3 {
+  font-size: clamp(14px, 1.45vw, 19px);
+}
+.bidding p span {
+  display: block;
+  line-height: 1.55;
+}
+#bidTurn {
+  color: #24583c;
+  font-weight: 700;
+}
+.bidding > .controls {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr 1.2fr;
+}
+.bidding button {
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bidding button:disabled {
+  opacity: .69;
+}
+@media (min-width: 731px) {
+  .turnbar:has(.bidding) {
+    grid-template-columns: 150px minmax(0, 1fr) auto;
+  }
+  .turnbar:has(.bidding) .profile strong {
+    font-size: clamp(14px, 1.4vw, 17px);
+    white-space: nowrap;
+  }
+}
+#panel:has(.bidding) .tinylog {
+  flex-wrap: nowrap;
+}
+#panel:has(.bidding) .tinylog [role=status] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .controls,
 .tools {
@@ -945,6 +999,19 @@ img {
   gap: 5px;
   border-left: 3px solid var(--seat);
   padding: 2px 7px;
+}
+.assets {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  text-align: left;
+}
+.seat .locate {
+  min-width: 28px;
+  min-height: 28px;
 }
 .seat.active {
   background: #ffffff83;
@@ -1129,11 +1196,11 @@ input.field {
 .guideart span {
   font-size: 11px;
 }
-@media (max-width: 1180px) {
+@media (max-width: 1340px) {
   .seat small {
     display: none;
   }
-  .seat {
+  .assets {
     flex-wrap: wrap;
     row-gap: 0;
   }
@@ -1144,6 +1211,12 @@ input.field {
   }
 }
 @media (max-width: 1000px) {
+  .bidding {
+    grid-template-columns: minmax(0, 1fr) 197px;
+  }
+  .bidding > .controls {
+    grid-template-columns: 1.25fr 1fr;
+  }
   .turnbar {
     grid-template-columns: minmax(100px, 0.65fr) minmax(220px, 3fr) auto;
     gap: 10px;
@@ -1221,6 +1294,15 @@ input.field {
     grid-template-columns: 1fr;
     gap: 2px;
   }
+  .turnbar:has(.bidding) {
+    grid-template-columns: 75px minmax(0, 1fr) auto;
+  }
+  .turnbar:has(.bidding) .profile {
+    flex-direction: column;
+    gap: 2px;
+    white-space: nowrap;
+    text-align: center;
+  }
   .actionbox h3 {
     font-size: 16px;
   }
@@ -1258,15 +1340,11 @@ input.field {
   .players {
     gap: 2px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
   }
   .seat {
-    padding: 2px 4px;
+    padding: 2px;
     gap: 2px;
-    flex-wrap: wrap;
-  }
-  .seat img {
-    display: none;
   }
   .seat b {
     margin-left: 0;
@@ -1319,6 +1397,13 @@ input.field {
   #fieldnote {
     left: 7px;
     bottom: 7px;
+    max-width: calc(100% - 124px);
+  }
+  .maptext .plot-link {
+    flex: none;
+  }
+  .maptext > div:first-of-type {
+    flex-shrink: 0;
   }
   .maptext b,
   .maptext .detail {
@@ -1513,7 +1598,7 @@ dialog[open]::backdrop {
   border-left: 3px solid var(--seat);
   border-radius: 0;
 }
-.seat:hover:enabled {
+.seat:has(.assets:hover) {
   background: #ffffff5c;
 }
 .seat-delta {
@@ -2106,8 +2191,8 @@ dialog[open]::backdrop {
     display: none;
   }
   .seat img {
-    width: 16px;
-    height: 16px;
+    width: 22px;
+    height: 22px;
   }
   .seat span,
   .seat b {
@@ -2325,20 +2410,6 @@ dialog[open]::backdrop {
   background: #2f5a43;
   border-color: #2f5a43;
   color: #fff6dc;
-}
-.broker-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 9px;
-  border-radius: 8px;
-  background: #fbefcf;
-  color: #7a4d14;
-  font-weight: 700;
-}
-.broker-note svg {
-  width: 16px;
-  height: 16px;
 }
 .stock-quote small.up { color: #2f7a4a; }
 .stock-quote small.down { color: #b04a32; }

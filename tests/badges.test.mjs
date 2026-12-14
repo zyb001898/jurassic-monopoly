@@ -94,7 +94,7 @@ test('兼容无徽章的旧存档，拒绝伪造的奖章和次数；变卖后�
 test('奶蛙按称号种类收取巡演收入，仅佩戴区升温，已达上限时不会穿顶', () => {
   const g = ready('frog'),
     p = g.player;
-  p.affinity = [6, 3, 0, 2];
+  p.affinity = [12, 3, 0, 2];
   g.roll();
   assert.equal(friendsMade(p), 2);
   const cash = p.money;
@@ -207,7 +207,7 @@ test('奶鼠只对付清的原价地契、招商及折后建设返款，买地�
   assert.ok(g.buy(true));
   assert.equal(p.money, 4800 - PLACES[id].price + V.limit);
   assert.equal(p.badgeUses, 1);
-  p.affinity[0] = 6;
+  p.affinity[0] = 12;
   p.title = 0;
   const before = p.money;
   const price = g.buildPrice(PLACES[id]);

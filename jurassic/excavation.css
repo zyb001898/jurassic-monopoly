@@ -1,0 +1,154 @@
+#excavationStage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  pointer-events: none;
+  background: radial-gradient(ellipse, #153d34a1, #12362e24);
+}
+.dig-card {
+  pointer-events: auto;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: min(510px, 95%);
+  text-align: center;
+  color: var(--pine);
+  border: 2px solid #b58a44;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at top, #fffef5 35%, #f8e8c1);
+  box-shadow: inset 0 0 0 3px #fff8e3, inset 0 0 0 4px #dcbe80, 0 8px 30px #14392d59;
+}
+.dig-card header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 11px 6px;
+  color: #fff5d5;
+  background: linear-gradient(115deg, #204c3e, #29634d, #174637);
+  border-bottom: 2px solid #d6ad62;
+  font: 700 16px/1.3 var(--serif);
+  letter-spacing: .12em;
+}
+.dig-card header svg {
+  width: 37px;
+  height: 19px;
+  color: #ecc579;
+}
+.dig-card header svg:last-child {
+  transform: scaleX(-1);
+}
+.dig-card h3 {
+  font: 800 clamp(17px, 4.6cqw, 23px)/1.35 var(--serif);
+}
+.dig-choice, .dig-finding {
+  padding: 19px clamp(12px, 3cqw, 22px) 23px;
+}
+.dig-rocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2cqw, 12px);
+  margin-top: 14px;
+}
+.dig-rock {
+  padding: 6px 2px 10px;
+  border: 1px solid #d8bf89;
+  border-radius: 13px;
+  box-shadow: 0 3px #d7bc83;
+  background: linear-gradient(#f3e1b885, #fffced);
+  font-weight: 750;
+  color: #583e28;
+}
+.dig-rock:disabled, .dig-actions button:only-child:disabled {
+  opacity: .85;
+}
+.dig-rock:is(:hover, :focus-visible):enabled {
+  background: #fff5ca;
+  border-color: #986323;
+  box-shadow: 0 3px #b78940;
+  filter: none;
+}
+.dig-rock svg {
+  width: 100%;
+  height: auto;
+  margin: auto auto 3px;
+}
+.dig-finding {
+  display: grid;
+  align-items: center;
+  gap: 9px;
+  padding-top: 10px;
+}
+.dig-finding > svg {
+  width: min(230px, 85%);
+  height: auto;
+  justify-self: center;
+}
+.dig-finding p {
+  color: #774b20;
+  font-weight: 650;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.dig-finding .dig-bond { color: var(--pine); font-size: 13px; }
+.dig-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 5px;
+}
+.dig-actions button {
+  min-height: 42px;
+  padding: 6px clamp(6px, 2cqw, 18px);
+}
+.dig-actions button:only-child {
+  width: min(190px, 100%);
+}
+.dig-left, .dig-right {
+  transform-origin: 60px 80px;
+  transform: translate(var(--split), 10px) rotate(var(--spin)) scale(.63);
+}
+.dig-left { --split: -58px; --spin: -28deg; }
+.dig-right { --split: 58px; --spin: 28deg; }
+.dig-treasure { transform-origin: 60px 75px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dig-rock svg { transition: transform .17s ease-out; }
+  .dig-rock:is(:hover, :focus-visible):enabled svg { transform: translateY(-4px) rotate(-3deg); }
+  .dig-rock:active:enabled svg { transform: scale(.93); }
+  .dig-left, .dig-right { animation: dig-crack .36s ease-out both; }
+  .dig-treasure { animation: dig-pop .32s .12s ease-out both; }
+}
+@keyframes dig-crack {
+  0%, 24% { transform: none; }
+  12% { transform: translateY(3px) scale(.94); }
+}
+@keyframes dig-pop {
+  from { opacity: 0; transform: translateY(9px) scale(.35); }
+  70% { opacity: 1; transform: scale(1.07); }
+}
+@container (max-height: 330px) {
+  .dig-card { max-height: calc(100% - 8px); }
+  .dig-card header { padding: 5px; font-size: 14px; }
+  .dig-choice, .dig-finding { padding: 7px 12px 12px; }
+  .dig-card h3 { font-size: 17px; }
+  .dig-rocks { margin-top: 6px; }
+  .dig-rock { padding: 2px 2px 4px; font-size: 13px; }
+  .dig-rock svg { height: clamp(42px, 30cqh, 85px); margin: 0; }
+  .dig-finding { grid-template-columns: 36% 1fr; gap: 4px; }
+  .dig-finding > svg { width: 100%; grid-row: span 2; }
+  .dig-finding p { margin-top: 1px; font-size: 13px; }
+  .dig-actions button { padding: 5px 7px; min-height: 38px; }
+}
+@container (max-height: 330px) and (max-width: 450px) {
+  .dig-finding > svg { grid-row: auto; }
+  .dig-actions { grid-column: 1 / -1; }
+}
+@container (max-height: 180px) {
+  .dig-card header { display: none; }
+  .dig-choice, .dig-finding { padding-block: 4px 6px; }
+  .dig-rocks, .dig-actions { margin-top: 1px; }
+  .dig-finding { gap: 2px; }
+}

@@ -1,10 +1,17 @@
 // Each inlet is a directed excursion off the coast. Keep the coastal IDs stable for saved games.
 export const COAST_SIZE = 36;
+// Index zero is the unequipped case. The asset sheet and settlement use the same values.
+export const BUILD_DISCOUNT = [0, 15, 25, 40];
+export const HERBIVORE_DISCOUNT = [0, 30, 50, 90];
+export const MARINE_INCOME = [0, 100, 180, 300];
+export const WIND_USES = [0, 1, 1, 2];
+export const WIND_FREE_TIER = 2;
 export const TRAILS = [
   {
     key: 'canopy', name: '巨蕨雨林', gate: 5, exit: 10, group: 1,
     color: '#26845c', bright: '#ace75e', emblem: 'leaf', companion: 'long',
-    title: '梁龙守林员', perk: '每次建设少付 25%，二阶少付 40%。',
+    title: '梁龙守林员', perk: '每次建设一阶少付 15%，二阶少付 25%，三阶少付 40%。',
+    active: level => '建设费用减免 ' + BUILD_DISCOUNT[level] + '%',
     prize: '树脂琥珀', item: '树脂琥珀可在出发前换 1 张加盖卡。',
     intro: '河面升起晨雾，一串小脚印通向树冠。守林员正寻找离群的幼龙。',
     fork: '循着河岸把食物送回营地，或攀上树冠寻找琥珀。',
@@ -22,7 +29,8 @@ export const TRAILS = [
   {
     key: 'wind', name: '风蚀峡谷', gate: 11, exit: 16, group: 2,
     color: '#b96b2b', bright: '#ffd16b', emblem: 'wind', companion: 'wing',
-    title: '翼龙驯服者', perk: '每圈可乘风一次，多掷一颗骰子且落地免租。二阶每圈两次。',
+    title: '翼龙驯服者', perk: '一阶每圈乘风一次，多掷一骰。二阶乘风还可落地免租。三阶每圈两次，均加骰免租。',
+    active: level => '每圈乘风 ' + WIND_USES[level] + ' 次，多掷一骰' + (level >= WIND_FREE_TIER ? '并免落地租金' : ''),
     prize: '风羽', item: '风羽可在出发前发动一次乘风，多掷一骰且免租。',
     intro: '上升气流掠过石柱，翼龙正在教幼崽滑翔。顺着风可以飞到巢边。',
     fork: '沿岩壁采集羽毛，或借上升气流跃过裂谷。',
@@ -40,7 +48,8 @@ export const TRAILS = [
   {
     key: 'caldera', name: '熔岩龙谷', gate: 19, exit: 24, group: 3,
     color: '#bd4c36', bright: '#ff8453', emblem: 'flame', companion: 'rex',
-    title: '霸王龙挚友', perk: '草食恐龙领地租金减免 80%，二阶全免。',
+    title: '霸王龙挚友', perk: '草食恐龙领地租金一阶减免 30%，二阶减免 50%，三阶减免 90%。',
+    active: level => '植食性恐龙领地减租 ' + HERBIVORE_DISCOUNT[level] + '%',
     prize: '熔岩龙鳞', item: '熔岩龙鳞能挡下一笔租金，可在收到账单时使用。',
     intro: '火山口的余烬照亮岩壁，循足迹进入山谷，找回失散的小霸王龙。',
     fork: '穿过温泉营地，或护送幼龙走过熔岩隧道。',
@@ -58,7 +67,8 @@ export const TRAILS = [
   {
     key: 'tide', name: '星潮秘湾', gate: 29, exit: 34, group: 5,
     color: '#187e9c', bright: '#68eae3', emblem: 'wave', companion: 'plesio',
-    title: '古海引航员', perk: '正向经过海生爬行动物栖息地获 150 元，二阶获 260 元。',
+    title: '古海引航员', perk: '正向经过海生爬行动物栖息地，一阶获 100 元，二阶获 180 元，三阶获 300 元。',
+    active: level => '正向经过海生栖息地，每圈每站得 ' + MARINE_INCOME[level] + ' 元',
     prize: '星砂贝', item: '星砂贝可在出发前换 2 股古海航运。',
     intro: '退潮让珊瑚礁露出水面，蛇颈龙从弯月形的内湾游来引路。',
     fork: '走浅滩收集贝壳，或潜入潮洞打捞沉船。',
@@ -92,5 +102,10 @@ export const TRAIL_TILES = TRAILS.flatMap((trail, index) => {
 });
 export const ENTRIES = new Map(TRAIL_TILES.filter((tile) => tile.stop === 'track')
   .map((tile) => [TRAILS[tile.trail].gate, tile]));
-export const affinityTier = (score) => score >= 6 ? 2 : score >= 3 ? 1 : 0;
-export const MAX_AFFINITY = 6;
+export const AFFINITY_THRESHOLDS = [3, 7, 12];
+export const MAX_AFFINITY = AFFINITY_THRESHOLDS.at(-1);
+export const affinityTier = (score) => {
+  let level = 0;
+  for (const threshold of AFFINITY_THRESHOLDS) if (score >= threshold) level++;
+  return level;
+};

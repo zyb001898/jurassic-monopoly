@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { renderAtlas } from '../jurassic/atlas.js';
-import { TRAILS, COAST_SIZE, MAX_AFFINITY } from '../jurassic/expeditions.js';
+import { TRAILS, COAST_SIZE, AFFINITY_THRESHOLDS } from '../jurassic/expeditions.js';
 import { PLACES } from '../jurassic/park.js';
 import { SPECIES } from '../jurassic/species.js';
 import { SECTORS, stockOf, CAMP_CASH } from '../jurassic/visitors.js';
@@ -44,9 +44,9 @@ ${TRAILS.map(
 <strong>${t.title}</strong>　${t.perk}</p></article>`,
 ).join('')}
 <footer><b>沿海 5 步　营地线 6 步　寻宝线 7 步</b><br>
-足迹积累 1 点亲和，相遇再加 2 点。达到 3 点解锁称号，${MAX_AFFINITY} 点升级。每人同时佩戴一个称号。</footer>
+足迹 +1，照顾幼龙 +2，开放导览 +1。亲和达到 ${AFFINITY_THRESHOLDS.join('、')} 点时依次解锁三阶称号。每人同时佩戴一个。</footer>
 </div></main>
-<nav>${['足迹 · 亲和 +1', '岔口 · 选路', '营地 · 补给', '风险 · 赏罚', '宝藏 · 遗物', '相遇 · 亲和 +2', '瞭台 · 点券'].map((name, i) => `<b><svg viewBox="-12 -12 24 24" data-key="${COAST_SIZE + i}"></svg>${name}</b>`).join('')}</nav>
+<nav>${['足迹 · 亲和 +1', '岔口 · 选路', '营地 · 补给', '风险 · 赏罚', '宝藏 · 遗物', '相遇 · 亲和 +1 或 +2', '瞭台 · 点券'].map((name, i) => `<b><svg viewBox="-12 -12 24 24" data-key="${COAST_SIZE + i}"></svg>${name}</b>`).join('')}</nav>
 <p>经过入口就能选路，剩余步数照走。走海岸可以参与沿海招商。进岛照顾幼龙可获点券，开放导览能带来更多客流，同区的对手也会受益。</p></html>`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 try {

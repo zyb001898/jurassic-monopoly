@@ -7,6 +7,8 @@ const source = resolve(process.argv[2] || 'play/index.html');
 const folder = resolve(process.env.DEST || 'output/release');
 const checks = [
   ['regression', 'verify-jurassic'],
+  ['camera', 'verify-camera'],
+  ['excavation', 'verify-excavation'],
   ['views', 'check-views'],
   ['casting-flat', 'verify-casting', { FLAT: '1' }],
   ['expeditions-flat', 'verify-expeditions', { FLAT: '1' }],

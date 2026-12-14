@@ -1,10 +1,12 @@
 {
   "name": "jurassic-monopoly",
-  "version": "0.3.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node tools/build-jurassic.mjs play",
+    "multiplayer": "node multiplayer/server.mjs",
+    "test:multiplayer": "node tools/verify-multiplayer.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tools/verify-jurassic.mjs",
     "verify": "npm test && npm run build && node tools/verify-release.mjs"
@@ -12,5 +14,9 @@
   "devDependencies": {
     "esbuild": "0.25.0",
     "playwright": "1.64.1"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.23.2"
   }
 }

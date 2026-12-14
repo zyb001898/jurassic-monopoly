@@ -18,7 +18,8 @@ export function createRig(host, animals, reduced) {
     first = true;
   let offsetX = 0,
     offsetY = 0,
-    heading = -0.1;
+    heading = -0.1,
+    held;
   function view(next, at = 0, reset = true) {
     if (reset) {
       zoom = 1;
@@ -30,6 +31,13 @@ export function createRig(host, animals, reduced) {
     host.dataset.camera = next;
     host.dataset.focus = String(at);
     host.dataset.detail = next === 'wide' ? 'overview' : 'near';
+  }
+  // Capture the interpolated view, even halfway through a hop or a cut-in.
+  // Further gestures orbit this point instead of reading the moving token.
+  function hold() {
+    if (!['travel', 'portrait', 'player', 'junction'].includes(target)) return;
+    held = { aim: aim.clone(), heading, pitch, range, fov: lens.fov };
+    view('manual', id);
   }
   const move = (dx, dy) => {
     drag -= dx * 0.0052;
@@ -53,7 +61,13 @@ export function createRig(host, animals, reduced) {
       dist = port ? 13.5 : 12.12;
     let dx = 0,
       dy = 0;
-    if (target === 'festival') {
+    if (target === 'manual') {
+      at.copy(held.aim);
+      yaw = held.heading;
+      tilt = held.pitch;
+      dist = held.range;
+      fov = held.fov;
+    } else if (target === 'festival') {
       // Leave room for high-flying visitors and the two trails of sparks.
       yaw = -0.033;
       tilt = port ? 0.47 : 0.173;
@@ -102,7 +116,7 @@ export function createRig(host, animals, reduced) {
         dist = animal.distance * Math.max(1, 1.16 / ratio) * (port ? 0.817 : 1);
         tilt = animal.tilt;
       }
-    } else if (target === 'portrait' || moving) {
+    } else if (target === 'portrait' || target === 'player' || moving) {
       at.copy(lead.g.position);
       at.y += 0.978 + 0.267 * (lead.jump || 0);
       yaw = Math.atan2(at.x / 1.199, at.z / 0.856);
@@ -165,6 +179,7 @@ export function createRig(host, animals, reduced) {
   return {
     lens,
     view,
+    hold,
     move,
     magnify,
     frame,
