@@ -20,6 +20,7 @@ import { CARDS, VEHICLES } from '../dist/content.js';
 import { bankClosed, stockClosed, RULES } from '../dist/rules-config.js';
 import { createBoard } from './board.js';
 import { startRoam } from './isle/roam.js';
+import { sceneOf } from './isle/spectacles.js';
 import { permits } from './coast.js';
 import { BADGES, BADGE_GOAL, friendsMade, progress, rebate } from './badges.js';
 import { exchange } from './exchange.js';
@@ -469,13 +470,16 @@ function billStage() {
     '</footer></div>';
   el.hidden = false;
 }
-let parkEventSeen = null;
+let parkEventSeen = 0;
 // Park-wide events are announced once with their card, then stay as a note by the round counter.
 function parkEventCard() {
   const el = $('parkEventCard'),
     ev = g.s.parkEvent;
-  if (parkEventSeen === null) parkEventSeen = ev && ev.round < g.s.round ? ev.seq : 0;
-  if (!ev || ev.seq <= parkEventSeen || ev.round !== g.s.round || g.s.handoff) return;
+  if (!ev || ev.round !== g.s.round || g.s.phase === 'finished' || g.s.handoff) {
+    el.hidden = true;
+    return;
+  }
+  if (ev.seq <= parkEventSeen) return;
   parkEventSeen = ev.seq;
   const e = PARK_EVENTS.find((x) => x.id === ev.id);
   el.innerHTML =
@@ -784,11 +788,26 @@ function gamePanel() {
       '</span>最近掷骰 <b>' + s.dice.join(' + ') + (s.dice.length > 1 ? ' = ' + s.moveTotal : '') + ' 点</b></span>'
     : '';
   const ev = s.parkEvent?.round === s.round && PARK_EVENTS.find((x) => x.id === s.parkEvent.id);
+  const watchable = ev && sceneOf(s) && p.human && !s.handoff && !shot &&
+    (s.phase === 'roll' || s.phase === 'end') && $('scene').querySelector('canvas');
   const target = g.goal(),
     top = target ? Math.max(...s.players.filter((q) => q.alive).map((q) => g.worth(q))) : 0;
   $('roundInfo').textContent =
     (s.demo === 'trail' ? '探险试玩 · ' : s.demo ? '技能试玩 · ' : '') + '第 ' + s.round + ' / ' + s.maxRounds + ' 轮' +
-    (target ? ' · 目标 ' + money(target) + '（最高 ' + money(top) + '）' : '') + (ev ? ' · ' + ev.name : '');
+    (target ? ' · 目标 ' + money(target) + '（最高 ' + money(top) + '）' : '') + (ev ? ' · ' : '');
+  if (watchable) {
+    const b = document.createElement('button');
+    b.id = 'watchEvent';
+    b.textContent = ev.name;
+    b.title = '切换观景镜头 · ' + ev.text;
+    b.setAttribute('aria-label', '切换观景镜头，' + ev.name);
+    b.onclick = () => {
+      $('parkEventCard').hidden = true;
+      if ($('scene').dataset.camera === 'festival') board.home();
+      else board.control('view', { mode: 'festival', id: p.pos });
+    };
+    $('roundInfo').append(b);
+  } else if (ev) $('roundInfo').append(ev.name);
   $('roundInfo').title = [target ? '先到达目标净资产 ' + money(target) + ' 的回合结束时收局' : '', ev ? ev.name + '：' + ev.text : '']
     .filter(Boolean).join('\n');
   $('table').dataset.phase = s.handoff ? 'handoff' : s.phase;
@@ -1028,7 +1047,7 @@ function render() {
     if (shot) board.control('view', { mode: 'portrait', id: g.player.pos });
     else if (g.s.phase === 'branch' || g.s.phase === 'encounter')
       board.control('view', { mode: g.s.phase === 'branch' ? 'junction' : 'portrait', id: g.player.pos });
-    else if (g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
+    else if (g.s.phase === 'departure' || g.s.phase === 'moving' || diceDisplayMs) board.track(g.player.pos);
     else board.release(1100);
   }
   gamePanel();
@@ -1072,7 +1091,7 @@ function mountPark(setup, ready) {
 }
 function enterPark(game, intro = false) {
   if (loading) return;
-  parkEventSeen = null;
+  parkEventSeen = 0;
   close();
   clearTimeout(timer);
   mountPark(() => {

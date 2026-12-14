@@ -9,6 +9,7 @@ import { renderAtlas } from '../atlas.js';
 import { signature } from './friends.js';
 import { LAUGH_TIME, SKILL_TIME } from './motion.js';
 import { qualityChoices, selectedQuality } from './quality.js';
+import { views } from './spectacles.js';
 import { places as route, walkPath, heroStops, sectorNames, habitats } from './route.js';
 export function startRoam(board, art, exit, audio) {
   const root = document.createElement('div');
@@ -20,6 +21,7 @@ export function startRoam(board, art, exit, audio) {
     all = (s) => Array.from(dom.querySelectorAll(s));
   const state = {
     phase: 'roam',
+    scenery: '',
     players: [{ id: 0, character: 'frog', pos: 1, alive: true, title: -1 }],
     current: 0,
     ownership: {},
@@ -62,7 +64,7 @@ export function startRoam(board, art, exit, audio) {
       $('#speciesFact p').textContent = a.text;
     }
     $('#place b').textContent = view === 'animal' ? habitats[spot] + ' · ' + t.name : t.name;
-    $('#place').hidden = ['wide', 'travel', 'portrait', 'zone', 'junction'].includes(view);
+    $('#place').hidden = ['wide', 'travel', 'portrait', 'zone', 'junction', 'festival'].includes(view);
     const level = state.ownership[spot]?.level || 0;
     root.dataset.level = String(level);
     if (view === 'build') $('#place b').textContent = t.name + ' · ' + (level ? level + ' 级' : '空地');
@@ -219,6 +221,7 @@ export function startRoam(board, art, exit, audio) {
     crew: ['选旅伴', '谁和你一起出发？'],
     trail: ['探险线', '跟着脚印走进岛心'],
     field: ['栖息地', '十四种史前动物'],
+    shows: ['看奇景', '选一场园区奇景'],
     atlas: ['路线图', '想去下一站吗？'],
   };
   const crew = ['frog', 'dog', ...ORDER.filter((id) => !['frog', 'dog'].includes(id))];
@@ -282,6 +285,22 @@ export function startRoam(board, art, exit, audio) {
           a.era +
           '</small></button>',
       ).join('');
+    } else if (tab === 'shows') {
+      body.innerHTML =
+        views
+          .map(
+            ({ id, name, tip }) =>
+              `<button data-show="${id}" aria-pressed="${state.scenery === id}">
+          <img alt="" src="${art.cards['park-' + id]}">
+          <span><b>${name}</b><small>${tip}</small></span>
+        </button>`,
+          )
+          .join('') +
+        `<button data-show="clear" aria-pressed="${!state.scenery}">
+          <svg><use href="#sun"/></svg>
+          <span><b>恢复晴天</b><small>结束奇景，回到日间全岛视角。</small></span>
+        </button>
+        <p>可自由转动镜头、切换时段，按 P 拍照。漫游中只看风景，不会触发对局奖惩。</p>`;
     } else if (tab === 'trail') {
       body.innerHTML =
         TRAILS.map(
@@ -346,7 +365,9 @@ export function startRoam(board, art, exit, audio) {
   }
   for (const el of all('[data-directory]')) el.onclick = () => openDirectory(el.dataset.directory);
   directory.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-index],[data-actor],[data-place],[data-specimen],[data-trail]');
+    const el = e.target.closest(
+      '[data-index],[data-actor],[data-place],[data-specimen],[data-trail],[data-show]',
+    );
     if (!el) return;
     const d = el.dataset;
     if (d.index) {
@@ -358,6 +379,13 @@ export function startRoam(board, art, exit, audio) {
     if (d.place != null) choose(Number(d.place));
     if (d.specimen != null) watch('animal', Number(d.specimen));
     if (d.trail != null) startTrail(Number(d.trail));
+    if (d.show) {
+      const show = views.find((item) => item.id === d.show);
+      state.scenery = show?.id || '';
+      all('[data-day]')[show?.day ?? 0].click();
+      watch(show ? 'festival' : 'wide');
+      note(show ? show.name + ' · 按 P 拍照' : '晴天 · 日间');
+    }
   });
   directory.onkeydown = (e) => {
     if (e.target.hasAttribute('data-place') && ['Enter', ' '].includes(e.key)) {

@@ -53,7 +53,14 @@ export function createRig(host, animals, reduced) {
       dist = port ? 13.5 : 12.12;
     let dx = 0,
       dy = 0;
-    if (wide) {
+    if (target === 'festival') {
+      // Leave room for high-flying visitors and the two trails of sparks.
+      yaw = -0.033;
+      tilt = port ? 0.47 : 0.173;
+      fov = port ? 49 : 36;
+      dist = Math.max(19.65, 31.7 / ratio) / Math.tan((fov * pi) / 360) + 5.5;
+      at.set(0, 7.31, 0);
+    } else if (wide) {
       // Fit both the shore and the highest point in the useful space between controls.
       yaw = -0.032;
       fov = port ? 50 : 36;

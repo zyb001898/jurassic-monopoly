@@ -347,6 +347,14 @@ img {
   font-size: 12px;
   white-space: nowrap;
 }
+#watchEvent {
+  color: #16645a;
+  pointer-events: auto;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px 0;
+}
 .mapnav {
   pointer-events: auto;
   padding: 2px;

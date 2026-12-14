@@ -32,7 +32,8 @@ export function finish(renderer, camera, scene, samples = 2) {
    vec3 base=texture2D(clr,st).rgb;
    float z=viewZ(st);
    float f=max(.0,(z-focus)/focus);
-   float coc=smoothstep(.23,1.42,f);
+   // Keep distant skies sharp on a landscape lens, including transparent trails.
+   float coc=smoothstep(.23,1.42,f)*(1.-smoothstep(25.,50.,focus));
    float ao=0.;
    vec3 p=pos(st,z);
    if(z<focus*1.53){

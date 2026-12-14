@@ -70,6 +70,7 @@ export const tide = {
   coastMap: { value: null },
   t: { value: 0 },
   dark: { value: 0 },
+  rain: { value: 0 },
   dusk: { value: 0 },
   sky: { value: new T.Color() },
   dawn: { value: new T.Color() },
@@ -96,7 +97,7 @@ function skyBox() {
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform vec3 sky,haze; uniform float t,dark,dusk; varying vec3 v;
+    fragmentShader: `uniform vec3 sky,haze; uniform float t,dark,dusk,rain; varying vec3 v;
   ${atmosphereGLSL}
   float hash(vec2 p){return fract(sin(dot(p,vec2(12.898,78.233)))*43758.5453);}
   // Soft, sunlit trade-wind clouds. Each row wraps all the way around the
@@ -106,14 +107,18 @@ function skyBox() {
     float q=az*n+phase;
     float u=fract(q)-.5;
     float r=hash(vec2(mod(floor(q),n),row));
-    float h=.017+row*.046+.032*r;
+    float variant=hash(vec2(row+51.21,mod(floor(q),n)));
+    float h=.002+row*.046+.054*r;
     vec2 p=vec2(u,(d.y-h)*n*.201);
     p.x+=.04*sin(p.y*6.+r*17.);
-    float k=.79+.2*r;
+    p.x+=.113*(variant-.5);
+    p.x*=mix(.957,1.39,variant);
+    p.y*=mix(1.27,.89,variant);
+    float k=.77+.19*r;
     float s=lobe(p-vec2(-.187,0.),vec2(.175,.092)*k);
     s=max(s,lobe(p-vec2(.192,.024),vec2(.165,.114)*k));
-    s=max(s,lobe(p-vec2(-.039,.035),vec2(.21,.145+.073*r)*k));
-    s=max(s,lobe(p-vec2(.103,.077),vec2(.135,.11)*k));
+    s=max(s,lobe(p-vec2(-.039+.11*(variant-.5),.035),vec2(.21,.144+.073*r)*k));
+    s=max(s,lobe(p-vec2(.112,.021+.074*variant),vec2(.148,.119)*k));
     s=min(s,5.*(p.y+.052+.013*cos(u*13.)));
     float cover=smoothstep(-.05,.067,s)*smoothstep(.108,.36,r)*smoothstep(.002,.039,d.y);
     float edge=smoothstep(-.015,.151,p.y)+.12*(1.-smoothstep(.01,.36,s));
@@ -121,6 +126,7 @@ function skyBox() {
     vec3 sunlit=mix(vec3(1.,.982,.935),vec3(1.,.751,.398),dusk);
     vec3 c=mix(bottom,sunlit,min(edge,1.));
     c=mix(c,vec3(.109,.152,.308)*(.43+.42*edge),dark);
+    c=mix(c,c*vec3(.31,.38,.49),rain*.83);
     return mix(col,c,cover*(.77-.19*row-.36*dark));
   }
   void main(){
@@ -129,11 +135,11 @@ function skyBox() {
    if(d.y>0.){
      float r=length(d-sunPath);
      float moon=smoothstep(.021,.023,length(d-sunPath-vec3(.008,.009,-.009)));
-     col+=mix(vec3(1.,.878,.579),vec3(1.,.93,.72)*moon,dark)*(1.-smoothstep(.022,.024,r));
+     col+=mix(vec3(1.,.878,.579),vec3(1.,.93,.72)*moon,dark)*(1.-smoothstep(.022,.024,r))*(1.-rain);
      if(dark>0.){
        vec2 cell=d.xz/(1.+d.y)*94.;
        float k=hash(floor(cell)), l=length(fract(cell)-.5);
-       col+=dark*vec3(.9,.97,1.)*smoothstep(.92,1.,k)*(1.-smoothstep(.012,.159,l))*
+       col+=dark*(1.-rain)*vec3(.9,.97,1.)*smoothstep(.92,1.,k)*(1.-smoothstep(.012,.159,l))*
          (1.2+.62*sin(t*1.44+k*553.))*smoothstep(.002,.073,d.y);
      }
      if(d.y<.39){
@@ -209,14 +215,16 @@ export function atmosphere() {
   world.add(lamp);
   const c = new T.Color(),
     v = vec();
-  let last = -1;
-  return (x, t, camera, focus) => {
+  let last = -1,
+    lastCloud = -1;
+  return (x, t, camera, focus, cloud = 0) => {
     sky.position.copy(camera.position);
     lamp.position.copy(focus);
     lamp.position.y += 3;
     tide.t.value = t;
-    if (x === last) return false;
+    if (x === last && lastCloud === cloud) return false;
     last = x;
+    lastCloud = cloud;
     const f = x >= 1 ? 1 : 0,
       a = times[f],
       b = times[f + 1],
@@ -236,13 +244,29 @@ export function atmosphere() {
     rim.intensity = 1.31 + 0.59 * dusk - 0.4 * night;
     fill.intensity = 0.42 - 0.34 * night;
     tide.sunPath.value.set(-0.94, 0.151 - 0.103 * dusk, -0.34).normalize();
-    windowLight.value = night * 1.863 + dusk * 0.674;
+    const wet = cloud * (1 - night);
+    if (wet) {
+      world.fog.color.lerp(c.set('#96adbf'), wet * 0.8);
+      tide.sky.value.lerp(c.set('#586a93'), wet);
+      tide.haze.value.lerp(c.set('#adc1d4'), wet);
+      tide.dawn.value.lerp(c.set('#879ebd'), wet);
+      tide.water.value.lerp(c.set('#98bdc5'), wet * 0.81);
+      tide.raw.value.lerp(c.set('#53a8aa'), wet * 0.88);
+      tide.deep.value.lerp(c.set('#24466b'), wet);
+      key.color.lerp(c.set('#c6d6f2'), wet);
+      hemi.color.lerp(c.set('#9ebcdb'), wet * 0.8);
+      rim.color.lerp(c.set('#d5e4f5'), wet);
+      key.intensity *= 1 - wet * 0.54;
+      rim.intensity *= 1 - wet * 0.46;
+    }
+    windowLight.value = night * 1.863 + dusk * 0.674 + wet * 0.92;
     tide.dark.value = night;
+    tide.rain.value = cloud;
     tide.dusk.value = dusk;
     lamp.intensity = 11 * (night + 0.16 * dusk);
     for (const { g, mat, day, strength } of lamps) {
-      if (g) g.material.opacity = strength * (0.028 + 0.93 * night + 0.38 * dusk);
-      else mat.emissiveIntensity = day + night * 2.25 + dusk * 0.96;
+      if (g) g.material.opacity = strength * (0.028 + 0.93 * night + 0.38 * dusk + 0.23 * wet);
+      else mat.emissiveIntensity = day + night * 2.25 + dusk * 0.96 + 0.9 * wet;
     }
     return true;
   };

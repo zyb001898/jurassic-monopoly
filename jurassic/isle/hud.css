@@ -1410,6 +1410,28 @@ nav button:disabled {
   width: min(80px, 38%);
   border-radius: 13px;
 }
+#pagesBody.shows button {
+  flex-direction: column;
+  padding: 12px;
+}
+#pagesBody.shows small {
+  text-wrap: pretty;
+  line-height: 1.55;
+  color: #416159;
+}
+#pagesBody.shows :is(img, svg) {
+  width: min(108px, 72%, 15vh);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 16px;
+}
+#pagesBody.shows svg {
+  background: linear-gradient(#7fd8e4, #fff2c2);
+  stroke-width: 1.6;
+  color: #e79923;
+  fill: #ffdf60;
+  padding: 5%;
+}
 #pagesBody.trail,
 #pagesBody.field {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1442,6 +1464,7 @@ nav button:disabled {
   padding: 7px;
 }
 #pagesBody.trail p,
+#pagesBody.shows p,
 #pagesBody.atlas p {
   margin: 5px;
   font-size: 13px;
@@ -1476,7 +1499,7 @@ nav button:disabled {
     top: max(89px, 11vh);
   }
 }
-@media (max-width: 1130px) {
+@media (max-width: 1130px), (max-height: 615px) {
   #directoryKeys button {
     height: 52px;
     width: 48px;
@@ -1525,6 +1548,7 @@ nav button:disabled {
 }
 @media (max-width: 700px) {
   #pagesBody.crew:not(.atlas),
+  #pagesBody.shows:not(.atlas),
   #pagesBody.trail:not(.atlas),
   #pagesBody.field:not(.atlas) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1542,6 +1566,8 @@ nav button:disabled {
   }
   #pages button {
     font-size: 12px;
+    padding-inline: 2px;
+    white-space: nowrap;
   }
   #directory {
     padding: 15px;

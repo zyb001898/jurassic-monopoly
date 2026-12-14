@@ -5,6 +5,8 @@ import { wildlife } from './wildlife.js';
 import { tiles } from './tiles.js';
 import { sites } from './sites.js';
 import { atmosphere } from './weather.js';
+import { spectacleStage } from './parade.js';
+import { sceneOf } from './spectacles.js';
 import { finish } from './finish.js';
 import { createRig } from './camera.js';
 import { tokens } from './tokens.js';
@@ -16,7 +18,7 @@ export function buildWorld() {
   const buildings = sites(),
     animals = wildlife(),
     plots = tiles();
-  return { lighting, animals, plots, buildings, canopy, islands };
+  return { lighting, animals, plots, buildings, canopy, islands, shows: spectacleStage(world) };
 }
 export function frameScenery(
   { buildings, canopy, islands, animals, plots },
@@ -75,7 +77,7 @@ export function createIsland(host, onSelect, hooks) {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const { animals, plots, lighting } = (park ??= buildWorld()),
+  const { animals, plots, lighting, shows } = (park ??= buildWorld()),
     pieces = tokens(reduced),
     rig = createRig(host, animals, reduced),
     camera = rig.lens;
@@ -96,6 +98,8 @@ export function createIsland(host, onSelect, hooks) {
     sluggish = 0,
     day = 0,
     sun = 0,
+    manualLight = false,
+    overcast = 0,
     labels = true,
     shadowAt = 0,
     prevHeading = 0;
@@ -215,10 +219,26 @@ export function createIsland(host, onSelect, hooks) {
   }
   function sync(s, ms = 430, leadMs = 0) {
     const fresh = state !== s,
+      newSession = fresh && (s.phase !== 'roam' || state?.phase !== 'roam'),
       now = performance.now();
     state = s;
+    if (
+      rig.mode === 'festival' &&
+      s.phase !== 'roam' &&
+      (s.handoff || !s.players[s.current].human || !['roll', 'end'].includes(s.phase) || !sceneOf(s))
+    ) {
+      focus('wide');
+    }
     const moved = pieces.sync(s, ms, fresh, now, leadMs);
     if (fresh) {
+      if (newSession) {
+        // Do not carry a storm or a manually selected hour into the next visit.
+        const show = sceneOf(s);
+        day = 0;
+        sun = show?.day ?? day;
+        overcast = show?.id === 'storm' ? 1 : 0;
+        manualLight = false;
+      }
       shadowAt = 0;
       releaseAt = 0;
       prevHeading = 0;
@@ -269,6 +289,7 @@ export function createIsland(host, onSelect, hooks) {
   }
   function light(i) {
     day = i;
+    manualLight = !!state && state.phase !== 'roam';
     host.dataset.light = String(i);
     dirty = true;
   }
@@ -308,10 +329,16 @@ export function createIsland(host, onSelect, hooks) {
     pieces.updatePet(lead, t, heading, range > 18);
     lastRange = range;
     host.dataset.tile = String(lead.at);
-    const k = clamp(day - sun, -dt * 2, dt * 2);
-    sun = reduced ? day : sun + k;
-    const change = lighting(sun, t, camera, aim);
+    const show = sceneOf(state);
+    const target = show && !manualLight && state.phase !== 'roam' ? show.day : day;
+    const rain = show?.id === 'storm' ? 1 : 0;
+    host.dataset.light = String(target);
+    host.dataset.spectacle = show?.id || '';
+    sun = reduced ? target : sun + clamp(target - sun, -dt * 2, dt * 2);
+    overcast = reduced ? rain : overcast + clamp(rain - overcast, -dt * 1.35, dt * 1.35);
+    const change = lighting(sun, t, camera, aim, overcast);
     frameScenery(park, rig, t, aim, range, config.value === 'smooth');
+    shows(show, t, { camera, aim, range, heading, reduced, pixels: canvas.height, overcast });
     const leadVisible = lead.g.visible && state.phase !== 'finished';
     plots.arrow.visible = leadVisible && (wide || rig.mode === 'zone');
     plots.arrow.position.copy(lead.g.position);
@@ -532,11 +559,12 @@ export function createIsland(host, onSelect, hooks) {
       if (op === 'day') light(value);
       if (op === 'quality') setQuality(value);
       if (op === 'save') {
+        const place = rig.mode === 'festival' ? sceneOf(state)?.name : route[rig.focus].name;
         draw();
         canvas.toBlob((b) => {
           if (!b) return;
           const a = document.createElement('a');
-          a.download = '河谷大富翁-' + route[rig.focus].name + '.png';
+          a.download = '河谷大富翁-' + (place || '全岛') + '.png';
           a.href = URL.createObjectURL(b);
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 30000);
