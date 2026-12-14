@@ -1,0 +1,3 @@
+# Generated offline build includes the GLB and all images as base64.
+# Rebuild with npm run build after integrating source changes.
+play/index.html binary linguist-generated=true

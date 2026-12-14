@@ -6,14 +6,20 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { ParkGame } from '../jurassic/game.js';
-const replay = ParkGame.start({ characters: ['frog', 'dog'], humans: [true, false], rounds: 10, seed: 187 });
+const replay = ParkGame.start({
+  characters: ['frog', 'dog'],
+  humans: [true, false],
+  rounds: 10,
+  seed: 187,
+});
 replay.s.handoff = null;
 replay.s.players[1].pos = 7;
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
 });
-const frames = resolve('recording'),
+const out = resolve(process.env.DEST || 'output');
+const frames = resolve(out, 'recording'),
   start = Date.now();
 try {
   await mkdir(frames, { recursive: true });
@@ -26,14 +32,21 @@ try {
   const epoch = new Date('2026-12-13T00:00:00Z');
   await page.clock.install({ time: epoch });
   await page.clock.pauseAt(new Date(+epoch + 2000));
-  await page.goto(pathToFileURL(resolve('play/index.html')).href);
-  await page.evaluate((s) => {
-    localStorage.setItem('rv.jurassic.v1', JSON.stringify(s));
-    localStorage.setItem(
-      'rv.jurassic.pref.v1',
-      JSON.stringify({ marketOpen: false, autoEnd: false, sound: false, speed: 0, follow: true }),
-    );
-  }, replay.s);
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url())) errors.push(r.url());
+  });
+  await page.goto(pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href);
+  await page.evaluate(
+    ([s, quality]) => {
+      localStorage.setItem('valley.island.quality', quality);
+      localStorage.setItem('rv.jurassic.v1', JSON.stringify(s));
+      localStorage.setItem(
+        'rv.jurassic.pref.v1',
+        JSON.stringify({ marketOpen: false, autoEnd: false, sound: false, speed: 0, follow: true }),
+      );
+    },
+    [replay.s, process.env.Q || 'auto'],
+  );
   await page.reload();
   await page.locator('[data-act=resume]').click();
   for (let i = 0; i < 4; i++) await page.clock.fastForward(112);
@@ -83,5 +96,5 @@ execFileSync('ffmpeg', [
   '16',
   '-movflags',
   '+faststart',
-  'play/island-turn.mp4',
+  resolve(out, 'island-turn.mp4'),
 ]);

@@ -12,7 +12,7 @@ const folder = process.env.DEST || 'output/guide';
 await mkdir(folder, { recursive: true });
 const b = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
 });
 try {
   const p = await b.newPage({ offline: true, viewport: { width: 1280, height: 800 } });

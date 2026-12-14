@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 const b = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
 });
 try {
   const p = await b.newPage({ offline: true, hasTouch: true, viewport: { width: 1440, height: 900 } });
@@ -21,8 +21,9 @@ try {
   const epoch = new Date('2026-12-13T00:00:00Z');
   await p.clock.install({ time: epoch });
   await p.clock.pauseAt(new Date(+epoch + 2000));
-  await p.goto(pathToFileURL(resolve('play/index.html')).href);
-  await mkdir('proof', { recursive: true });
+  await p.goto(pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href);
+  const folder = process.env.DEST || 'output/island';
+  await mkdir(folder, { recursive: true });
   const tick = async (n = 4, dt = 320) => {
     while (n-- > 0) await p.clock.fastForward(dt);
   };
@@ -32,7 +33,12 @@ try {
       .first()
       .getAttribute('data-' + key);
   const shot = async (name) => {
-    await p.screenshot({ path: 'proof/' + name + '.jpg', type: 'jpeg', quality: 96, timeout: 120000 });
+    await p.screenshot({
+      path: resolve(folder, name + '.jpg'),
+      type: 'jpeg',
+      quality: 96,
+      timeout: 120000,
+    });
     assert.deepEqual(errors, []);
     console.log(name, await get('#scene', 'camera'));
   };

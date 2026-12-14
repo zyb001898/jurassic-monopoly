@@ -12,8 +12,8 @@ import { TOSS } from '../jurassic/isle/motion.js';
 const apex = Math.round(500 * (TOSS.start + TOSS.catch));
 
 const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
-const out = process.env.DEST || 'output/fitting';
 const flat = process.env.FLAT === '1';
+const out = process.env.DEST || 'output/fitting' + (flat ? '-flat' : '');
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,

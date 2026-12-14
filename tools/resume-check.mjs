@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-compositing']});
 try {
  const p=await b.newPage({offline:true,hasTouch:true,viewport:{width:1152,height:720}});
  const errors=[];
@@ -35,7 +35,8 @@ try {
  console.log('PASS Four-player save unchanged byte for byte after lagoon, preview construction and night mode');
  await tap('[data-act=resume]');
  assert.equal(JSON.parse(await save()).ownership[5].level,3);
- await mkdir('checks',{recursive:true});
+ const folder=process.env.DEST||'output/resume';
+ await mkdir(folder,{recursive:true});
  for (const [width,height] of [[1440,900],[1024,700],[768,1024],[731,600],[680,915],[390,844],[360,740],[812,375]]){
    await p.setViewportSize({width,height});await tick(2);
    const main=await p.locator('#rollPrompt .roll-cta').boundingBox();
@@ -43,7 +44,7 @@ try {
    const detail=await p.locator('#fieldnote').boundingBox();
    const clear=(a,b)=>a.x+a.width<=b.x || b.x+b.width<=a.x || a.y+a.height<=b.y || b.y+b.height<=a.y;
    console.log(width,height, main?['roll vs toolbar',clear(main,toolbar),'roll vs details',clear(main,detail)]:['inline',await p.locator('#panel [data-act=roll]').first().isVisible()]);
-   if([1024,390,812,731].includes(width)) await p.screenshot({path:'checks/game-'+width+'.jpg',type:'jpeg',quality:94,timeout:90000});
+   if([1024,390,812,731].includes(width)) await p.screenshot({path:resolve(folder,'game-'+width+'.jpg'),type:'jpeg',quality:94,timeout:90000});
    if(main)assert.ok(clear(main,toolbar)&&clear(main,detail));
    else assert.ok(await p.locator('#panel [data-act=roll]').first().isVisible());
  }
