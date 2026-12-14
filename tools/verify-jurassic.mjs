@@ -2,19 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, firefox, webkit } from 'playwright';
+import { testBrowser, assertFirstPaint } from './test-browser.mjs';
 import { ParkGame } from '../jurassic/game.js';
 
 const url = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
 const diceEngine = process.env.QA_DICE_ENGINE;
-const engine = { chromium, firefox, webkit }[diceEngine || 'chromium'];
-assert.ok(engine, 'Unknown QA_DICE_ENGINE');
-const browser = await engine.launch(engine === chromium ? {
-  executablePath: process.env.CHROME_PATH || undefined,
-  // Keep WebGL in SwiftShader but let Chromium rasterise 2D menus on the CPU.
-  // Software compositing also keeps the clock-based CSS dice checks deterministic.
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
-} : {});
+const browser = await testBrowser({ engine: diceEngine || 'chromium' });
 const errors = [],
   network = [];
 const screenshots = process.env.QA_ARTIFACTS;
@@ -516,6 +509,7 @@ async function verifyBrowser() {
   await restore(web, scene);
   assert.equal(await web.locator('#scene canvas').count(), 1);
   assert.equal(await web.locator('#scene').getAttribute('data-detail'), 'overview');
+  await assertFirstPaint(web);
   await shot(web, 'overview');
   await web.locator('[data-cam="plus"]').click();
   assert.equal(await web.locator('#scene').getAttribute('data-detail'), 'near');

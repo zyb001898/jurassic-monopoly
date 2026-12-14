@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve, relative } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const src = join(root, 'jurassic');
+const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const art = {};
 for (const name of await readdir(join(src, 'portraits'))) {
   if (name.endsWith('.webp'))
@@ -38,7 +39,7 @@ const result = await build({
   tsconfigRaw: { compilerOptions: { alwaysStrict: true, useDefineForClassFields: true } },
   write: false,
   legalComments: 'inline',
-  define: { __ART__: JSON.stringify(art) },
+  define: { __ART__: JSON.stringify(art), __VERSION__: JSON.stringify(version) },
 });
 const css = (
     await Promise.all(['style.css', 'journey.css'].map((p) => readFile(join(src, p), 'utf8')))

@@ -1,7 +1,7 @@
 // Exercise the real offline HTML, including its manual lighting controls and
 // exported PNG. The seed is fixed only in the pre-existing save.
-import { chromium } from 'playwright';
-import { mkdir, readFile } from 'node:fs/promises';
+import { testBrowser, tourPostcard } from './test-browser.mjs';
+import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -10,10 +10,7 @@ import { views } from '../jurassic/isle/spectacles.js';
 const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
 const folder = process.env.DEST || 'output/shows';
 await mkdir(folder, { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
-});
+const browser = await testBrowser();
 try {
   const p = await browser.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
   p.setDefaultTimeout(60000);
@@ -69,6 +66,7 @@ try {
   await p.reload();
   await click('[data-act="roam"]');
   await tick(3);
+  await tick(1, 32);
   const directory = () => click('#directoryKeys [data-directory="shows"]');
   for (const [i, v] of views.entries()) {
     await directory();
@@ -83,28 +81,19 @@ try {
     assert.equal(await attr('camera'), 'festival');
     assert.equal(await attr('spectacle'), v.id);
     assert.equal(await attr('light'), String(v.day));
-    await p.keyboard.press('p');
-    assert.ok(await $('#photos').isVisible());
-    if (v.id === 'anniversary') {
-      const wait = p.waitForEvent('download');
-      await click('#save');
-      const dl = await wait;
-      assert.equal(dl.suggestedFilename(), '河谷大富翁-园区周年庆.png');
-      const file = resolve(folder, 'photo.png');
-      await dl.saveAs(file);
-      const png = await readFile(file);
-      assert.equal(png.readUInt32BE(0), 0x89504e47);
-      assert.ok(png.readUInt32BE(16) > 640 && png.length > 100000);
-    }
-    await snap('tour-' + v.id);
-    await p.keyboard.press('p');
-    assert.ok(await $('#photos').isHidden());
+    const stem = resolve(folder, 'tour-' + v.id);
+    const photo = resolve(folder, v.id === 'anniversary' ? 'photo.png' : v.id + '.png');
+    const diff = await tourPostcard(p, stem, photo, v.name);
+    console.log(v.id, await attr('camera'), await attr('light'), 'photo difference', diff.toFixed(1));
     assert.equal(await save(), dump);
   }
   await p.keyboard.press('t');
   await tick();
   assert.equal(await attr('light'), '0');
   assert.equal(await attr('spectacle'), 'anniversary');
+  await directory();
+  await click('#directory button[aria-label="关闭导览"]');
+  assert.ok(await $('#directory').isHidden());
   await directory();
   await click('[data-show="clear"]');
   await tick();

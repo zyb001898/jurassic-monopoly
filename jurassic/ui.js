@@ -1065,8 +1065,9 @@ function onSelect(id) {
   board.select(id);
   field();
 }
-// Paint the loading card before creating WebGL. setup queues the island's
-// first draw, so dismiss the cover in the same frame, after that callback.
+// Paint the loading card before creating WebGL. The first draw is queued
+// by setup. Give the compositor that frame to present the canvas before
+// exposing controls or starting a turn, especially on WebKit.
 function mountPark(setup, ready) {
   loading = true;
   $('loadingPark').hidden = false;
@@ -1083,10 +1084,10 @@ function mountPark(setup, ready) {
       reveal();
       throw error;
     }
-    requestAnimationFrame(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
       reveal();
       ready?.();
-    });
+    }));
   }));
 }
 function enterPark(game, intro = false) {
@@ -1942,7 +1943,7 @@ function fillModal() {
   } else if (modal === 'guide') {
     title = '游园手册';
     body =
-      '<div class="guideart"><span class="kicker">RIVER VALLEY FIELD GUIDE</span><strong>河谷探险指南</strong><span>环岛 36 站 · 探险 28 站 · 14 种史前动物 · 9 位旅伴</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
+      '<div class="guideart"><span class="kicker">全岛 3D 版 · v' + __VERSION__ + '</span><strong>河谷探险指南</strong><span>环岛 36 站 · 探险 28 站 · 14 种史前动物 · 9 位旅伴</span></div><div class="item"><b>怎么赢</b><p>每人带起始现金（默认 4,800 元，可在设置里调整）和 60 点券入园。掷骰、买地、在自己的地上建设，并向落地的游客收租。到期按存活状态与净资产结算，同分并列；设了目标净资产时，有人达标的那个回合结束就收局。最后一人存活时提前结束。</p></div><div class="item"><b>过圈与经营</b><p>正向走过入口得 400 元和 ' + RULES.startCoupons + ' 点券，并结算角色技能。餐厅按第一枚移动骰 ×（100 + 50 × 扩建级数）元收费，咖啡馆收固定费 300 元起，同主双店翻倍。现金不够时可以在经营面板抵押地产，租金减半，之后可赎回。索道直送对站。翻出可留用效果卡，可以立即使用或收入自己的背包，留到本人回合。罚款、送医等即时事件在翻牌后处理。运行中的对局会在本机自动保存。</p></div>' +
       '<div class="item"><b>四条探险路线</b><p>从侏罗纪餐厅、暴雨峡口、化石勘探站或落石隘口出发，只要还有步数就能选进岛。保留剩余步数，分多回合也能完成。岔口的营地线可领补给金，寻宝线多走一步，有风险也能带回宝物。到达出口后继续环岛。？抽机会，！抽命运。</p>' +
       btn(g ? 'tiles' : 'island', '看路线图', 'minor') + '</div>' +
       '<div class="item"><b>沿海招商</b><p>在入口选择继续环岛，行动结束前可按标价买入这段海岸的空地，或远程扩建本区自有地产。每个入口每圈开放一次，和普通建设共用一次机会。签约带来 1 级客流，扩建带来 2 级。经过多个入口也只能选一处。</p></div>' +

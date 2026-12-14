@@ -1,6 +1,6 @@
 // Verify the complete shipped roll → portrait → resumed turn sequence, including
 // the timed audio calls. Pausing the game clock makes the checks independent of GPU speed.
-import { chromium } from 'playwright';
+import { testBrowser } from './test-browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,10 +11,7 @@ import { stepDelay } from '../jurassic/dice.js';
 const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href;
 const out = process.env.DEST || 'output/performances';
 await mkdir(out, { recursive: true });
-const b = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
-});
+const b = await testBrowser();
 const p = await b.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
 const errors = [];
 p.setDefaultTimeout(60000);

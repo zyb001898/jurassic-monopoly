@@ -30,6 +30,7 @@ for (const [tag, tool, flags] of checks) {
       BADGE: '',
       COAST: '',
       QA_DICE_ENGINE: '',
+      QA_BROWSER: 'chromium',
       DEST: resolve(folder, tag),
       QA_ARTIFACTS: resolve(folder, tag),
       ...flags,

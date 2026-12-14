@@ -53,6 +53,12 @@ button {
   touch-action: manipulation;
   font-weight: 750;
 }
+/* WebKit can retarget <use> hits inside a modal to the shadow host.
+   Decorative icons belong to their button. Keep the route map interactive. */
+button svg,
+button svg * {
+  pointer-events: none;
+}
 button:focus-visible {
   outline: 3px solid white;
   outline-offset: 4px;

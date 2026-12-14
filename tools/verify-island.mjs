@@ -1,13 +1,10 @@
 // Offline walkthrough and repeatable review images. Run after npm run build.
-import { chromium } from 'playwright';
+import { testBrowser } from './test-browser.mjs';
 import { resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-const b = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'],
-});
+const b = await testBrowser();
 try {
   const p = await b.newPage({ offline: true, hasTouch: true, viewport: { width: 1440, height: 900 } });
   const errors = [];

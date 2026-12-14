@@ -1,11 +1,11 @@
 // Additional integration check for a populated save and both input layouts.
-import { chromium } from 'playwright';
+import { testBrowser, assertFirstPaint } from './test-browser.mjs';
 import { ParkGame } from '../jurassic/game.js';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-compositing']});
+const b=await testBrowser();
 try {
  const p=await b.newPage({offline:true,hasTouch:true,viewport:{width:1152,height:720}});
  const errors=[];
@@ -24,9 +24,10 @@ try {
  const save=()=>p.evaluate(()=>localStorage.getItem('rv.jurassic.v1'));
  await p.evaluate(s=>{localStorage.setItem('rv.jurassic.v1',s);localStorage.setItem('rv.jurassic.pref.v1',JSON.stringify({sound:false,marketOpen:false,follow:true,speed:0,autoEnd:false}))},dump);
  await p.reload();
- const tick=async(n=3)=>{while(n-->0)await p.clock.fastForward(310)};
+ const tick=async(n=4)=>{while(n-->0)await p.clock.fastForward(310)};
  const tap=async selector=>{await p.locator(selector).first().tap();await tick()};
  await tap('[data-act=roam]');
+ await assertFirstPaint(p);
  await tap('[data-stop="4"]');
  await tap('[data-view="4"]');
  await tap('[data-day="2"]');
@@ -34,6 +35,7 @@ try {
  assert.equal(await save(),dump);
  console.log('PASS Four-player save unchanged byte for byte after lagoon, preview construction and night mode');
  await tap('[data-act=resume]');
+ await assertFirstPaint(p);
  assert.equal(JSON.parse(await save()).ownership[5].level,3);
  const folder=process.env.DEST||'output/resume';
  await mkdir(folder,{recursive:true});

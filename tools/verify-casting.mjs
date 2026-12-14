@@ -1,6 +1,6 @@
 // Play the visitor desk at a controlled clock, measure actual WebGL silhouettes
 // after draws, and verify selecting a traveller never touches a saved match.
-import { chromium } from 'playwright';
+import { testBrowser, assertFirstPaint } from './test-browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,10 +15,7 @@ const source = pathToFileURL(resolve(process.argv[2] || 'play/index.html')).href
 const flat = process.env.FLAT === '1';
 const out = process.env.DEST || 'output/fitting' + (flat ? '-flat' : '');
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
-});
+const browser = await testBrowser();
 const page = await browser.newPage({ offline: true, viewport: { width: 1360, height: 850 } });
 const errors = [];
 page.on('pageerror', (e) => {
@@ -190,6 +187,7 @@ try {
   await $('[data-act=canyon]').click();
   for (let i = 0; i < 4; i++) await tick();
   assert.equal(await $('#table').getAttribute('data-phase'), 'roll');
+  if (!flat) await assertFirstPaint(page);
   assert.match(await $('#rollLabel').innerText(), /6/);
   assert.equal(await state(), initial);
   assert.deepEqual(errors, []);

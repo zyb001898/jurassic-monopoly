@@ -1,6 +1,6 @@
 // The guide is exercised through its real Shadow DOM, times advance through
 // requestAnimationFrame. No game object or private hooks are exposed to tests.
-import { chromium } from 'playwright';
+import { testBrowser, assertFirstPaint, tourPostcard } from './test-browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -10,10 +10,7 @@ import { TRAILS } from '../jurassic/expeditions.js';
 const source = process.argv[2] || 'play/index.html';
 const folder = process.env.DEST || 'output/guide';
 await mkdir(folder, { recursive: true });
-const b = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
-});
+const b = await testBrowser();
 try {
   const p = await b.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
   p.setDefaultTimeout(60000);
@@ -40,6 +37,8 @@ try {
     while (n-- > 0) await p.clock.fastForward(ms);
   };
   const shot = async (name) => {
+    if (['whale', 'bowl', 'penguin', 'chirp', 'raptor', 'laugh', 'cinema'].includes(name))
+      await tourPostcard(p, resolve(folder, 'detail-' + name));
     await p.screenshot({ path: folder + '/' + name + '.jpg', type: 'jpeg', quality: 95, timeout: 90000 });
     assert.deepEqual(errors, []);
     console.log(name, await attr('actor'), await attr('view'), await attr('spot'));
@@ -50,7 +49,10 @@ try {
   assert.equal(await p.locator('#loadingPark').isVisible(), true);
   await tick();
   assert.equal(await p.locator('#scene').getAttribute('data-ready'), 'yes');
+  assert.equal(await p.locator('#loadingPark').isVisible(), true);
+  await tick(1, 32);
   assert.equal(await p.locator('#loadingPark').isHidden(), true);
+  await assertFirstPaint(p);
   await shot('wide');
   await show('crew');
   await shot('crew');

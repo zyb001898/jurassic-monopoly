@@ -1,7 +1,7 @@
 // Exercise choices and persistence through the shipped HTML. The game engine is
 // used only to prepare saved games. All subsequent moves go through the UI.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { testBrowser } from './test-browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,12 +15,7 @@ const folder = process.env.DEST || 'output/expedition' + (flat ? '-flat' : '');
 const errors = [];
 const key = 'rv.jurassic.v1';
 await mkdir(folder, { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || undefined,
-  args: flat
-    ? ['--disable-gpu']
-    : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-gpu-compositing'],
-});
+const browser = await testBrowser({ flat });
 const page = await browser.newPage({ offline: true, viewport: { width: 1360, height: 850 } });
 page.setDefaultTimeout(30000);
 page.on('pageerror', (e) => {
@@ -51,7 +46,7 @@ const shot = async (tag) => {
 const close = () => $('#close').click();
 async function enter(k) {
   await act(k);
-  await tick(3, 64);
+  await tick(4, 64);
   assert.equal(await $('#loadingPark').isVisible(), false);
   assert.equal(await $('#scene').getAttribute('data-ready'), 'yes');
 }
