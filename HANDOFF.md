@@ -1,26 +1,27 @@
 # 河谷大富翁 · 全岛 3D 任务交接说明
 
-2026 年 12 月 14 日 · 第一版交接 · 0.3.0 已提交，0.3.1 验收中
+2026 年 12 月 14 日 · 0.3.1 阶段交接　｜　[第一版留档](https://github.com/zyb001898/jurassic-monopoly/blob/7192e9a5300441008414dc6ebe4ba5df266e12e6/HANDOFF.md)
 
-> **先看当前状态**　主体可玩，地图、美术、角色、探险、经营和正式对局已接通。稳定复现点为 `0248baf`。当前工作区还有首帧显示、漫游按钮与录像校验等改动，正准备下一次提交。接手时先核对分支最新提交，再按第七、八节继续。
+> **当前进度**　主体已可玩。四条支线、伙伴成长、地产、股票和共享客流已接入正式局。0.3.1 修复了 WebKit 的进岛黑屏和部分图标无法点击的问题，已通过 105 项测试和 11 组综合验收。下一步是 Mac 实测、近景复查和真人对局。
 
-[GitHub 工作分支](https://github.com/zyb001898/jurassic-monopoly/tree/feature/island-expeditions) ｜ [离线试玩](play/index.html) ｜ [全岛路线图](docs/全岛实机/全岛路线图.png) ｜ [实机转面与技能](docs/美术试样/实机/双人转面与技能.png) ｜ [旧版开发记录](docs/交接记录-2026-12-08.md)
+[GitHub 工作分支](https://github.com/zyb001898/jurassic-monopoly/tree/feature/island-expeditions) ｜ [离线文件](play/index.html) ｜ [全岛路线图](docs/全岛实机/全岛路线图.png) ｜ [实机转面与技能](docs/美术试样/实机/双人转面与技能.png) ｜ [旧版开发记录](docs/交接记录-2026-12-08.md)
 
 ## 一、接手从这里开始
 
-**当前可玩版在 `feature/island-expeditions`。** [`0248baf`](https://github.com/zyb001898/jurassic-monopoly/commit/0248bafc583563eb8d1f4d31bc513c1847ccd19e) 是本次提交的 0.3.0 离线构建。原始交接补丁基于 `main` 的 `c8b70b7`，已经在 `9c71075` 纳入历史。不要重新应用压缩包里的补丁。继续工作时以远端工作分支的最新提交为准。此次交付保留主分支，合并与对外发布另行决定。
+**当前可玩版在 `feature/island-expeditions`。** [`0b67bf0`](https://github.com/zyb001898/jurassic-monopoly/commit/0b67bf0f5f8ccebb552061121b5ee350eaf169c5) 对应 0.3.1 离线构建。原始交接补丁基于 `main` 的 `c8b70b7`，已经在 `9c71075` 纳入历史。不要重新应用压缩包里的补丁。继续工作时以远端工作分支的最新提交为准。此次交付保留主分支，合并与对外发布另行决定。
 
 新工作目录可用以下命令。已有工作区先看 `git status -sb` 和 `git log -5 --oneline`，保留尚未提交的修改。
 
 ```sh
-git clone --branch feature/island-expeditions https://github.com/zyb001898/jurassic-monopoly.git
+git clone --branch feature/island-expeditions \
+  https://github.com/zyb001898/jurassic-monopoly.git
 cd jurassic-monopoly
 npm ci
 npm test
 npm run build
 ```
 
-直接打开 `play/index.html` 即可试玩。源码入口是 `jurassic/ui.js`。每次改完源码或模型都要重建，仓库里的 `play/index.html` 是整体生成的离线文件。发生冲突时先合并源码，再重新构建。日常开发不需要 Python、Blender、FFmpeg，也不依赖 CDN。
+下载接续包后先解压，直接打开 `play/index.html` 即可试玩。在大厅点「游园手册」核对版本。源码入口是 `jurassic/ui.js`。每次改完源码或模型都要重建，仓库里的 `play/index.html` 是整体生成的离线文件。发生冲突时先合并源码，再重新构建。日常开发不需要 Python、Blender、FFmpeg，也不依赖 CDN。
 
 ## 二、项目目标和已有取舍
 
@@ -29,8 +30,8 @@ npm run build
 - **设备**　以 16 GB 内存、512 GB 存储的 Mac 桌面体验为目标，优先画质。保留离线文件是为了方便分发。源码、模型和验收工具按模块分开。小屏和无 WebGL 环境保留基本可玩性。
 - **造型**　参考仓库中的[四视图](docs/美术试样/03-四位主角转面与动作.jpg)，要求轮廓清楚、关节连贯、表情和材质有区分。黄色的「奶蛙」就是对话中说的「奶娃」。家族大笑参考了用户提供的动图，节拍已写进代码。角色靠脚步、蹦跳和身体重心表现移动，不用圆底座。
 - **路线**　只要走到分岔且仍有步数就可以选，保留剩余步数。到入口时恰好用完点数，会先结算该格，下次正向离开时再选。每条内岛路线都有另一处沿海出口。
-- **经营**　伙伴与称号鼓励收集，同时影响经营。客流由片区共享，对手能吃到玩家引来的客流。选海岸也有主动经营机会。保留股票、银行、拍卖、商店和多人同屏交接。
-- **本轮边界**　支持 2 至 6 席真人、电脑或混合，进度存在浏览器本机。尚未做联网房间、跨设备云存档、饱食度或角色配音。后两项是候选方向，先评估是否能创造新选择。
+- **经营**　伙伴与称号鼓励收集，同时影响经营。片区共享客流，玩家引来的游客也会抬高对手的租金。选海岸也有主动经营机会。保留股票、银行、拍卖、商店和多人同屏交接。
+- **本轮边界**　支持 2 至 6 席真人、电脑或混合对局，进度保存在本机浏览器。尚未做联网房间、跨设备云存档、饱食度或角色配音。后两项是候选方向，先评估是否能创造新选择。
 
 ## 三、三条验收路线
 
@@ -52,7 +53,7 @@ npm run build
 
 ### 2. 核对角色与恐龙
 
-- **旅伴手册**　拖动转面，依次比较大肥鱼和咕咕嘎嘎的脸、侧影与动作。大肥鱼有蓝色渐变虹膜、波浪长发、蕾丝头饰、白围裙和鲸尾，敲盆时勺头四次触及碗沿。咕咕嘎嘎有灰眼、平刘海、企鹅帽喙、短发和蹼鞋，奖励骰从翅尖抛出再接住。正式局的动作点数取自这次过圈结算。
+- **旅伴手册**　拖动转面，依次比较大肥鱼和咕咕嘎嘎的脸、侧影与动作。大肥鱼有蓝色渐变虹膜、波浪长发、蕾丝头饰、白围裙和鲸尾，敲盆时勺头四次触及碗沿。咕咕嘎嘎有灰眼、平刘海、企鹅帽喙、短发和蹼鞋，奖励骰从翅尖抛出再接住。正式局抛出的骰面对应本次过圈奖励。
 - **技能试玩**　用慢速、开镜头跟随，体验奶蛙大笑免租、大肥鱼募米和咕咕嘎嘎过圈领奖。跳过或加速不应重复发奖、漏结算或把后续动作卡住。
 - **3D 环岛漫游**　切换九个旅伴，观察奶茶杯的蹦跳与液面晃动、其他角色迈步和家族大笑。打开「栖息地」，检查 14 号迅猛龙谷的三只小队、21 号食肉牛龙的眉角和沿海三种海生爬行动物。食肉动物张口时重点看两侧最后一颗牙和上下颌闭合处。
 - **看奇景**　依次选择迁徙、流星雨、暴雨、补给空投、周年庆。按 T 换时段，按 P 拍照，保存 PNG 应不含界面。选「恢复晴天」后再回大厅，原来的正式局应可继续。
@@ -79,7 +80,7 @@ npm run build
 - **支线结算**　从入口到出口，走海岸 5 步，走营地 6 步，寻宝 7 步。营地给 240 元。风险站各半概率得 390 元或扣最多 180 元，之后领遗物。瞭台给 15 点券。同圈重访或倒退不能重复领奖。正向经过迅猛龙谷可侦察前方六站并绕开一处围栏。
 - **成长**　足迹加 1 点亲和，相遇再加 2 点。3 点得称号、6 点升阶，同时佩戴一个。解锁任意称号且有至少一处地产，下次出发获得角色专属园长徽章，之后换称号也保留。九种效果以 [badges.js](jurassic/badges.js) 为准。
 - **共享客流**　照顾幼龙给 20 点券、当地客流加 1。开放导览赠当地行业 1 股、客流加 3。上限 5 级。每级增加区内租金 5%，给对应股票的下一次行情增加 1 个百分点。每次市场结算后客流下降 1 级。购买和建设也能引客。
-- **行业行情**　河谷园艺、翼龙索道、化石工坊、古海航运、火山温泉、龙谷保育各对应一个片区。净买入每股带来 0.5 个百分点的影响，净卖出相反，买卖影响限制在 ±8 个百分点。还会有随机波动、新闻和园区事件。赠股不计入净买单。股票顺序和分区编号不同，按 `stockOf(group)` 查找。
+- **行业行情**　入园河谷对应龙谷保育，森林坡道对应河谷园艺，风崖高地对应翼龙索道，火山山麓对应火山温泉，古海潟湖对应古海航运，化石海岸对应化石工坊。净买入每股增加 0.5 个百分点，净卖出相反，合计限于 ±8 个百分点。赠股不计入买单。另有随机波动、新闻和园区事件。按 `stockOf(group)` 查对应行业。
 - **沿海招商**　从岔口正向继续主路，每圈同一入口只授予一次机会。落地结算后至本回合结束前，可对被对应支线绕过的沿海地产签约或扩建。与常规建设共用一个名额，不能跨回合囤积。
 - **实景**　现有十种园区事件中有五种带实景。正式局读取当前轮事件，真人可点轮次旁带下划线的名称看景。漫游可随时选景。画面不消耗对局随机数，不发放奖励，不改变抽卡或地租。
 
@@ -117,10 +118,12 @@ npm run build
 | `efb24b7`、`cf618c1`、`d74c093` | 业主旗、动态挂牌、夜间窗灯、建筑特写。 |
 | `a6b3425`、`93f1705` | 实机旅伴短片工具、旅伴手册与峡谷试玩入口。 |
 | `2fde2db`、`0248baf` | 五种奇景和观景镜头、0.3.0 离线文件与整包验收。 |
+| `7192e9a` | 第一版任务交接说明、实机短片、连续画面及声音检查。 |
+| `0b67bf0` | 0.3.1 修正进岛首帧和 WebKit 点击，补充画面、读档升级和计时工具。 |
 
 ## 六、工具和复现命令
 
-以下命令以当前工作区为准。若只检出 `0248baf`，请先用 `npm run verify`。单独切换 WebKit、成片检查和渲染测量是本次补充的工具。
+以下命令基于 0.3.1。早期版本可用 `npm run verify` 复查原有功能。
 
 本轮使用 Debian 13、Node.js 24.22.3、npm 11.19.1、esbuild 0.25.0、Playwright 1.64.1、Chromium 156。Three.js 和补充模块已在 `dist/vendor/`。推荐用锁文件安装。命令在仓库根目录执行，除手动指定的输出外，验收和录制文件都写入已忽略的 `output/`。
 
@@ -148,12 +151,13 @@ npm run verify
 | `node tools/resume-check.mjs` | 已有房产的存档进出漫游后保持原样，八种尺寸下掷骰按钮可用 |
 | `Q=cinema node tools/verify-spectacles.mjs` | 五种奇景、切时段、导出 PNG、回到正式局并继续掷骰 |
 
-本次云端 Playwright 缓存位于 `/workspace/.cache/jurassic-monopoly-playwright`。如果该目录仍存在，可以先执行 `export PLAYWRIGHT_BROWSERS_PATH=/workspace/.cache/jurassic-monopoly-playwright`。其他机器使用 Playwright 默认缓存即可。若使用已有 Chrome，可通过 `CHROME_PATH` 指定可执行文件。云端本次使用 Playwright 自带 Chromium。浏览器脚本建立隔离的离线上下文，不使用玩家的个人浏览数据。
+用旧版存档验证升级时，需要含 Git 历史的工作副本。在项目根目录执行 `mkdir -p output`，再执行 `git show 0248baf:play/index.html > output/before.html` 和 `node tools/verify-upgrade.mjs output/before.html`。脚本会在隔离目录复现相遇时更新游戏和领奖后重新载入。
 
+本次云端 Playwright 缓存位于 `/workspace/.cache/jurassic-monopoly-playwright`。若仍存在，执行 `export PLAYWRIGHT_BROWSERS_PATH=/workspace/.cache/jurassic-monopoly-playwright`。其他机器可使用 Playwright 默认缓存。`CHROME_PATH` 可指定已有的 Chrome。测试使用隔离的离线上下文。
 
 ### 补测 WebKit
 
-在有 Playwright 浏览器依赖的机器上可直接执行下列命令。整包验收固定使用 Chromium。单项命令可以切换浏览器。
+整包验收使用 Chromium，以下命令单独切换 WebKit。
 
 ```sh
 npx playwright install webkit
@@ -162,14 +166,17 @@ QA_BROWSER=webkit FLAT=1 DEST=output/webkit-flat node tools/verify-expeditions.m
 QA_BROWSER=webkit DEST=output/webkit-casting node tools/verify-casting.mjs
 QA_BROWSER=webkit DEST=output/webkit-shows node tools/verify-spectacles.mjs
 QA_BROWSER=webkit DEST=output/webkit-guide node tools/verify-guide.mjs
+QA_BROWSER=webkit DEST=output/webkit-save node tools/resume-check.mjs
+QA_BROWSER=webkit node tools/verify-upgrade.mjs output/before.html
 ```
 
-第一项脚本只测骰面与回执。其余分别查平面棋盘、旅伴、奇景和漫游。Linux 上如果缺少系统库，可按 Playwright 的依赖提示准备环境。当前云端用的是 WPE 版 WebKit 27.2，依赖和缓存位于仓库外。复用当前机器时，先确认路径存在，再按需设置下列变量。不要把这些固定路径写进 Mac 的配置。
+第一项测试只测骰面与回执。最后一项依赖前文导出的旧版 HTML。云端用的是 WPE 版 WebKit 27.2。以下变量仅用于复用当前 Linux 环境，先确认相应路径存在。
 
 ```sh
 export PLAYWRIGHT_BROWSERS_PATH=/workspace/.cache/jurassic-monopoly-playwright
 export WEBKIT_PATH="$PLAYWRIGHT_BROWSERS_PATH/webkit-2370/pw_run.sh"
-export LD_LIBRARY_PATH="/workspace/scratch/island-webkit/sysroot/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+wklib=/workspace/scratch/island-webkit/sysroot/usr/lib/x86_64-linux-gnu
+export LD_LIBRARY_PATH="$wklib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LP_NUM_THREADS=1
 ```
 
@@ -178,8 +185,10 @@ export LP_NUM_THREADS=1
 ```sh
 node tools/render-route.mjs
 COLS=2 node tools/render-friends.mjs output/duo.png whale penguin
-BITE=1 REACT=1 node tools/render-fauna.mjs jurassic/models/fauna.glb output/teeth.png rex spino carno raptor
-W=440 H=288 CARDS=output/cards node tools/render-fauna.mjs jurassic/models/fauna.glb output/fauna.png
+BITE=1 REACT=1 node tools/render-fauna.mjs jurassic/models/fauna.glb \
+  output/teeth.png rex spino carno raptor mosa
+W=440 H=288 CARDS=output/cards node tools/render-fauna.mjs \
+  jurassic/models/fauna.glb output/fauna.png
 node tools/film-friends.mjs
 node tools/film-island.mjs
 node tools/verify-films.mjs output/studio/旅伴手册.mp4 output/island-turn.mp4
@@ -199,21 +208,38 @@ output/sculpt/bin/python tools/creatures/bake.py --fast rex carno -o output/samp
 BITE=1 node tools/render-fauna.mjs output/sample.glb output/heads.png rex carno
 ```
 
-`tools/creatures/` 以有符号距离场雕刻连续表面，按骨骼划分权重并绘制顶点色。依赖为 NumPy、SciPy、scikit-image、fast-simplification。本次云端另有临时库目录 `/workspace/scratch/sculpt-libs`。运行时无需加载这些依赖。正式版 `jurassic/models/fauna.glb` 为 14,161,068 字节，含 14 种动物，每种近景约 47,800 个三角面，远景约 2,480 个。
+`tools/creatures/` 以有符号距离场雕刻连续表面，按骨骼划分权重并绘制顶点色。依赖为 NumPy、SciPy、scikit-image、fast-simplification。本次用 Python 3.12.14 在干净目录全量重建，产物与仓库 GLB 逐字节一致。临时库位于 `/workspace/scratch/sculpt-libs`。运行时无需加载这些依赖。正式版 `jurassic/models/fauna.glb` 为 14,161,068 字节，含 14 种动物，每种近景约 47,800 个三角面，远景约 2,480 个。
 
 **只烘焙部分物种时务必指定临时输出路径。** 未指定 `-o` 会直接覆盖正式 GLB。重做全量时先运行 `output/sculpt/bin/python tools/creatures/bake.py -o output/fauna.glb`，验收后再替换正式文件，更新图鉴小像，执行 `npm run verify`。
+
+### 画质与计时
+
+```sh
+node tools/measure-island.mjs
+NATIVE=1 Q=auto W=1440 H=900 DPR=2 DEST=output/mac-auto node tools/measure-island.mjs
+NATIVE=1 Q=cinema W=1440 H=900 DPR=2 DEST=output/mac-fine node tools/measure-island.mjs
+```
+
+默认记录全岛、夜景、跟拍三个场景的截图和 `output/measure/measure.json`。可在命令最后传入另一份离线 HTML 进行对照。`NATIVE=1` 只移除强制使用软件渲染的 Chromium 参数。运行后先核对结果中的 `renderer`，若仍为 SwiftShader 或 llvmpipe，就没有测到硬件图形性能。独立的 Safari 实测需在 Mac 上完成。
+
+| 版本与实际渲染尺寸 | 白天全景 | 夜游全景 | 跟拍 |
+| --- | ---: | ---: | ---: |
+| 初次接手的 3D 版 `9c71075`，1152 × 720 | 1079 ms | 1042 ms | 2191 ms |
+| 0.3.1 自动选择流畅，837 × 523 | 387 ms | 407 ms | 521 ms |
+
+两次均用 Linux、Chromium 156 和 SwiftShader，窗口 1152 × 720，像素比 1。每项取 10 次的中位数，包含推进时钟、浏览器通信与像素回读。两版实际渲染尺寸和特效不同。计时只用于查找同一云环境中的变化，不能换算成用户电脑的帧率。
 
 ## 七、当前验收记录
 
 | 范围 | 已有结果 | 继续检查 |
 | --- | --- | --- |
-| GitHub | 工作分支从主线起累计 24 次提交，0.3.0 的离线文件为 21,901,915 字节。重新安装依赖且重新构建后逐字节一致。 | 核对后续补丁的构建产物、提交哈希及远端分支。 |
-| 规则和界面 | 0.3.0 通过 105 项自动测试及 11 组综合验收。覆盖四股旧存档、八个岔口的 16 块路牌、角色技能、交易和降级棋盘。 | 每次改动引擎后复查倒退、预览与结算、相遇中途刷新。 |
-| 地图和存档 | 空地与满建共检查 844 条视线，采样中无遮挡。四人正式存档进出漫游前后逐字节一致，检查过八种窗口尺寸。 | 人工旋转镜头，重点看陡坡、近景植被与最高建筑。 |
-| 浏览器 | Linux Chromium 完成整包验收。Linux WebKit 已分项跑过骰面、平面支线、选角、奇景和漫游。 | WebKit 初测暴露了按钮中心点击及揭开加载卡时的黑屏问题，修复后需再跑整包与首帧回归。Mac 真机和 Safari 尚未验收。 |
-| 录像 | 两段成片已全长解码。旅伴 570 帧，四次敲击和四次抛骰相关音效的起音偏差均在 6 毫秒内。正式局 173 帧，检出一次掷骰和五次走格提示音。 | 受控录像无法证明真机帧率。还需观察正常速度下的动作衔接。 |
+| 构建 | `0b67bf0` 的离线文件为 21,902,153 字节。从源码快照重建游戏、动物 GLB 和路线图，三份产物分别与仓库文件逐字节一致。 | 更换依赖或重做模型后重新构建，核对版本及校验值。 |
+| 规则和界面 | 0.3.1 通过 105 项自动测试及 11 组综合验收。覆盖四股旧存档、八个岔口的 16 块路牌、角色技能、交易和降级棋盘。 | 每次改动引擎后复查倒退、预览与结算、相遇中途刷新。 |
+| 地图和存档 | 空地和满建的 844 条采样视线无遮挡。四人存档进出漫游前后逐字节一致。在两款浏览器中原路径升级 0.3.0 存档，相遇时保留余步，重载没有重复赠股。 | 旋转镜头检查陡坡、植被和最高建筑。换浏览器或移动离线文件后，原存档可能不可见。 |
+| 浏览器 | Linux Chromium 完成整包验收。Linux WebKit 通过骰面、平面支线、选角、奇景、漫游、读档和版本升级七项专项检查，含首帧、图标点击和八种窗口的操作栏。 | Mac 和 Safari 尚待实测，重点看触控板、中文字体、全屏、照片及长局内存。 |
+| 录像 | 两段成片已全长解码。旅伴 570 帧，四次敲击和四次抛接相关音效的起音偏差均在 6 毫秒内。正式局 173 帧，检出一次掷骰和五次走格提示音。 | 受控录像无法证明真机帧率。还需观察正常速度下的动作衔接。 |
 
-0.3.0 离线文件 SHA-256 为 `993e86c3175043678af0009c36855d7eee51c79a48fbd8832e5c1ef5f001eef6`。
+提交 `0b67bf0` 的 0.3.1 离线文件 SHA-256 为 `8218bac2a6e7476965ff032f6fc03b416441085f8b10adb4d95ad7018e98e935`。
 
 ### 数值观察
 
@@ -229,11 +255,11 @@ BITE=1 node tools/render-fauna.mjs output/sample.glb output/heads.png rex carno
 
 ## 八、下一阶段计划
 
-1. **完成当前补丁验收。** 先把 WebKit 的图标点击与进岛首帧修复跑通。检查从大厅进漫游、开局、读档三个入口，第一张可操作画面就应有岛屿。重建离线文件，跑完 `npm run verify`，将代码和交接资料分开提交。
-2. **目标 Mac 实测。** 记录芯片型号、macOS 和浏览器版本。在 Safari 与 Chrome 上分别检查双击离线文件、保存和恢复、中文字体、触控板、全屏和照片导出。用自动、精细、流畅三档比较白天全景、夜间烟花和移动跟拍。记录实测帧时间、首屏耗时和长局内存，再决定是否改默认画质。
-3. **近景美术验收。** 保留双人转面作为参照，检查大肥鱼的发尾、勺碗接触与鲸尾，检查咕咕嘎嘎的眼神、短发、翅尖和奖励点数。检查四种肉食恐龙与沧龙张合嘴时的牙根、迅猛龙小队的脚底与队形。先修穿插、遮挡和动作滑步，再考虑补充群体行为与其他园区实景。
+1. **复现交接版本。** 先核对工作分支和「游园手册」中的版本号。按第三节走一次峡谷试玩，分别在相遇前后刷新一局正式存档。用独立浏览器用户配置开测试局，避免覆盖旧进度。
+2. **目标 Mac 实测。** 用 [Mac 实机验收表](docs/Mac实机验收表.md) 记录芯片、macOS 和浏览器版本。在 Safari 与 Chrome 上分别检查双击离线文件、保存和恢复、中文字体、触控板、全屏和照片导出。用自动、精细、流畅三档比较白天全景、夜间烟花和移动跟拍。记录实测帧时间、首屏耗时和长局内存，再决定是否改默认画质。
+3. **近景美术验收。** 保留双人转面作为参照，检查大肥鱼的发尾、勺碗接触与鲸尾，检查咕咕嘎嘎的眼神、短发、翅尖和奖励点数。检查四种肉食恐龙与沧龙张合嘴时的牙根，观察迅猛龙小队的脚底与队形。先修穿插、遮挡和动作滑步，再考虑补充群体行为与其他园区实景。
 4. **真人体验与经营平衡。** 用同一岔口比较营地、寻宝和沿海招商，记录玩家能否预判谁会受益。重点观察两人和六人局的募米、持股、过圈奖励及徽章收益。若要调数值，每次只动一组变量，同种子复跑并保留前后结果。饱食度仍为候选，先评估它能否创造值得做的选择。
-5. **交付习惯。** 每个可试玩阶段单独提交，保留用户的本地修改。源码先行，构建和验证后再推送。对外发布前核对角色和参考素材的授权范围。保持现有工作分支，暂不合并主线。
+5. **交付习惯。** 每个可试玩阶段单独提交，保留用户的本地修改。源码先行，构建和验证后再推送。对外发布前核对角色和参考素材的授权范围。延续现有工作分支，暂不合并主线。
 
 ```sh
 git status -sb
